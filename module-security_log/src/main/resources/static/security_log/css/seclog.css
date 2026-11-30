@@ -1034,6 +1034,8 @@ body.lr-page{background:#f3f4f6}
 /* 보고서 숫자 카드: 단위 · 설명 한 줄 */
 .rp-kpi b em{font-style:normal;font-size:13px;font-weight:600;margin-left:2px}
 .rp-kpi small{font-size:12px;color:#6b7280;font-weight:700}
+/* 02 카카오톡 사용자 표: 부서·이름 칸 = 약 57px → 81px (2글자 더), 한 줄로 */
+#kkUserTbl th:nth-child(-n+2),#kkUserTbl td:nth-child(-n+2){min-width:81px;white-space:nowrap}
 .rp-div-row td{background:#eef2ff !important;color:#312e81;font-weight:800;font-size:13px}
 .rp-div-row td:first-child i{color:#4f46e5}
 .rp-dept-in{padding-left:28px !important}
