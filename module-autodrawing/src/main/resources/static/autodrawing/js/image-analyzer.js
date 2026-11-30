@@ -374,10 +374,18 @@ const ImageAnalyzer = (() => {
                 <label style="font-size:11px; color:#94a3b8; display:block; margin-bottom:4px;">
                   좌측 TAP (KS B 0201/0204)
                 </label>
+                <div style="margin-bottom:4px;">
+                  <select id="paramLeftTapType"
+                    style="width:100%; padding:5px; background:#242836; border:1px solid #6366f1; border-radius:6px; color:#a5b4fc; font-size:11px; cursor:pointer; font-weight:600;">
+                    <option value="">나사 종류 선택</option>
+                    <option value="coarse">미터 보통나사 (KS B 0201)</option>
+                    <option value="fine">미터 가는나사 (KS B 0204)</option>
+                  </select>
+                </div>
                 <div style="display:flex; gap:4px;">
                   <select id="paramLeftTap"
-                    style="flex:1; padding:6px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#e2e8f0; font-size:12px; cursor:pointer;">
-                    <option value="">없음</option>
+                    style="flex:1; padding:6px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#e2e8f0; font-size:12px; cursor:pointer;" disabled>
+                    <option value="">나사 종류를 먼저 선택</option>
                   </select>
                   <input type="number" id="paramLeftTapDepth" placeholder="깊이"
                     style="width:60px; padding:6px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#e2e8f0; font-size:12px;">
@@ -402,10 +410,18 @@ const ImageAnalyzer = (() => {
                 <label style="font-size:11px; color:#94a3b8; display:block; margin-bottom:4px;">
                   우측 TAP (KS B 0201/0204)
                 </label>
+                <div style="margin-bottom:4px;">
+                  <select id="paramRightTapType"
+                    style="width:100%; padding:5px; background:#242836; border:1px solid #6366f1; border-radius:6px; color:#a5b4fc; font-size:11px; cursor:pointer; font-weight:600;">
+                    <option value="">나사 종류 선택</option>
+                    <option value="coarse">미터 보통나사 (KS B 0201)</option>
+                    <option value="fine">미터 가는나사 (KS B 0204)</option>
+                  </select>
+                </div>
                 <div style="display:flex; gap:4px;">
                   <select id="paramRightTap"
-                    style="flex:1; padding:6px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#e2e8f0; font-size:12px; cursor:pointer;">
-                    <option value="">없음</option>
+                    style="flex:1; padding:6px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#e2e8f0; font-size:12px; cursor:pointer;" disabled>
+                    <option value="">나사 종류를 먼저 선택</option>
                   </select>
                   <input type="number" id="paramRightTapDepth" placeholder="깊이"
                     style="width:60px; padding:6px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#e2e8f0; font-size:12px;">
@@ -608,8 +624,9 @@ const ImageAnalyzer = (() => {
         });
       }
 
-      // ═══ TAP KS B 0201/0204 드롭다운 옵션 채우기 + 변경 핸들러 ═══
-      const KS_THREAD_TABLE = [
+      // ═══ TAP KS B 0201 (보통나사) / KS B 0204 (가는나사) 드롭다운 ═══
+      // 보통나사 (KS B 0201) — 호칭에 대한 피치 1개
+      const KS_COARSE_THREAD_TABLE = [
         { m: 'M1',   pitch: 0.25 }, { m: 'M1.2', pitch: 0.25 }, { m: 'M1.4', pitch: 0.3 },
         { m: 'M1.6', pitch: 0.35 }, { m: 'M1.8', pitch: 0.35 }, { m: 'M2',   pitch: 0.4 },
         { m: 'M2.5', pitch: 0.45 }, { m: 'M3',   pitch: 0.5 },  { m: 'M3.5', pitch: 0.6 },
@@ -623,34 +640,105 @@ const ImageAnalyzer = (() => {
         { m: 'M48',  pitch: 5.0 },  { m: 'M52',  pitch: 5.0 },  { m: 'M56',  pitch: 5.5 },
         { m: 'M60',  pitch: 5.5 },  { m: 'M64',  pitch: 6.0 },  { m: 'M68',  pitch: 6.0 },
       ];
-      function populateTapSelect(selectEl) {
+      // 가는나사 (KS B 0204) — 호칭별 여러 피치 옵션
+      const KS_FINE_THREAD_TABLE = [
+        { m: 'M8',   pitches: [1.0, 0.75] },
+        { m: 'M10',  pitches: [1.25, 1.0, 0.75] },
+        { m: 'M12',  pitches: [1.5, 1.25, 1.0] },
+        { m: 'M14',  pitches: [1.5, 1.25, 1.0] },
+        { m: 'M16',  pitches: [1.5, 1.0] },
+        { m: 'M18',  pitches: [2.0, 1.5, 1.0] },
+        { m: 'M20',  pitches: [2.0, 1.5, 1.0] },
+        { m: 'M22',  pitches: [2.0, 1.5, 1.0] },
+        { m: 'M24',  pitches: [2.0, 1.5, 1.0] },
+        { m: 'M27',  pitches: [2.0, 1.5, 1.0] },
+        { m: 'M30',  pitches: [3.0, 2.0, 1.5] },
+        { m: 'M33',  pitches: [3.0, 2.0, 1.5] },
+        { m: 'M36',  pitches: [3.0, 2.0, 1.5] },
+        { m: 'M39',  pitches: [3.0, 2.0, 1.5] },
+        { m: 'M42',  pitches: [4.0, 3.0, 2.0, 1.5] },
+        { m: 'M45',  pitches: [4.0, 3.0, 2.0, 1.5] },
+        { m: 'M48',  pitches: [4.0, 3.0, 2.0, 1.5] },
+        { m: 'M52',  pitches: [4.0, 3.0, 2.0, 1.5] },
+        { m: 'M56',  pitches: [4.0, 3.0, 2.0, 1.5] },
+        { m: 'M60',  pitches: [4.0, 3.0, 2.0, 1.5] },
+        { m: 'M64',  pitches: [4.0, 3.0, 2.0, 1.5] },
+        { m: 'M68',  pitches: [4.0, 3.0, 2.0, 1.5] },
+      ];
+      // 레거시 호환: 통합 테이블 (기존 코드에서 참조)
+      const KS_THREAD_TABLE = KS_COARSE_THREAD_TABLE;
+
+      function populateTapSelect(selectEl, threadType) {
         selectEl.innerHTML = '<option value="">없음</option>';
-        KS_THREAD_TABLE.forEach(t => {
-          const opt = document.createElement('option');
-          opt.value = t.m;
-          opt.textContent = `${t.m} (피치 ${t.pitch})`;
-          selectEl.appendChild(opt);
-        });
-      }
-      function updateTapInfo(selectEl, infoEl) {
-        const val = selectEl.value;
-        if (!val) { infoEl.textContent = ''; return; }
-        const entry = KS_THREAD_TABLE.find(t => t.m === val);
-        if (entry) {
-          const nominal = parseFloat(val.replace('M', ''));
-          const drillDiam = (nominal - entry.pitch).toFixed(2);
-          infoEl.innerHTML = `<span style="color:#34d399;">✔ KS B 0201: 피치 ${entry.pitch}mm, 드릴Ø${drillDiam}mm (= ${val} - ${entry.pitch})</span>`;
+        if (!threadType) {
+          selectEl.innerHTML = '<option value="">나사 종류를 먼저 선택</option>';
+          selectEl.disabled = true;
+          return;
+        }
+        selectEl.disabled = false;
+        if (threadType === 'coarse') {
+          KS_COARSE_THREAD_TABLE.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.m;
+            opt.textContent = `${t.m} (피치 ${t.pitch})`;
+            selectEl.appendChild(opt);
+          });
+        } else if (threadType === 'fine') {
+          KS_FINE_THREAD_TABLE.forEach(t => {
+            t.pitches.forEach(p => {
+              const opt = document.createElement('option');
+              opt.value = `${t.m}x${p}`;
+              opt.textContent = `${t.m} x ${p} (가는나사)`;
+              selectEl.appendChild(opt);
+            });
+          });
         }
       }
-      // 좌측/우측 TAP 셀렉트 채우기
+      function updateTapInfo(selectEl, infoEl, threadType) {
+        const val = selectEl.value;
+        if (!val) { infoEl.textContent = ''; return; }
+        if (threadType === 'coarse') {
+          const entry = KS_COARSE_THREAD_TABLE.find(t => t.m === val);
+          if (entry) {
+            const nominal = parseFloat(val.replace('M', ''));
+            const drillDiam = (nominal - entry.pitch).toFixed(2);
+            infoEl.innerHTML = `<span style="color:#34d399;">✔ KS B 0201: 피치 ${entry.pitch}mm, 드릴Ø${drillDiam}mm (= ${val} - ${entry.pitch})</span>`;
+          }
+        } else if (threadType === 'fine') {
+          // val = 'M10x1.0' 형태
+          const parts = val.split('x');
+          const mStr = parts[0];
+          const pitch = parseFloat(parts[1]);
+          if (mStr && !isNaN(pitch)) {
+            const nominal = parseFloat(mStr.replace('M', ''));
+            const drillDiam = (nominal - pitch).toFixed(2);
+            infoEl.innerHTML = `<span style="color:#34d399;">✔ KS B 0204: 피치 ${pitch}mm, 드릴Ø${drillDiam}mm (= ${mStr} - ${pitch})</span>`;
+          }
+        }
+      }
+      // 좌측/우측 TAP — 나사 종류 + 호칭 셀렉트
+      const leftTapTypeSel = document.getElementById('paramLeftTapType');
       const leftTapSel = document.getElementById('paramLeftTap');
+      const rightTapTypeSel = document.getElementById('paramRightTapType');
       const rightTapSel = document.getElementById('paramRightTap');
       const leftTapInfo = document.getElementById('paramLeftTapInfo');
       const rightTapInfo = document.getElementById('paramRightTapInfo');
-      populateTapSelect(leftTapSel);
-      populateTapSelect(rightTapSel);
-      leftTapSel.addEventListener('change', () => updateTapInfo(leftTapSel, leftTapInfo));
-      rightTapSel.addEventListener('change', () => updateTapInfo(rightTapSel, rightTapInfo));
+
+      // 나사 종류 변경 → 호칭 드롭다운 갱신
+      leftTapTypeSel.addEventListener('change', () => {
+        populateTapSelect(leftTapSel, leftTapTypeSel.value);
+        leftTapInfo.textContent = '';
+      });
+      rightTapTypeSel.addEventListener('change', () => {
+        populateTapSelect(rightTapSel, rightTapTypeSel.value);
+        rightTapInfo.textContent = '';
+      });
+      // 호칭 변경 → 피치 정보 표시
+      leftTapSel.addEventListener('change', () => updateTapInfo(leftTapSel, leftTapInfo, leftTapTypeSel.value));
+      rightTapSel.addEventListener('change', () => updateTapInfo(rightTapSel, rightTapInfo, rightTapTypeSel.value));
+      // 초기 상태: 비활성
+      populateTapSelect(leftTapSel, '');
+      populateTapSelect(rightTapSel, '');
 
       function buildSectionInputs(count) {
         sectionInputsDiv.innerHTML = '';
@@ -807,10 +895,13 @@ const ImageAnalyzer = (() => {
         const kwSpecSel = block.querySelector('.kw-ks-spec');
         const kwManualDiv = block.querySelector('.kw-manual-div');
 
+        const kwAutoDisplay = block.querySelector('.kw-auto-display');
+
         if (!secVal || isNaN(shaftDiam) || shaftDiam <= 0) {
           if (kwInfoLine) { kwInfoLine.textContent = '구간을 선택하면 축지름에 따라 KS B 1311 규격을 선택할 수 있습니다.'; kwInfoLine.style.color = '#93c5fd'; }
           if (kwSpecSel) { kwSpecSel.innerHTML = '<option value="">-- 구간 먼저 선택 --</option>'; kwSpecSel.disabled = true; }
           if (kwManualDiv) kwManualDiv.style.display = 'none';
+          if (kwAutoDisplay) kwAutoDisplay.style.display = 'none';
           return;
         }
 
@@ -845,6 +936,7 @@ const ImageAnalyzer = (() => {
             kwInfoLine.style.color = '#f59e0b';
           }
           if (kwManualDiv) kwManualDiv.style.display = 'grid';
+          if (kwAutoDisplay) kwAutoDisplay.style.display = 'none';
         }
       }
 
@@ -862,6 +954,19 @@ const ImageAnalyzer = (() => {
         if (manualDiv) manualDiv.style.display = 'none';
         const specInfoDiv = block.querySelector('.kw-spec-info');
         if (specInfoDiv) specInfoDiv.innerHTML = `<span style="color:#34d399; font-size:11px;">b=${rec.b}, h=${rec.h}, t1=${rec.t1}, t2=${rec.t2}</span>`;
+        // ★ 자동 설정값 읽기전용 표시 패널
+        const autoDisplay = block.querySelector('.kw-auto-display');
+        if (autoDisplay) {
+          autoDisplay.style.display = 'block';
+          const bDisp = autoDisplay.querySelector('.kw-auto-b');
+          const hDisp = autoDisplay.querySelector('.kw-auto-h');
+          const t1Disp = autoDisplay.querySelector('.kw-auto-t1');
+          const t2Disp = autoDisplay.querySelector('.kw-auto-t2');
+          if (bDisp) bDisp.value = rec.b;
+          if (hDisp) hDisp.value = rec.h;
+          if (t1Disp) t1Disp.value = rec.t1;
+          if (t2Disp) t2Disp.value = rec.t2;
+        }
       }
 
       function refreshAllKeywayBlocks() {
@@ -910,6 +1015,32 @@ const ImageAnalyzer = (() => {
               <input type="hidden" class="kw-h" data-kw-idx="${k}" value="">
               <input type="hidden" class="kw-d" data-kw-idx="${k}" value="">
             </div>
+            <!-- ★ KS 자동 설정값 표시 (읽기 전용) -->
+            <div class="kw-auto-display" data-kw-idx="${k}" style="display:none; background:#0f2818; border:1px solid #059669; border-radius:6px; padding:8px; margin-bottom:6px;">
+              <div style="font-size:10px; color:#34d399; margin-bottom:4px; font-weight:600;">▽ KS B 1311 자동 설정 (축지름 기준)</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:6px;">
+                <div>
+                  <label style="font-size:9px; color:#34d399; display:block; margin-bottom:2px;">b (폭)</label>
+                  <input type="number" class="kw-auto-b" data-kw-idx="${k}" readonly
+                    style="width:100%; padding:5px; background:#0f1620; border:1px solid #059669; border-radius:6px; color:#6ee7b7; font-size:13px; font-weight:700; text-align:center;">
+                </div>
+                <div>
+                  <label style="font-size:9px; color:#34d399; display:block; margin-bottom:2px;">h (높이)</label>
+                  <input type="number" class="kw-auto-h" data-kw-idx="${k}" readonly
+                    style="width:100%; padding:5px; background:#0f1620; border:1px solid #059669; border-radius:6px; color:#6ee7b7; font-size:13px; font-weight:700; text-align:center;">
+                </div>
+                <div>
+                  <label style="font-size:9px; color:#34d399; display:block; margin-bottom:2px;">t1 (축깊이)</label>
+                  <input type="number" class="kw-auto-t1" data-kw-idx="${k}" readonly
+                    style="width:100%; padding:5px; background:#0f1620; border:1px solid #059669; border-radius:6px; color:#6ee7b7; font-size:13px; font-weight:700; text-align:center;">
+                </div>
+                <div>
+                  <label style="font-size:9px; color:#34d399; display:block; margin-bottom:2px;">t2 (허브깊이)</label>
+                  <input type="number" class="kw-auto-t2" data-kw-idx="${k}" readonly
+                    style="width:100%; padding:5px; background:#0f1620; border:1px solid #2b3340; border-radius:6px; color:#94a3b8; font-size:13px; text-align:center;">
+                </div>
+              </div>
+            </div>
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
               <label style="font-size:10px; color:#6b7280;">키 형상:</label>
               <select class="kw-shape" data-kw-idx="${k}" style="padding:4px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#22d3ee; font-size:11px; cursor:pointer;">
@@ -933,7 +1064,7 @@ const ImageAnalyzer = (() => {
               </div>
             </div>
             <div style="margin-bottom:6px;">
-              <label style="font-size:10px; color:#6b7280; display:block; margin-bottom:2px;">축방향 키홈 길이 (mm)</label>
+              <label style="font-size:10px; color:#6b7280; display:block; margin-bottom:2px;">축방향 키홈 길이 l (mm)</label>
               <input type="number" class="kw-w" data-kw-idx="${k}" placeholder="키홈 길이 (축방향)" style="width:100%; padding:5px; background:#242836; border:1px solid #3b3f51; border-radius:6px; color:#e2e8f0; font-size:12px;">
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
@@ -1297,6 +1428,70 @@ const ImageAnalyzer = (() => {
         }
       }
 
+      // ★ 스냅링 없는 구간에 베어링 배치 시 경고 모달
+      function _checkBearingSnapRingWarning(k, secVal) {
+        if (!secVal) return;
+        // 이미 확인된 경우 중복 표시 안함
+        const block = bearingInputsDiv.querySelector(`.br-block[data-br-idx="${k}"]`);
+        if (!block) return;
+        if (block.getAttribute('data-br-sr-warned') === secVal) return;
+
+        // 해당 구간에 스냅링이 있는지 확인
+        let hasSnapRingOnSection = false;
+        snapRingInputsDiv.querySelectorAll('.sr-block').forEach(srBlk => {
+          const srSec = srBlk.querySelector('.sr-sec')?.value || '';
+          if (srSec === secVal) hasSnapRingOnSection = true;
+        });
+
+        if (!hasSnapRingOnSection && parseInt(snapRingCountInput.value) >= 0) {
+          // 스냅링이 하나도 없거나, 해당 구간에 스냅링이 없으면 경고 모달
+          block.setAttribute('data-br-sr-warned', secVal);
+          _showBearingSnapRingWarningModal(k, secVal);
+        }
+      }
+
+      // 베어링-스냅링 경고 모달
+      function _showBearingSnapRingWarningModal(k, secVal) {
+        if (document.getElementById('bearingSnapRingWarningModal')) return;
+        const modal = document.createElement('div');
+        modal.id = 'bearingSnapRingWarningModal';
+        modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:100000; display:flex; align-items:center; justify-content:center;';
+        modal.innerHTML = `
+          <div style="background:#1e2230; border:1px solid #d97706; border-radius:12px; padding:24px; max-width:460px; box-shadow:0 10px 40px rgba(0,0,0,0.5);">
+            <div style="font-size:16px; color:#fbbf24; font-weight:700; margin-bottom:10px;">⚠ 스냅링 미설정 경고</div>
+            <div style="font-size:13px; color:#e2e8f0; line-height:1.7; margin-bottom:12px;">
+              <b>${secVal}</b> 구간에 <span style="color:#f472b6; font-weight:700;">스냅링이 설정되어 있지 않습니다.</span>
+            </div>
+            <div style="font-size:12px; color:#94a3b8; line-height:1.6; margin-bottom:16px; background:#1a1520; border:1px solid #7c3aed; border-radius:8px; padding:12px;">
+              <div style="color:#c4b5fd; font-weight:600; margin-bottom:4px;">베어링 고정에 스냅링이 필요합니다</div>
+              일반적으로 베어링은 축 방향 이동을 방지하기 위해 <b>스냅링(멈춤링)</b>과 함께 사용합니다.<br>
+              같은 구간에 스냅링을 먼저 추가한 후 베어링을 설정하는 것을 권장합니다.
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+              <button id="bsrCancel" style="padding:9px 18px; background:#374151; border:none; border-radius:8px; color:#e2e8f0; cursor:pointer; font-size:13px;">취소 (구간 해제)</button>
+              <button id="bsrOk" style="padding:9px 18px; background:linear-gradient(135deg,#d97706,#b45309); border:none; border-radius:8px; color:white; cursor:pointer; font-size:13px; font-weight:600;">스냅링 없이 진행</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const block = bearingInputsDiv.querySelector(`.br-block[data-br-idx="${k}"]`);
+
+        modal.querySelector('#bsrOk').addEventListener('click', () => {
+          // 경고 무시하고 진행
+          modal.remove();
+        });
+        modal.querySelector('#bsrCancel').addEventListener('click', () => {
+          // 구간 선택 해제
+          if (block) {
+            const secSel = block.querySelector('.br-sec');
+            if (secSel) secSel.value = '';
+            block.removeAttribute('data-br-sr-warned');
+            refreshBearingBlock(k);
+          }
+          modal.remove();
+        });
+      }
+
       // 호칭번호 + 구간 조회 → 규격 표시 + 축지름 일치 검사
       function refreshBearingBlock(k) {
         const block = bearingInputsDiv.querySelector(`.br-block[data-br-idx="${k}"]`);
@@ -1304,6 +1499,9 @@ const ImageAnalyzer = (() => {
         const desig = (block.querySelector('.br-desig')?.value || '').trim();
         const secVal = block.querySelector('.br-sec')?.value || '';
         const { diam: shaftDiam } = _getSectionDims(secVal);
+
+        // ★ 구간 선택 시 스냅링 유무 경고 체크
+        if (secVal) _checkBearingSnapRingWarning(k, secVal);
 
         const specBox = block.querySelector('.br-spec-box');
         const infoLine = block.querySelector('.br-info-line');
@@ -1599,6 +1797,13 @@ const ImageAnalyzer = (() => {
             linkBox.style.border = '1px solid #d97706';
             linkBox.style.color = '#fbbf24';
             linkBox.innerHTML = `⚠ 베어링 구간(${sec})과 스냅링 구간(${srSecList})이 다릅니다. 스냅링은 보통 베어링 옆에 배치합니다.`;
+          } else if (sec) {
+            // ★ 스냅링이 아예 없는 상태에서 베어링 배치
+            linkBox.style.display = 'block';
+            linkBox.style.background = '#2a1215';
+            linkBox.style.border = '1px solid #dc2626';
+            linkBox.style.color = '#fca5a5';
+            linkBox.innerHTML = `⚠ ${sec} 구간에 스냅링이 없습니다! 베어링 축방향 고정을 위해 스냅링 추가를 권장합니다.`;
           } else {
             linkBox.style.display = 'none';
           }
@@ -2024,9 +2229,14 @@ const ImageAnalyzer = (() => {
           }
           updateHollowOuterDiam();
 
-          // TAP 좌측
-          if (pd.leftTap) {
-            const el = document.getElementById('paramLeftTap'); if (el) el.value = pd.leftTap;
+          // TAP 좌측 (나사 종류 + 호칭 복원)
+          if (pd.leftTapType || pd.leftTap) {
+            const typeEl = document.getElementById('paramLeftTapType');
+            const tapEl = document.getElementById('paramLeftTap');
+            // 나사 종류 복원 (기존 데이터 호환: leftTapType 없으면 coarse)
+            const tapType = pd.leftTapType || 'coarse';
+            if (typeEl) { typeEl.value = tapType; populateTapSelect(tapEl, tapType); }
+            if (tapEl && pd.leftTap) { tapEl.value = pd.leftTap; updateTapInfo(tapEl, leftTapInfo, tapType); }
           }
           if (pd.leftTapDepth) {
             const el = document.getElementById('paramLeftTapDepth'); if (el) el.value = pd.leftTapDepth;
@@ -2037,9 +2247,13 @@ const ImageAnalyzer = (() => {
             const dEl = document.getElementById('paramLeftCBDiam'); if (dEl && pd.leftCB.diameter) dEl.value = pd.leftCB.diameter;
             const dpEl = document.getElementById('paramLeftCBDepth'); if (dpEl && pd.leftCB.depth) dpEl.value = pd.leftCB.depth;
           }
-          // TAP 우측
-          if (pd.rightTap) {
-            const el = document.getElementById('paramRightTap'); if (el) el.value = pd.rightTap;
+          // TAP 우측 (나사 종류 + 호칭 복원)
+          if (pd.rightTapType || pd.rightTap) {
+            const typeEl = document.getElementById('paramRightTapType');
+            const tapEl = document.getElementById('paramRightTap');
+            const tapType = pd.rightTapType || 'coarse';
+            if (typeEl) { typeEl.value = tapType; populateTapSelect(tapEl, tapType); }
+            if (tapEl && pd.rightTap) { tapEl.value = pd.rightTap; updateTapInfo(tapEl, rightTapInfo, tapType); }
           }
           if (pd.rightTapDepth) {
             const el = document.getElementById('paramRightTapDepth'); if (el) el.value = pd.rightTapDepth;
@@ -2368,14 +2582,32 @@ const ImageAnalyzer = (() => {
         const hiddenFeatures = [];
         const tapSpecs = [];
 
+        // ★ TAP 파싱 헬퍼: 보통나사 'M10' / 가는나사 'M10x1.0' → { mStr, nominal, pitch }
+        function _parseTapValue(tapVal, tapType) {
+          if (!tapVal) return null;
+          if (tapType === 'fine' && tapVal.includes('x')) {
+            const parts = tapVal.split('x');
+            const mStr = parts[0];
+            const pitch = parseFloat(parts[1]);
+            const nominal = parseFloat(mStr.replace('M', ''));
+            return { mStr, nominal, pitch, displaySpec: `${mStr}x${pitch}` };
+          } else {
+            const entry = KS_COARSE_THREAD_TABLE.find(t => t.m === tapVal);
+            const nominal = parseFloat(tapVal.replace('M', ''));
+            return { mStr: tapVal, nominal, pitch: entry ? entry.pitch : 0, displaySpec: tapVal };
+          }
+        }
+
         // 좌측 TAP
+        const leftTapType = document.getElementById('paramLeftTapType')?.value || '';
         const leftTap = document.getElementById('paramLeftTap').value.trim();
         const leftTapDepth = parseFloat(document.getElementById('paramLeftTapDepth').value);
         const leftCBChecked = document.getElementById('paramLeftCB')?.checked;
         const leftCBDiam = parseFloat(document.getElementById('paramLeftCBDiam')?.value);
         const leftCBDepth = parseFloat(document.getElementById('paramLeftCBDepth')?.value);
         if (leftTap) {
-          const tapDiam = parseInt(leftTap.replace(/[^\d]/g, '')) || 10;
+          const parsed = _parseTapValue(leftTap, leftTapType);
+          const tapDiam = parsed ? parsed.nominal : (parseInt(leftTap.replace(/[^\d]/g, '')) || 10);
           const hfObj = {
             id: 'HF_TAP_L',
             section: 'S1',
@@ -2383,6 +2615,8 @@ const ImageAnalyzer = (() => {
             diameter: tapDiam,
             depth: leftTapDepth || 30,
             side: 'left',
+            threadType: leftTapType || 'coarse',
+            threadPitch: parsed ? parsed.pitch : 0,
             confidence: CONF.CONFIRMED,
           };
           // 카운터보어
@@ -2390,7 +2624,8 @@ const ImageAnalyzer = (() => {
             hfObj.counterBore = { diameter: leftCBDiam, depth: leftCBDepth };
           }
           hiddenFeatures.push(hfObj);
-          let specStr = `${leftTap} TAP${leftTapDepth ? ' 깊이' + leftTapDepth : ''}`;
+          const dispSpec = parsed ? parsed.displaySpec : leftTap;
+          let specStr = `${dispSpec} TAP${leftTapDepth ? ' 깊이' + leftTapDepth : ''}`;
           tapSpecs.push({
             holeId: 'HF_TAP_L',
             section: 'S1',
@@ -2401,13 +2636,15 @@ const ImageAnalyzer = (() => {
         }
 
         // 우측 TAP
+        const rightTapType = document.getElementById('paramRightTapType')?.value || '';
         const rightTap = document.getElementById('paramRightTap').value.trim();
         const rightTapDepth = parseFloat(document.getElementById('paramRightTapDepth').value);
         const rightCBChecked = document.getElementById('paramRightCB')?.checked;
         const rightCBDiam = parseFloat(document.getElementById('paramRightCBDiam')?.value);
         const rightCBDepth = parseFloat(document.getElementById('paramRightCBDepth')?.value);
         if (rightTap) {
-          const tapDiam = parseInt(rightTap.replace(/[^\d]/g, '')) || 10;
+          const parsed = _parseTapValue(rightTap, rightTapType);
+          const tapDiam = parsed ? parsed.nominal : (parseInt(rightTap.replace(/[^\d]/g, '')) || 10);
           const lastSec = `S${count}`;
           const hfObj = {
             id: 'HF_TAP_R',
@@ -2416,6 +2653,8 @@ const ImageAnalyzer = (() => {
             diameter: tapDiam,
             depth: rightTapDepth || 30,
             side: 'right',
+            threadType: rightTapType || 'coarse',
+            threadPitch: parsed ? parsed.pitch : 0,
             confidence: CONF.CONFIRMED,
           };
           // 카운터보어
@@ -2423,7 +2662,8 @@ const ImageAnalyzer = (() => {
             hfObj.counterBore = { diameter: rightCBDiam, depth: rightCBDepth };
           }
           hiddenFeatures.push(hfObj);
-          let specStr = `${rightTap} TAP${rightTapDepth ? ' 깊이' + rightTapDepth : ''}`;
+          const dispSpec = parsed ? parsed.displaySpec : rightTap;
+          let specStr = `${dispSpec} TAP${rightTapDepth ? ' 깊이' + rightTapDepth : ''}`;
           tapSpecs.push({
             holeId: 'HF_TAP_R',
             section: lastSec,
@@ -2834,12 +3074,23 @@ const ImageAnalyzer = (() => {
     const tapL = hfs.find(h => h.type === 'tap-bore' && h.side === 'left');
     const tapR = hfs.find(h => h.type === 'tap-bore' && h.side === 'right');
     if (tapL) {
-      pd.leftTap = `M${tapL.diameter || ''}`;
+      pd.leftTapType = tapL.threadType || 'coarse';
+      // 가는나사인 경우 'M10x1.0' 형태로, 보통나사는 'M10' 형태
+      if (tapL.threadType === 'fine' && tapL.threadPitch) {
+        pd.leftTap = `M${tapL.diameter || ''}x${tapL.threadPitch}`;
+      } else {
+        pd.leftTap = `M${tapL.diameter || ''}`;
+      }
       pd.leftTapDepth = tapL.depth || '';
       if (tapL.counterBore) pd.leftCB = { diameter: tapL.counterBore.diameter, depth: tapL.counterBore.depth };
     }
     if (tapR) {
-      pd.rightTap = `M${tapR.diameter || ''}`;
+      pd.rightTapType = tapR.threadType || 'coarse';
+      if (tapR.threadType === 'fine' && tapR.threadPitch) {
+        pd.rightTap = `M${tapR.diameter || ''}x${tapR.threadPitch}`;
+      } else {
+        pd.rightTap = `M${tapR.diameter || ''}`;
+      }
       pd.rightTapDepth = tapR.depth || '';
       if (tapR.counterBore) pd.rightCB = { diameter: tapR.counterBore.diameter, depth: tapR.counterBore.depth };
     }

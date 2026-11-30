@@ -4,7 +4,7 @@
 
 -- 1. 자동도면 메뉴 추가
 INSERT INTO core_menu (MENU_NAME, MENU_CODE, PARENT_ID, MENU_URL, ICON, SORT_ORDER, MENU_TYPE, IS_VISIBLE, IS_ACTIVE, DESCRIPTION)
-VALUES ('자동 도면', 'AUTODRAWING_MGMT', NULL, '/autodrawing', 'drafting-compass', 10, 'MENU', 1, 1, 'AI 기반 자동 도면 생성');
+VALUES ('Autodrawing', 'AUTODRAWING_MGMT', NULL, '/autodrawing', 'drafting-compass', 10, 'MENU', 1, 1, 'AI 기반 자동 도면 생성');
 
 -- 2. 역할별 접근 권한 매핑 (MENU_ID는 위 INSERT 결과에 맞게 조정)
 INSERT INTO core_role_menu (ROLE, MENU_ID) VALUES

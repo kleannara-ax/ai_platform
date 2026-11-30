@@ -32,7 +32,7 @@ public class AutodrawingAnalyzeController {
 
         if (image.isEmpty()) {
             return ResponseEntity.badRequest()
-                    .body(ApiResponse.fail("이미지 파일이 필요합니다."));
+                    .body(ApiResponse.<JsonNode>fail("이미지 파일이 필요합니다."));
         }
 
         try {
@@ -48,8 +48,8 @@ public class AutodrawingAnalyzeController {
         } catch (Exception e) {
             log.error("[AutoDrawing] 분석 오류: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError()
-                    .body(ApiResponse.error(500,
-                            e.getMessage() != null ? e.getMessage() : "분석 중 오류가 발생했습니다."));
+                    .body(ApiResponse.<JsonNode>error(500,
+                            e.getMessage() != null ? e.getMessage() : "분석 중 오류가 발생했습니다.", null));
         }
     }
 }

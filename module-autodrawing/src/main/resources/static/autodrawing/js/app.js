@@ -73,6 +73,20 @@ const App = (() => {
 
     // 서버에서 프로젝트 복구 시도 (localStorage가 비어있을 경우)
     restoreFromServer();
+
+    // ★ 플랫폼 iframe 모드: mode=db 파라미터이면 DB 화면으로 자동 전환
+    //   (인증 IIFE는 async라 __AD_INIT_MODE 설정이 init()보다 늦을 수 있으므로 URL을 직접 확인)
+    if (_getInitMode() === 'db') {
+      openDBScreen();
+    }
+  }
+
+  function _getInitMode() {
+    try {
+      const m = new URLSearchParams(window.location.search).get('mode');
+      if (m) return m;
+    } catch (e) { /* ignore */ }
+    return window.__AD_INIT_MODE || 'create';
   }
 
   // ========== Drawing Type Tabs ==========
@@ -1606,7 +1620,28 @@ const App = (() => {
         // Platform ApiResponse: { success, code, data: [...] }
         const payload = data.data || data.projects || data;
         if (data.success && Array.isArray(payload)) {
-          serverProjects = payload;
+          // 서버 DTO → 프론트엔드 형식 변환
+          // 서버: { projectUuid, projectName, projectData(JSON string) }
+          // 프론트: { id, name, document, svgPreview, createdAt, ... }
+          serverProjects = payload.map(function(sp) {
+            // projectData가 문자열이면 파싱하여 원본 프로젝트 객체 복원
+            if (sp.projectData) {
+              try {
+                var parsed = typeof sp.projectData === 'string' ? JSON.parse(sp.projectData) : sp.projectData;
+                // 원본 전체 객체가 저장되어 있으면 그대로 사용
+                if (parsed && parsed.id) return parsed;
+              } catch(e) { /* ignore parse error */ }
+            }
+            // fallback: DTO 필드를 프론트엔드 형식으로 매핑
+            return {
+              id: sp.projectUuid || sp.id,
+              name: sp.projectName || sp.name || 'Untitled',
+              document: {},
+              svgPreview: '',
+              createdAt: sp.createdAt,
+              updatedAt: sp.updatedAt
+            };
+          });
         }
       }
     } catch(e) {

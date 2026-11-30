@@ -138,6 +138,8 @@ public class SecurityConfig {
                 // API(/dailyreport-api/**)는 인증 필요
                 .requestMatchers("/dailyreport/page", "/dailyreport/page/**").permitAll()
                 .requestMatchers("/dailyreport/**").permitAll()
+                // 자동도면 모듈: 정적 리소스만 공개 (API는 인증 필요)
+                .requestMatchers("/autodrawing/**").permitAll()
                 // 그 외 모든 요청은 인증 필요
                 .anyRequest().authenticated()
             )
