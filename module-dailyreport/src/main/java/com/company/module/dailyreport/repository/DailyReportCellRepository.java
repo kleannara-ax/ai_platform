@@ -22,6 +22,33 @@ public interface DailyReportCellRepository extends JpaRepository<DailyReportCell
     Optional<DailyReportCell> findByReportTable_TableIdAndRowIndexAndColIndex(
             Long tableId, Integer rowIndex, Integer colIndex);
 
+    /**
+     * ★★ 2026-10 추가 — 리포트ID + 표코드 + 좌표로 단건 조회.
+     * "특이사항 > 사고/안전사고" 행에 표5/표6 당월 합계(R10) 안내 문구를
+     * 표시하기 위해 DailyReportService.getRemarksForUser()가 사용한다.
+     */
+    @Query("SELECT c FROM DailyReportCell c " +
+           "WHERE c.reportTable.dailyReport.reportId = :reportId " +
+           "AND c.reportTable.tableCode = :tableCode " +
+           "AND c.rowIndex = :rowIndex AND c.colIndex = :colIndex")
+    Optional<DailyReportCell> findByReportIdAndTableCodeAndRowIndexAndColIndex(
+            @Param("reportId") Long reportId, @Param("tableCode") String tableCode,
+            @Param("rowIndex") Integer rowIndex, @Param("colIndex") Integer colIndex);
+
+    /**
+     * ★★ 2026-10 추가 — 리포트ID + 표코드 + 동일 colIndex(R열=17, 소계) + 여러
+     * rowIndex를 한 번에 조회. "사고/안전사고" 안내 문구에 필요한 R3(PS)/
+     * R4~R8(HL 합산)/R10(당월 총합계) 셀을 표(count/amount) 1개당 쿼리 1회로
+     * 모두 가져오기 위해 사용한다(불필요한 N+1 조회 방지).
+     */
+    @Query("SELECT c FROM DailyReportCell c " +
+           "WHERE c.reportTable.dailyReport.reportId = :reportId " +
+           "AND c.reportTable.tableCode = :tableCode " +
+           "AND c.colIndex = :colIndex AND c.rowIndex IN :rowIndexes")
+    List<DailyReportCell> findByReportIdAndTableCodeAndColIndexAndRowIndexIn(
+            @Param("reportId") Long reportId, @Param("tableCode") String tableCode,
+            @Param("colIndex") Integer colIndex, @Param("rowIndexes") List<Integer> rowIndexes);
+
     /** 표 ID + 행 범위로 셀 조회 */
     @Query("SELECT c FROM DailyReportCell c " +
            "WHERE c.reportTable.tableId = :tableId " +
@@ -89,6 +116,30 @@ public interface DailyReportCellRepository extends JpaRepository<DailyReportCell
             @Param("colIndex") int colIndex,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate);
+
+    /**
+     * ★ 표7(안전사고 연도별 추이) 롤링(연도 이동) 실측값 조회 전용 — 특정 표코드 +
+     * 좌표(rowIndex/colIndex)의 "매일(daily)" 입력 컬럼에서, 주어진 연도(targetYear)
+     * 전체 기간(1/1~12/31) 내 가장 최근 값이 채워진 셀부터 최신순으로 반환한다.
+     *
+     * - {@link #findMonthlyValueCandidates}와 동일한 원리를 "연도" 단위로 적용한 것.
+     * - 호출측(DailyReportService)이 결과 리스트의 첫 번째(가장 최근 날짜) 값을
+     *   그 연도의 "연말 대표값(연간 누적값)"으로 사용한다.
+     * - 표5/6과 마찬가지로 신규 기능이라 커트오프 정책이 없다 — 항상 해당 연도
+     *   전체 기간을 조회한다.
+     */
+    @Query("SELECT c FROM DailyReportCell c " +
+           "WHERE c.reportTable.tableCode = :tableCode " +
+           "AND c.rowIndex = :rowIndex AND c.colIndex = :colIndex " +
+           "AND c.cellType = 'DATA' " +
+           "AND c.cellValue IS NOT NULL AND c.cellValue <> '' " +
+           "AND YEAR(c.reportTable.dailyReport.reportDate) = :targetYear " +
+           "ORDER BY c.reportTable.dailyReport.reportDate DESC")
+    List<DailyReportCell> findYearlyValueCandidates(
+            @Param("tableCode") String tableCode,
+            @Param("rowIndex") int rowIndex,
+            @Param("colIndex") int colIndex,
+            @Param("targetYear") int targetYear);
 
     /**
      * ★ 셀 hover 시 "최종 저장자/시각" 표시용 fallback 조회 (2026-08).

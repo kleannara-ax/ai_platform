@@ -140,6 +140,9 @@ public class SecurityConfig {
                 .requestMatchers("/dailyreport/**").permitAll()
                 // 자동도면 모듈: 정적 리소스만 공개 (API는 인증 필요)
                 .requestMatchers("/autodrawing/**").permitAll()
+                // 스팀에너지관리 모듈: 화면(iframe)·정적리소스만 공개
+                // 데이터 API(/steam/api/tables/**)는 인증 필요 (아래 anyRequest().authenticated())
+                .requestMatchers("/steam/*.html", "/steam/css/**", "/steam/js/**", "/steam/images/**").permitAll()
                 // 그 외 모든 요청은 인증 필요
                 .anyRequest().authenticated()
             )

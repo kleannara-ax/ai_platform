@@ -24,6 +24,11 @@ dependencies {
     implementation project(':module-ps-insp')
     implementation project(':module-dailyreport')
     implementation project(':module-autodrawing')
+    implementation project(':module-kims')
+    implementation project(':module-safety')
+    implementation project(':module-steam-energy')
+    implementation project(':module-cckb')
+    implementation project(':module-security_log')
 
     // MariaDB Driver (런타임)
     runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
