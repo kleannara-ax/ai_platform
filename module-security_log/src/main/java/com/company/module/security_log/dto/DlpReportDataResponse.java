@@ -127,6 +127,8 @@ public class DlpReportDataResponse {
     @Getter
     @Builder
     public static class DeptRow {
+        /** 사업부 (승인 대장 기준, 비어 있으면 '(사업부 없음)'). 목록은 사업부별로 이어서 정렬됨 */
+        private String divisionName;
         private String deptName;
         private long userCount;
         /** 부서 인원 (입력값, 이전 달 값 이어서 사용) */

@@ -238,13 +238,18 @@ public class SecLogDlpMonitorReportService {
         List<DlpReportDataResponse.DeptRow> depts = new ArrayList<>();
         long headTotal = 0;
         long ledgerUsers = 0;
-        for (Map.Entry<String, Long> en : approvalService.activeByDept(basis).entrySet()) {
-            Integer h = head.get(en.getKey());
-            if (h != null) {
-                headTotal += h;
+        Set<String> headCounted = new java.util.HashSet<>();
+        for (Map.Entry<String, Map<String, Long>> dv : approvalService.activeByDivisionDept(basis).entrySet()) {
+            for (Map.Entry<String, Long> en : dv.getValue().entrySet()) {
+                Integer h = head.get(en.getKey());
+                // 부서 인원은 부서 이름으로 저장 → 다른 사업부에 같은 이름 부서가 있어도 합계에는 1번만
+                if (h != null && headCounted.add(en.getKey())) {
+                    headTotal += h;
+                }
+                ledgerUsers += en.getValue();
+                depts.add(DlpReportDataResponse.DeptRow.builder().divisionName(dv.getKey()).deptName(en.getKey())
+                        .userCount(en.getValue()).headcount(h).build());
             }
-            ledgerUsers += en.getValue();
-            depts.add(DlpReportDataResponse.DeptRow.builder().deptName(en.getKey()).userCount(en.getValue()).headcount(h).build());
         }
         // 사전승인: 직접 입력한 값이 있으면 그 값, 없으면 승인 대장(부서+이름, '신청중')으로 자동 판정
         List<SecLogDlpKakaoApproval> ledger = approvalService.active();
