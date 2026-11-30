@@ -32,6 +32,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.function.BiFunction;
 
 /**
@@ -59,6 +61,8 @@ public class SecLogDlpLeakReportService {
     private static final int W = 960;
     private static final int H = 540;
     private static final Color ACCENT = new Color(0x4F, 0x46, 0xE5);
+    /** PPT 02 사용 부서 현황의 사업부 줄 표시 */
+    private static final String DIV_MARK = "▸ ";
     private static final Color ACCENT_SOFT = new Color(0xEE, 0xF2, 0xFF);
     private static final Color ACCENT_PALE = new Color(0xE0, 0xE7, 0xFF);
     private static final Color INK = new Color(0x1F, 0x29, 0x37);
@@ -175,22 +179,59 @@ public class SecLogDlpLeakReportService {
         if (k.getBasisDate() != null) {
             text(s, k.getBasisDate() + " 기준 (카카오톡 사용자 현황)", 300, 74, 240, 16, 8, true, GRAY, TextParagraph.TextAlign.RIGHT);
         }
-        List<String[]> depts = new ArrayList<>();
+        // 사업부 줄(▸ 사업부 · 사용 인원 소계 'N명') + 그 아래 부서 줄 (목록은 사업부별로 이어서 정렬됨)
+        Map<String, Long> divSum = new LinkedHashMap<>();
         for (DlpReportDataResponse.DeptRow r : k.getDepts()) {
+            divSum.merge(nz(r.getDivisionName()), r.getUserCount(), Long::sum);
+        }
+        List<String[]> depts = new ArrayList<>();
+        List<Boolean> isDiv = new ArrayList<>();
+        String lastDiv = null;
+        for (DlpReportDataResponse.DeptRow r : k.getDepts()) {
+            String dv = nz(r.getDivisionName());
+            if (!dv.equals(lastDiv)) {
+                depts.add(new String[]{DIV_MARK + dv, num(divSum.get(dv)) + "명", ""});
+                isDiv.add(true);
+                lastDiv = dv;
+            }
             depts.add(new String[]{r.getDeptName(), num(r.getUserCount()), r.getHeadcount() == null ? "-" : num(r.getHeadcount())});
+            isDiv.add(false);
         }
         if (depts.isEmpty()) {
             depts.add(new String[]{"해당 없음", "-", "-"});
+            isDiv.add(false);
         }
-        String[] head = {"부서", "사용 인원", "부서 인원"};
+        String[] head = {"사업부 / 부서", "사용 인원", "부서 인원"};
         int[] widths = {120, 60, 60};
         int perCol = 16;
+        // 사업부 줄은 포인트 색 굵게 (첫 칸 '▸ ', 둘째 칸 'N명')
+        BiFunction<Integer, String, Color> divColor = (c, v) -> (c == 0 && v.startsWith(DIV_MARK)) || (c == 1 && v.endsWith("명")) ? ACCENT : null;
         List<String[]> left = depts.subList(0, Math.min(perCol, depts.size()));
-        table(s, head, widths, left, null, 40, 96, 9, 20, null);
+        table(s, head, widths, left, null, 40, 96, 9, 20, divColor);
+        int shown = left.size();
         if (depts.size() > perCol) {
-            table(s, head, widths, depts.subList(perCol, Math.min(perCol * 2, depts.size())), null, 300, 96, 9, 20, null);
+            List<String[]> right = new ArrayList<>();
+            // 둘째 열이 부서 줄로 시작하면 그 부서의 사업부 줄을 '(계속)'으로 다시 보여 줌
+            if (!isDiv.get(perCol)) {
+                for (int i = perCol - 1; i >= 0; i--) {
+                    if (isDiv.get(i)) {
+                        right.add(new String[]{depts.get(i)[0] + " (계속)", depts.get(i)[1], ""});
+                        break;
+                    }
+                }
+            }
+            int end = Math.min(depts.size(), perCol + perCol - right.size());
+            right.addAll(depts.subList(perCol, end));
+            shown = end;
+            table(s, head, widths, right, null, 300, 96, 9, 20, divColor);
         }
-        String extra = depts.size() > perCol * 2 ? " 외 " + (depts.size() - perCol * 2) + "개 부서" : "";
+        long hiddenDepts = 0;
+        for (int i = shown; i < depts.size(); i++) {
+            if (!isDiv.get(i)) {
+                hiddenDepts++;
+            }
+        }
+        String extra = hiddenDepts > 0 ? " 외 " + hiddenDepts + "개 부서" : "";
         int totalY = 96 + 20 * (left.size() + 1) + 8;
         table(s, new String[]{"합계", num(k.getUserTotal()) + "명", k.getHeadcountTotal() > 0 ? num(k.getHeadcountTotal()) + "명" : "-"},
                 new int[]{depts.size() > perCol ? 380 : 120, 60, 60}, List.of(), null, 40, totalY, 9, 22, null, true);

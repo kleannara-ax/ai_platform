@@ -91,12 +91,15 @@ public class SecLogDlpKakaoApprovalService {
                 .filter(a -> SecLogDlpKakaoApproval.STATUS_APPLY.equals(a.getApplyStatus())).toList();
     }
 
+    /** 대장에 사업부가 비어 있을 때 묶는 이름 */
+    public static final String NO_DIVISION = "(사업부 없음)";
+
     /**
-     * 부서별 사용 중 인원 (카카오톡 사용자 현황 '부서별 사용 중 현황' 과 같은 기준)
-     * - 사용 중 = today 기준 신청 기간 안 (7일 내 만료 포함), 같은 부서·이름 = 1명
-     * @return 부서명 → 인원 (인원 많은 순, 같으면 부서명 순)
+     * 사업부 → 부서별 사용 중 인원 (카카오톡 사용자 현황 '부서별 사용 중 현황' 과 같은 기준)
+     * - 사용 중 = today 기준 신청 기간 안 (7일 내 만료 포함), 같은 부서·이름 = 1명 (종료일이 가장 늦은 줄의 사업부)
+     * @return 사업부 → (부서 → 인원). 사업부 = 소계 많은 순, 부서 = 인원 많은 순, 같으면 이름 순
      */
-    public Map<String, Long> activeByDept(LocalDate today) {
+    public Map<String, Map<String, Long>> activeByDivisionDept(LocalDate today) {
         Map<String, SecLogDlpKakaoApproval> people = new HashMap<>();
         for (SecLogDlpKakaoApproval a : active()) {
             String st = state(a, today);
@@ -105,13 +108,26 @@ public class SecLogDlpKakaoApprovalService {
                         (x, y) -> x.getEndDate().isAfter(y.getEndDate()) ? x : y);
             }
         }
-        Map<String, Long> cnt = new HashMap<>();
-        people.values().forEach(a -> cnt.merge(a.getDeptName(), 1L, Long::sum));
-        Map<String, Long> out = new LinkedHashMap<>();
+        Map<String, Map<String, Long>> cnt = new HashMap<>();
+        people.values().forEach(a -> cnt.computeIfAbsent(
+                        StringUtils.hasText(a.getDivisionName()) ? a.getDivisionName().trim() : NO_DIVISION, x -> new HashMap<>())
+                .merge(a.getDeptName(), 1L, Long::sum));
+        Map<String, Map<String, Long>> out = new LinkedHashMap<>();
         cnt.entrySet().stream()
-                .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
-                .forEach(e -> out.put(e.getKey(), e.getValue()));
+                .sorted(Comparator.comparingLong((Map.Entry<String, Map<String, Long>> e) -> sumOf(e.getValue())).reversed()
+                        .thenComparing(Map.Entry::getKey))
+                .forEach(e -> {
+                    Map<String, Long> depts = new LinkedHashMap<>();
+                    e.getValue().entrySet().stream()
+                            .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                            .forEach(d -> depts.put(d.getKey(), d.getValue()));
+                    out.put(e.getKey(), depts);
+                });
         return out;
+    }
+
+    private static long sumOf(Map<String, Long> m) {
+        return m.values().stream().mapToLong(Long::longValue).sum();
     }
 
     static String state(SecLogDlpKakaoApproval a, LocalDate today) {

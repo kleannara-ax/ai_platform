@@ -73,7 +73,7 @@
       <div class="row g-3">
         <div class="col-lg-5">
           <h4 class="rp-sub">사용 부서 현황 <span class="rp-basis" id="kkBasis"></span></h4>
-          <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>부서</th><th>사용 인원</th><th>부서 인원</th></tr></thead><tbody id="kkDeptBody"></tbody></table></div>
+          <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>사업부 / 부서</th><th>사용 인원</th><th>부서 인원</th></tr></thead><tbody id="kkDeptBody"></tbody></table></div>
           <p class="rp-note">사용 인원 = <a href="dlp-kakao.html">카카오톡 사용자 현황</a>(승인 대장) 최신 기준 · 보고서를 만든 날 신청 기간 안인 사람 · 부서 인원은 한 번 입력하면 다음 달에도 이어서 사용</p>
         </div>
         <div class="col-lg-7">
@@ -228,8 +228,17 @@
 
     const k = d.kakao;
     $('kkBasis').textContent = k.basisDate ? `${k.basisDate} 기준` : '';
-    $('kkDeptBody').innerHTML = k.depts.length ? k.depts.map(r => `<tr><td class="rp-auto">${esc(r.deptName)}</td><td class="rp-auto">${fmtNum(r.userCount)}</td>
-        <td>${inp('DEPT_HEADCOUNT', r.deptName, r.headcount ?? '', '인원', 'v1', 'rp-num')}</td></tr>`).join('') : empty(3, '오늘 사용 중인 승인 건 없음');
+    // 사업부 줄(사용 인원 소계) + 그 아래 부서 줄 (목록은 서버에서 사업부별로 이어서 정렬됨)
+    const divSum = {};
+    k.depts.forEach(r => { const dv = r.divisionName || '(사업부 없음)'; divSum[dv] = (divSum[dv] || 0) + r.userCount; });
+    let lastDiv = null;
+    $('kkDeptBody').innerHTML = k.depts.length ? k.depts.map(r => {
+      const dv = r.divisionName || '(사업부 없음)';
+      const head = dv !== lastDiv ? `<tr class="rp-div-row"><td><i class="fas fa-caret-right me-1"></i>${esc(dv)}</td><td>${fmtNum(divSum[dv])}명</td><td></td></tr>` : '';
+      lastDiv = dv;
+      return `${head}<tr><td class="rp-auto rp-dept-in">${esc(r.deptName)}</td><td class="rp-auto">${fmtNum(r.userCount)}</td>
+        <td>${inp('DEPT_HEADCOUNT', r.deptName, r.headcount ?? '', '인원', 'v1', 'rp-num')}</td></tr>`;
+    }).join('') : empty(3, '오늘 사용 중인 승인 건 없음');
     $('kkCnt').textContent = `(사용 ${k.users.length}명 · 미승인 ${k.unapprovedCount}명)`;
     $('kkUserBody').innerHTML = k.users.length ? k.users.map(p => `<tr><td class="rp-auto">${esc(p.deptName || '-')}</td><td class="rp-auto">${person(p.userName, p.userId)}</td><td class="rp-auto">${fmtNum(p.count)}</td>
         <td>${kkSel(p)}</td><td>${inp('KAKAO_USER', p.itemKey, p.manual2, p.autoReason ? '대장: ' + p.autoReason : '사유')}</td></tr>`).join('') : empty(5);
