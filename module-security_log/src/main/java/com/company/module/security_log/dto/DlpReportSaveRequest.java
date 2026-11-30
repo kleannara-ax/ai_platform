@@ -39,7 +39,7 @@ public class DlpReportSaveRequest {
     @Getter
     @Setter
     public static class Item {
-        /** USB_UNREG / KAKAO_USER / DEPT_HEADCOUNT / PI_REINSTALL / PI_OFFLINE / AI_USER */
+        /** USB_UNREG / KAKAO_USER / DEPT_HEADCOUNT / PI_REINSTALL / PI_OFFLINE / AI_USER / KAKAO_DIV_ORDER / KAKAO_DEPT_ORDER */
         @NotBlank(message = "보고서 항목은 필수입니다.")
         private String section;
         @NotBlank(message = "대상은 필수입니다.")

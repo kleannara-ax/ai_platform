@@ -55,11 +55,12 @@ CREATE TABLE IF NOT EXISTS sec_log_dlp_report (
 --            PI_REINSTALL(Privacy-I 재설치: VALUE2 검토내용)
 --            PI_OFFLINE(Privacy-I 장기 미접속: VALUE1 조치 구분, VALUE2 조치 내용)
 --            AI_USER(생성형 AI 업로드 사용자: VALUE1 보안 위험도 상/중/하)
+--            KAKAO_DIV_ORDER / KAKAO_DEPT_ORDER(02 사용 부서 현황 순서: ITEM_KEY 사업부 / '사업부|부서', VALUE1 순번, 다음 달에도 이어서 사용)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS sec_log_dlp_report_item (
     DLP_REPORT_ITEM_ID BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'DLP 보고서 입력값 ID',
     TARGET_YM          CHAR(6)       NOT NULL                COMMENT '대상 연월 (YYYYMM)',
-    SECTION            VARCHAR(30)   NOT NULL                COMMENT '보고서 항목 (USB_UNREG/KAKAO_USER/DEPT_HEADCOUNT/PI_REINSTALL/PI_OFFLINE/AI_USER)',
+    SECTION            VARCHAR(30)   NOT NULL                COMMENT '보고서 항목 (USB_UNREG/KAKAO_USER/DEPT_HEADCOUNT/PI_REINSTALL/PI_OFFLINE/AI_USER/KAKAO_DIV_ORDER/KAKAO_DEPT_ORDER)',
     ITEM_KEY           VARCHAR(300)  NOT NULL                COMMENT '대상 (사용자 아이디·이름, 부서 이름, 목록 행 식별값)',
     VALUE1             VARCHAR(100)  NULL                    COMMENT '선택 값 (승인여부·사전승인·조치 구분·보안 위험도·부서 인원)',
     VALUE2             VARCHAR(1000) NULL                    COMMENT '글 값 (검토 결과·사유·검토내용·조치 내용)',
