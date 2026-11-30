@@ -123,6 +123,14 @@ public class SecLogDlpKakaoApproval {
         this.updatedAt = SecLogTime.now();
     }
 
+    /** 사업부·부서 관리에서 이름을 바꿨을 때 대장의 사업부·부서 이름만 함께 바꿈 */
+    public void renameOrg(String divisionName, String deptName, Long updatedBy) {
+        this.divisionName = divisionName;
+        this.deptName = deptName;
+        this.updatedBy = updatedBy;
+        this.updatedAt = SecLogTime.now();
+    }
+
     public void delete(Long deletedBy) {
         this.deletedYn = "Y";
         this.deletedAt = SecLogTime.now();

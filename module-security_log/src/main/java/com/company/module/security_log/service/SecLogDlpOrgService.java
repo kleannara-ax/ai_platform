@@ -7,8 +7,10 @@ import com.company.module.security_log.dto.DlpOrgResponse;
 import com.company.module.security_log.dto.DlpOrgSaveRequest;
 import com.company.module.security_log.entity.SecLogDlpKakaoApproval;
 import com.company.module.security_log.entity.SecLogDlpOrg;
+import com.company.module.security_log.entity.SecLogDlpReportItem;
 import com.company.module.security_log.repository.SecLogDlpKakaoApprovalRepository;
 import com.company.module.security_log.repository.SecLogDlpOrgRepository;
+import com.company.module.security_log.repository.SecLogDlpReportItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +25,9 @@ import java.util.Map;
  * <ul>
  *   <li>사업부 아래 부서 (2단계), 같은 사업부 안에서 이름 중복 안 됨</li>
  *   <li>삭제 대신 '사용 안 함' - 드롭다운에서만 빠지고 기존 대장 값은 그대로</li>
- *   <li>이름을 바꿔도 이미 등록된 대장 값은 바꾸지 않음 (DLP 유출 로그 부서 이름과 맞춰야 하므로 담당자가 확인)</li>
+ *   <li>이름을 바꾸면 카카오톡 승인 대장(기간 끝난 줄 포함)의 같은 사업부·부서 이름도 함께 바꿈
+ *       → 카카오톡 사용자 현황·보고서 02 사용 부서 현황에 바로 반영. 부서는 보고서 '부서 인원' 값도 새 이름으로 이어 씀
+ *       (DLP 유출 로그에 적힌 부서 이름은 바뀌지 않음)</li>
  * </ul>
  */
 @Service
@@ -34,6 +38,7 @@ public class SecLogDlpOrgService {
 
     private final SecLogDlpOrgRepository orgRepository;
     private final SecLogDlpKakaoApprovalRepository approvalRepository;
+    private final SecLogDlpReportItemRepository itemRepository;
 
     /** 사업부(이름순)마다 아래 부서(이름순), 사용 안 함 포함 */
     @Transactional(readOnly = true)
@@ -83,11 +88,63 @@ public class SecLogDlpOrgService {
     }
 
     @Transactional
-    public void update(Long id, DlpOrgSaveRequest q, Long userId) {
+    /**
+     * 이름·사용 여부 수정. 이름이 바뀌면 승인 대장의 같은 사업부·부서 이름도 함께 바꿈.
+     *
+     * @return 함께 바뀐 승인 대장 건수 (이름이 그대로면 0)
+     */
+    public int update(Long id, DlpOrgSaveRequest q, Long userId) {
         SecLogDlpOrg o = org(id);
         String name = name(q.getOrgName());
         checkDuplicate(o.getParentOrgId(), name, id);
+        String oldName = o.getOrgName();
         o.update(name, q.getUseYn() == null ? o.getUseYn() : q.getUseYn(), userId);
+        if (oldName.equals(name)) {
+            return 0;
+        }
+        return o.isDivision() ? renameDivision(oldName, name, userId) : renameDept(org(o.getParentOrgId()).getOrgName(), oldName, name, userId);
+    }
+
+    /** 대장에서 사업부 이름이 옛 이름인 줄 → 새 이름 (기간 끝난 줄 포함) */
+    private int renameDivision(String oldName, String newName, Long userId) {
+        int n = 0;
+        for (SecLogDlpKakaoApproval a : approvalRepository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N)) {
+            if (trim(a.getDivisionName()).equals(oldName)) {
+                a.renameOrg(newName, a.getDeptName(), userId);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 대장에서 그 사업부 + 옛 부서 이름인 줄 → 새 부서 이름 (기간 끝난 줄 포함) + 보고서 부서 인원 이어 쓰기 */
+    private int renameDept(String divName, String oldName, String newName, Long userId) {
+        int n = 0;
+        for (SecLogDlpKakaoApproval a : approvalRepository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N)) {
+            if (trim(a.getDivisionName()).equals(divName) && trim(a.getDeptName()).equals(oldName)) {
+                a.renameOrg(a.getDivisionName(), newName, userId);
+                n++;
+            }
+        }
+        copyHeadcount(oldName, newName, userId);
+        return n;
+    }
+
+    /**
+     * 보고서 02 '부서 인원'(부서 이름별로 저장)을 새 이름으로 복사. 옛 이름 값은 지우지 않음
+     * (다른 사업부에 같은 이름의 부서가 있을 수 있으므로). 새 이름에 이미 입력한 값이 있으면 그대로 둠.
+     */
+    private void copyHeadcount(String oldName, String newName, Long userId) {
+        String sec = SecLogDlpMonitorReportService.S_HEAD;
+        for (SecLogDlpReportItem old : itemRepository.findBySectionAndItemKeyAndDeletedYn(sec, oldName, SecLogConstants.DELETED_N)) {
+            SecLogDlpReportItem cur = itemRepository.findByTargetYmAndSectionAndItemKey(old.getTargetYm(), sec, newName).orElse(null);
+            if (cur == null) {
+                itemRepository.save(SecLogDlpReportItem.builder().targetYm(old.getTargetYm()).section(sec).itemKey(newName)
+                        .value1(old.getValue1()).value2(old.getValue2()).createdBy(userId).build());
+            } else if (!SecLogConstants.DELETED_N.equals(cur.getDeletedYn())) {
+                cur.restore(old.getValue1(), old.getValue2(), userId);
+            }
+        }
     }
 
     private void checkDuplicate(Long parent, String name, Long selfId) {

@@ -41,7 +41,8 @@
         <li>여기 목록이 <b>카카오톡 사용 승인 대장</b> 등록·수정 때 사업부·부서 드롭다운으로 나옴 (사업부를 고르면 그 사업부의 부서만 표시)</li>
         <li><b>부서 이름은 DLP 유출 로그에 나오는 부서 이름과 글자까지 똑같이</b> 넣어야 보고서에서 같은 사람으로 맞춰짐</li>
         <li>안 쓰는 사업부·부서는 삭제 대신 <b>사용 끄기</b> → 드롭다운에서만 빠지고 이미 등록된 대장 값은 그대로</li>
-        <li>이름을 바꿔도 이미 등록된 대장 값은 바뀌지 않음 · 추가·이름 바꾸기·사용 켜기/끄기는 관리자만</li>
+        <li>이름을 바꾸면 <b>카카오톡 승인 대장(기간 끝난 줄 포함)의 이름도 함께 바뀜</b> → 카카오톡 사용자 현황·보고서 02 사용 부서 현황에 바로 반영 · 부서는 보고서 '부서 인원' 값도 새 이름으로 이어짐</li>
+        <li>DLP 유출 로그에 적힌 부서 이름은 바뀌지 않음 (DLP 시스템에서도 새 이름으로 바뀌었는지 확인) · 추가·이름 바꾸기·사용 켜기/끄기는 관리자만</li>
       </ul>
     </section>
   </section>
@@ -290,8 +291,8 @@
   const findOrg = (id) => { for (const d of og.list) { if (d.orgId === id) return d; const t = d.depts.find(x => x.orgId === id); if (t) return t; } return null; };
   async function saveOrg(id, body, msg) {
     try {
-      await api(id ? `/dlp-leak/orgs/${id}` : '/dlp-leak/orgs', { method: id ? 'PUT' : 'POST', body });
-      toast(msg); og.edit = null; await loadOrgs(); return true;
+      const r = await api(id ? `/dlp-leak/orgs/${id}` : '/dlp-leak/orgs', { method: id ? 'PUT' : 'POST', body });
+      toast(typeof msg === 'function' ? msg(r) : msg); og.edit = null; await loadOrgs(); return true;
     } catch (e) { toast(e.message, 'error'); return false; }
   }
   $('ogDivBtn').onclick = async () => {
@@ -314,7 +315,11 @@
     else if (b.classList.contains('og-name-save')) {
       const o = findOrg(id), n = $('ogBody').querySelector('.og-name-in').value.trim();
       if (!n) { toast('이름을 입력', 'error'); return; }
-      saveOrg(id, { orgName: n, useYn: o.useYn }, '이름 변경 완료 (이미 등록된 대장 값은 그대로)');
+      if (n === o.orgName) { og.edit = null; renderOrgs(); return; }
+      // 이름을 바꾸면 승인 대장(기간 끝난 줄 포함)의 같은 이름도 함께 바뀜 → 먼저 확인
+      const used = o.usedCount || 0;
+      if (used && !confirm(`'${o.orgName}' → '${n}'\n\n카카오톡 승인 대장 ${fmtNum(used)}건의 이름도 함께 바뀝니다. (기간 끝난 줄 포함)\n카카오톡 사용자 현황·보고서에 바로 반영됩니다.\n\n바꿀까요?`)) return;
+      saveOrg(id, { orgName: n, useYn: o.useYn }, (cnt) => cnt ? `이름 변경 완료 · 승인 대장 ${fmtNum(cnt)}건도 함께 변경` : '이름 변경 완료');
     }
   };
   $('ogBody').onkeydown = (e) => {

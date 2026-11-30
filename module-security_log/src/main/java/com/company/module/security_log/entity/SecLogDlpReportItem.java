@@ -92,6 +92,17 @@ public class SecLogDlpReportItem {
         this.updatedAt = SecLogTime.now();
     }
 
+    /** 삭제 표시된 값을 다시 쓰기 (부서 이름 변경 시 부서 인원 이어 쓰기) */
+    public void restore(String value1, String value2, Long updatedBy) {
+        this.value1 = value1;
+        this.value2 = value2;
+        this.deletedYn = "N";
+        this.deletedAt = null;
+        this.deletedBy = null;
+        this.updatedBy = updatedBy;
+        this.updatedAt = SecLogTime.now();
+    }
+
     public void changeValues(String value1, String value2, Long updatedBy) {
         this.value1 = value1;
         this.value2 = value2;

@@ -79,14 +79,13 @@ public class SecLogDlpLeakController {
         return ResponseEntity.ok(ApiResponse.created(orgService.create(request, userId)));
     }
 
-    /** 사업부·부서 이름·사용 여부 수정 (삭제 대신 사용 안 함) */
+    /** 사업부·부서 이름·사용 여부 수정 (삭제 대신 사용 안 함). 이름을 바꾸면 승인 대장 이름도 함께 바꾸고 바뀐 건수를 돌려줌 */
     @PutMapping("/orgs/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> updateOrg(
+    public ResponseEntity<ApiResponse<Integer>> updateOrg(
             @PathVariable Long id, @Valid @RequestBody DlpOrgSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
-        orgService.update(id, request, userId);
-        return ResponseEntity.ok(ApiResponse.success(null));
+        return ResponseEntity.ok(ApiResponse.success(orgService.update(id, request, userId)));
     }
 
     // ================================================================== DLP 관리 > 메일 알림 관리
