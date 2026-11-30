@@ -87,7 +87,10 @@ public class SecLogDlpMonitorReportService {
     private static final int HEADER_SCAN_ROWS = 300;
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final Pattern REMOVABLE = Pattern.compile("(?i)usb|이동식|외장|removable|media");
-    private static final Pattern KAKAO = Pattern.compile("(?i)카카오|kakao");
+    /** 카카오톡 사용 판정: 내용에 이 글자가 있어야 함 (띄어쓰기 무시) */
+    static final String KAKAO_CONTENT = "네트워크(카카오톡)";
+    /** 카카오톡 사용 판정: 대응 행동에 이 글자가 있어야 함 (허용(정책)·허용(예외) 등 모두) */
+    static final String KAKAO_ACTION = "허용";
     private static final Pattern FILE_SIZE_SUFFIX = Pattern.compile("\\s*\\([0-9.,]+\\s*[KMGT]?B\\)\\s*$", Pattern.CASE_INSENSITIVE);
     /** 업무 문서로 보는 확장자 (보안 위험도 '중' 제안) */
     private static final Set<String> WORK_EXT = Set.of("xlsx", "xls", "xlsm", "csv", "doc", "docx", "ppt", "pptx", "pdf",
@@ -278,9 +281,16 @@ public class SecLogDlpMonitorReportService {
                 .users(users).unapprovedCount(unapproved).eventCount(ev).build();
     }
 
+    /**
+     * PC 카카오톡 사용 = 대응 행동에 '허용' + 내용에 '네트워크(카카오톡)' (둘 다, 띄어쓰기 무시).
+     * 차단된 전송 시도나 파일·정책 이름에만 '카카오'가 있는 로그는 사용으로 세지 않음.
+     */
     static boolean isKakao(SecLogDlpLeakEvent e) {
-        return KAKAO.matcher(String.join(" ", nz(e.getChannel()), nz(e.getSubChannel()), nz(e.getContent()), nz(e.getDetail()),
-                nz(e.getFileList()), nz(e.getPolicyName()))).find();
+        return noSpace(e.getActionName()).contains(KAKAO_ACTION) && noSpace(e.getContent()).contains(KAKAO_CONTENT);
+    }
+
+    private static String noSpace(String v) {
+        return v == null ? "" : v.replaceAll("\\s+", "");
     }
 
     /** 부서 인원 (그 달 값, 없으면 가장 최근 달 값) */
