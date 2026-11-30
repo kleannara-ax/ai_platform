@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 /**
  * DLP 모니터링 보고서 항목별 입력값 (사람이 적는 칸)
  * - SECTION: USB_UNREG / KAKAO_USER / DEPT_HEADCOUNT / PI_REINSTALL / PI_OFFLINE / AI_USER
+ *            / KAKAO_DIV_ORDER · KAKAO_DEPT_ORDER (02 사용 부서 현황 순서, VALUE1 = 순번)
  * - 값을 지우면 행은 그대로 두고 값만 비움 (UK: 연월 + 항목 + 대상)
  */
 @Entity

@@ -73,8 +73,8 @@
       <div class="row g-3">
         <div class="col-lg-5">
           <h4 class="rp-sub">사용 부서 현황 <span class="rp-basis" id="kkBasis"></span></h4>
-          <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>사업부 / 부서</th><th>사용 인원</th><th>부서 인원</th></tr></thead><tbody id="kkDeptBody"></tbody></table></div>
-          <p class="rp-note">사용 인원 = <a href="dlp-kakao.html">카카오톡 사용자 현황</a>(승인 대장) 최신 기준 · 보고서를 만든 날 신청 기간 안인 사람 · 부서 인원은 한 번 입력하면 다음 달에도 이어서 사용</p>
+          <div class="table-responsive"><table class="table rp-tbl align-middle" id="kkDeptTbl"><thead><tr><th>사업부 / 부서</th><th>사용 인원</th><th>부서 인원</th></tr></thead></table></div>
+          <p class="rp-note">사용 인원 = <a href="dlp-kakao.html">카카오톡 사용자 현황</a>(승인 대장) 최신 기준 · 보고서를 만든 날 신청 기간 안인 사람 · 부서 인원은 한 번 입력하면 다음 달에도 이어서 사용<span id="kkDragNote" class="hidden"> · <i class="fas fa-grip-vertical"></i> 를 마우스로 끌어 사업부·부서(같은 사업부 안) 순서 변경 → [입력 저장] 하면 PPT 에도 같은 순서, 다음 달에도 이어서 사용</span></p>
         </div>
         <div class="col-lg-7">
           <h4 class="rp-sub">사용자 (사전승인 · 대장 자동) <span class="rp-red" id="kkCnt"></span></h4>
@@ -131,6 +131,7 @@
 <div class="loading" id="loading"><div class="spinner"></div><span>불러오는 중...</span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="js/seclog.js"></script>
 <script>
 (() => {
@@ -192,7 +193,7 @@
     try {
       sessionStorage.setItem('seclog_dlp_ym', st.ym);
       const d = st.d = await api(`/dlp-leak/report-data?targetYm=${st.ym}`);
-      st.dirty = false;
+      st.dirty = false; st.orderMoved = false;
       // ① 유출 로그 또는 ② Agent 현황(03·04 파일 이름) 중 하나만 있어도 보고서 작성 가능
       const has = !!d.upload || !!(d.reinstall && d.reinstall.fileName) || !!(d.offline && d.offline.fileName);
       $('btnPpt').disabled = !has;
@@ -228,17 +229,32 @@
 
     const k = d.kakao;
     $('kkBasis').textContent = k.basisDate ? `${k.basisDate} 기준` : '';
-    // 사업부 줄(사용 인원 소계) + 그 아래 부서 줄 (목록은 서버에서 사업부별로 이어서 정렬됨)
-    const divSum = {};
-    k.depts.forEach(r => { const dv = r.divisionName || '(사업부 없음)'; divSum[dv] = (divSum[dv] || 0) + r.userCount; });
-    let lastDiv = null;
-    $('kkDeptBody').innerHTML = k.depts.length ? k.depts.map(r => {
+    // 사업부 묶음(tbody 1개 = 사업부 줄 + 그 아래 부서 줄, 서버가 저장된 순서 → 인원 많은 순으로 정렬해서 보냄)
+    // 담당자는 손잡이를 마우스로 끌어 순서 변경: 사업부끼리 / 같은 사업부 안 부서끼리 → [입력 저장] 시 순서도 저장
+    const groups = [];
+    k.depts.forEach(r => {
       const dv = r.divisionName || '(사업부 없음)';
-      const head = dv !== lastDiv ? `<tr class="rp-div-row"><td><i class="fas fa-caret-right me-1"></i>${esc(dv)}</td><td>${fmtNum(divSum[dv])}명</td><td></td></tr>` : '';
-      lastDiv = dv;
-      return `${head}<tr><td class="rp-auto rp-dept-in">${esc(r.deptName)}</td><td class="rp-auto">${fmtNum(r.userCount)}</td>
-        <td>${inp('DEPT_HEADCOUNT', r.deptName, r.headcount ?? '', '인원', 'v1', 'rp-num')}</td></tr>`;
-    }).join('') : empty(3, '오늘 사용 중인 승인 건 없음');
+      let g = groups[groups.length - 1];
+      if (!g || g.dv !== dv) groups.push(g = { dv, sum: 0, rows: [] });
+      g.sum += r.userCount; g.rows.push(r);
+    });
+    const grip = canWrite ? '<i class="fas fa-grip-vertical rp-drag" title="마우스로 끌어 순서 바꾸기" aria-hidden="true"></i>' : '';
+    const tbl = $('kkDeptTbl');
+    if (window.Sortable && Sortable.get(tbl)) Sortable.get(tbl).destroy();
+    tbl.querySelectorAll('tbody').forEach(b => b.remove());
+    tbl.insertAdjacentHTML('beforeend', groups.length ? groups.map(g => `<tbody class="rp-div-grp" data-div="${esc(g.dv)}">
+        <tr class="rp-div-row"><td>${grip}<i class="fas fa-caret-right me-1"></i>${esc(g.dv)}</td><td>${fmtNum(g.sum)}명</td><td></td></tr>
+        ${g.rows.map(r => `<tr class="rp-dept-row" data-dept="${esc(r.deptName)}"><td class="rp-auto rp-dept-in">${grip}${esc(r.deptName)}</td><td class="rp-auto">${fmtNum(r.userCount)}</td>
+        <td>${inp('DEPT_HEADCOUNT', r.deptName, r.headcount ?? '', '인원', 'v1', 'rp-num')}</td></tr>`).join('')}</tbody>`).join('')
+      : `<tbody>${empty(3, '오늘 사용 중인 승인 건 없음')}</tbody>`);
+    $('kkDragNote').classList.toggle('hidden', !(canWrite && window.Sortable && groups.length));
+    if (canWrite && window.Sortable && groups.length) {
+      const moved = (ev) => { if (ev.oldIndex !== ev.newIndex) { st.dirty = true; st.orderMoved = true; } };
+      // forceFallback = 브라우저 기본 끌어놓기 대신 마우스 움직임으로 처리 (브라우저마다 동작 차이 없음)
+      const opt = { animation: 150, forceFallback: true, fallbackTolerance: 3, ghostClass: 'rp-drag-ghost', chosenClass: 'rp-drag-chosen', onEnd: moved };
+      Sortable.create(tbl, { ...opt, draggable: 'tbody.rp-div-grp', handle: '.rp-div-row .rp-drag' });
+      tbl.querySelectorAll('tbody.rp-div-grp').forEach(b => Sortable.create(b, { ...opt, draggable: 'tr.rp-dept-row', handle: '.rp-dept-row .rp-drag' }));
+    }
     $('kkCnt').textContent = `(사용 ${k.users.length}명 · 미승인 ${k.unapprovedCount}명)`;
     $('kkUserBody').innerHTML = k.users.length ? k.users.map(p => `<tr><td class="rp-auto">${esc(p.deptName || '-')}</td><td class="rp-auto">${person(p.userName, p.userId)}</td><td class="rp-auto">${fmtNum(p.count)}</td>
         <td>${kkSel(p)}</td><td>${inp('KAKAO_USER', p.itemKey, p.manual2, p.autoReason ? '대장: ' + p.autoReason : '사유')}</td></tr>`).join('') : empty(5);
@@ -276,7 +292,16 @@
       it[el.dataset.f === 'v1' ? 'value1' : 'value2'] = el.value.trim() || null;
       return m;
     }, {});
-    return { cover: { reportType: $('cvType').value, targetSystem: $('cvSystem').value, writerDept: $('cvDept').value, companyKeywords: $('cvKw').value }, items: Object.values(items) };
+    // 02 사용 부서 현황 순서: 마우스로 바꾼 경우에만 저장 (사업부 = 사업부 이름, 부서 = '사업부|부서', 값 = 순번)
+    const order = [];
+    if (st.orderMoved) {
+      document.querySelectorAll('#kkDeptTbl tbody.rp-div-grp').forEach((b, i) => {
+        order.push({ section: 'KAKAO_DIV_ORDER', itemKey: b.dataset.div, value1: String(i + 1), value2: null });
+        b.querySelectorAll('tr.rp-dept-row').forEach((r, j) =>
+          order.push({ section: 'KAKAO_DEPT_ORDER', itemKey: b.dataset.div + '|' + r.dataset.dept, value1: String(j + 1), value2: null }));
+      });
+    }
+    return { cover: { reportType: $('cvType').value, targetSystem: $('cvSystem').value, writerDept: $('cvDept').value, companyKeywords: $('cvKw').value }, items: Object.values(items).concat(order) };
   }
 
   async function save(silent) {
@@ -286,7 +311,7 @@
     loading(true);
     try {
       st.d = await api(`/dlp-leak/report-data?targetYm=${st.ym}`, { method: 'PUT', body });
-      render(st.d); st.dirty = false;
+      st.orderMoved = false; render(st.d); st.dirty = false;
       if (!silent) toast('입력 저장 완료');
       return true;
     } catch (e) { toast(e.message, 'error'); return false; }

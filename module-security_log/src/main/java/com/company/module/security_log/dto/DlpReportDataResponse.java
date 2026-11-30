@@ -59,6 +59,8 @@ public class DlpReportDataResponse {
     public static class Kakao {
         /** 사용 부서 현황 = 카카오톡 사용자 현황(승인 대장) 기준, basisDate 날짜 기준 사용 중 인원 */
         private List<DeptRow> depts;
+        /** 담당자가 바꾼 순서가 저장되어 있음 (그 달 또는 이전 달) */
+        private boolean orderSaved;
         private long userTotal;
         /** 사용 부서 현황 기준일 (보고서를 만든 날 = 최신 대장) */
         private java.time.LocalDate basisDate;

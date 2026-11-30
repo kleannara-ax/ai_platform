@@ -60,6 +60,9 @@ public class SecLogDlpMonitorReportService {
     public static final String S_USB = "USB_UNREG";
     public static final String S_KAKAO = "KAKAO_USER";
     public static final String S_HEAD = "DEPT_HEADCOUNT";
+    /** 02 사용 부서 현황 순서 (마우스로 끌어 바꾼 순서): 사업부 = ITEM_KEY 사업부, 부서 = ITEM_KEY '사업부|부서', VALUE1 = 순번. 다음 달에도 이어서 사용 */
+    public static final String S_DIV_ORDER = "KAKAO_DIV_ORDER";
+    public static final String S_DEPT_ORDER = "KAKAO_DEPT_ORDER";
     public static final String S_REINSTALL = "PI_REINSTALL";
     public static final String S_OFFLINE = "PI_OFFLINE";
     public static final String S_AI = "AI_USER";
@@ -74,7 +77,7 @@ public class SecLogDlpMonitorReportService {
     public static final List<String> APPROVAL = List.of("승인", "미승인");
     public static final List<String> OFFLINE_ACTIONS = List.of("조치완료", "휴직 및 퇴사", "미조치 및 보류");
     public static final List<String> RISKS = List.of("상", "중", "하");
-    private static final Set<String> SECTIONS = Set.of(S_USB, S_KAKAO, S_HEAD, S_REINSTALL, S_OFFLINE, S_AI);
+    private static final Set<String> SECTIONS = Set.of(S_USB, S_KAKAO, S_HEAD, S_REINSTALL, S_OFFLINE, S_AI, S_DIV_ORDER, S_DEPT_ORDER);
 
     private static final int TOP = 10;
     private static final int LONG_OFFLINE_DAYS = 7;
@@ -239,8 +242,11 @@ public class SecLogDlpMonitorReportService {
         long headTotal = 0;
         long ledgerUsers = 0;
         Set<String> headCounted = new java.util.HashSet<>();
-        for (Map.Entry<String, Map<String, Long>> dv : approvalService.activeByDivisionDept(basis).entrySet()) {
-            for (Map.Entry<String, Long> en : dv.getValue().entrySet()) {
+        // 담당자가 마우스로 바꾼 순서가 있으면 그 순서 (그 달까지 가장 최근에 저장한 달 기준), 없는 항목은 뒤에 기본 순서(인원 많은 순)
+        Map<String, Integer> divOrder = savedOrder(S_DIV_ORDER, ym);
+        Map<String, Integer> deptOrder = savedOrder(S_DEPT_ORDER, ym);
+        for (Map.Entry<String, Map<String, Long>> dv : ordered(approvalService.activeByDivisionDept(basis), x -> x, divOrder).entrySet()) {
+            for (Map.Entry<String, Long> en : ordered(dv.getValue(), x -> dv.getKey() + "|" + x, deptOrder).entrySet()) {
                 Integer h = head.get(en.getKey());
                 // 부서 인원은 부서 이름으로 저장 → 다른 사업부에 같은 이름 부서가 있어도 합계에는 1번만
                 if (h != null && headCounted.add(en.getKey())) {
@@ -268,7 +274,7 @@ public class SecLogDlpMonitorReportService {
         }).toList();
         long unapproved = users.stream().filter(u -> !"승인".equals(u.getValue1())).count();
         return DlpReportDataResponse.Kakao.builder()
-                .depts(depts).userTotal(ledgerUsers).basisDate(basis).headcountTotal(headTotal)
+                .depts(depts).orderSaved(!divOrder.isEmpty() || !deptOrder.isEmpty()).userTotal(ledgerUsers).basisDate(basis).headcountTotal(headTotal)
                 .users(users).unapprovedCount(unapproved).eventCount(ev).build();
     }
 
@@ -278,6 +284,39 @@ public class SecLogDlpMonitorReportService {
     }
 
     /** 부서 인원 (그 달 값, 없으면 가장 최근 달 값) */
+    /** 저장된 순서: 그 달까지 순서를 저장한 가장 최근 달 1개의 값만 사용 (항목 → 순번) */
+    private Map<String, Integer> savedOrder(String section, String ym) {
+        List<SecLogDlpReportItem> all = itemRepository.findBySectionAndTargetYmLessThanEqualAndDeletedYnOrderByTargetYmDesc(section, ym, SecLogConstants.DELETED_N);
+        Map<String, Integer> m = new HashMap<>();
+        if (all.isEmpty()) {
+            return m;
+        }
+        String latest = all.get(0).getTargetYm();
+        for (SecLogDlpReportItem i : all) {
+            if (!latest.equals(i.getTargetYm())) {
+                break;
+            }
+            try {
+                m.put(i.getItemKey(), Integer.parseInt(nz(i.getValue1()).trim()));
+            } catch (NumberFormatException ignore) {
+                // 숫자가 아닌 값은 무시
+            }
+        }
+        return m;
+    }
+
+    /** 순번이 저장된 항목 먼저(순번 순), 없는 항목은 뒤에 원래 순서대로 (안정 정렬) */
+    private static <V> Map<String, V> ordered(Map<String, V> src, java.util.function.Function<String, String> keyOf, Map<String, Integer> order) {
+        if (order.isEmpty()) {
+            return src;
+        }
+        List<String> keys = new ArrayList<>(src.keySet());
+        keys.sort(Comparator.comparingInt(x -> order.getOrDefault(keyOf.apply(x), Integer.MAX_VALUE)));
+        Map<String, V> out = new LinkedHashMap<>();
+        keys.forEach(x -> out.put(x, src.get(x)));
+        return out;
+    }
+
     private Map<String, Integer> headcounts(String ym) {
         Map<String, Integer> m = new HashMap<>();
         for (SecLogDlpReportItem i : itemRepository.findBySectionAndTargetYmLessThanEqualAndDeletedYnOrderByTargetYmDesc(S_HEAD, ym, SecLogConstants.DELETED_N)) {
@@ -541,6 +580,11 @@ public class SecLogDlpMonitorReportService {
             case S_AI -> {
                 if (!RISKS.contains(v1)) {
                     throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "보안 위험도는 상 / 중 / 하 중 하나입니다.");
+                }
+            }
+            case S_DIV_ORDER, S_DEPT_ORDER -> {
+                if (!v1.matches("^\\d{1,6}$")) {
+                    throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "순서 값이 올바르지 않습니다.");
                 }
             }
             case S_HEAD -> {

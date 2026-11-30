@@ -1037,6 +1037,13 @@ body.lr-page{background:#f3f4f6}
 .rp-div-row td{background:#eef2ff !important;color:#312e81;font-weight:800;font-size:13px}
 .rp-div-row td:first-child i{color:#4f46e5}
 .rp-dept-in{padding-left:28px !important}
+.rp-drag{cursor:grab;color:#9ca3af;margin-right:8px;padding:2px 2px;font-size:12px}
+.rp-drag:hover{color:#4f46e5}
+.rp-drag:active{cursor:grabbing}
+.rp-drag-ghost td{background:#e0e7ff !important;opacity:.6}
+.rp-drag-chosen td{box-shadow:inset 0 0 0 1px #c7d2fe}
+.sortable-fallback{opacity:.85 !important;box-shadow:0 6px 18px rgba(30,41,59,.18);background:#fff}
+#kkDeptTbl tbody.rp-div-grp+tbody.rp-div-grp{border-top:2px solid #e5e7eb}
 .rp-kpi-btn{cursor:pointer;transition:box-shadow .15s,transform .15s}
 .rp-kpi-btn:hover,.rp-kpi-btn:focus{box-shadow:0 0 0 2px #f5a3a3;outline:none;transform:translateY(-1px)}
 .rp-ev{border:1px solid #f5c6c6;border-radius:10px;background:#fffafa;padding:10px 12px;margin:8px 0 4px}
