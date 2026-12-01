@@ -491,6 +491,10 @@
 | PUT | `/dlp-leak/kakao-approvals/{id}` | 대장 수정 | ADMIN, MANAGER |
 | DELETE | `/dlp-leak/kakao-approvals/{id}` | 대장 소프트 삭제 | ADMIN |
 | GET | `/dlp-leak/kakao-approvals/export?state=&latestOnly=false&q=` | 승인 대장 **엑셀 내려받기** (Base64 `{ fileName, fileSize, contentBase64 }`, 화면과 같은 거르기: state = ACTIVE/EXPIRING/EXPIRED/BEFORE, latestOnly = 최신 건만, q = 사업부·부서·이름·문서번호 검색, 정렬 = 신청 종료일 늦은 순). 시트 1개: 제목 · 조건 한 줄(오늘 기준·거르기·건수) · 머리글 사업부/부서/이름/신청 시작일/신청 종료일/신청 상태/최신여부/상태/남은 일수/전자결재 문서번호/사유 (머리글 고정·자동 거르기). ~~엑셀 대장 올리기 `POST /kakao-approvals/upload`~~ 는 삭제 (시스템 화면으로만 관리) | ADMIN, MANAGER, USER |
+| GET | `/dlp-leak/mail-server` | **메일 서버 설정** 조회 (지금 쓰는 설정 `source` SCREEN 화면 / ENV 환경 변수 / NONE, 보낼 수 있는지 `ready`·이유, 암호화 키 설정 여부 `secretKeyReady`, 비밀번호는 값 없이 저장 여부 `passwordSaved`·풀 수 있는지 `passwordUsable`, 지금 적용 중인 회사 메일 도메인 `effectiveDomains`) | ADMIN |
+| PUT | `/dlp-leak/mail-server` | 메일 서버 설정 저장 `{ "smtpHost": "smtp.company.co.kr", "smtpPort": 587, "securityType": "STARTTLS", "authYn": "Y", "smtpUsername": "dlp-alert@company.co.kr", "smtpPassword": "…", "fromAddr": "dlp-alert@company.co.kr", "fromName": "DLP 모니터링", "timeoutSec": 10, "allowedDomains": "company.co.kr" }` — `securityType` NONE/STARTTLS/SSL, `authYn` N 이면 계정·비밀번호 없이 보냄, **비밀번호를 비우면 기존 값 그대로**, 저장하면 바로 그 값으로 발송(재시작 없음) | ADMIN |
+| POST | `/dlp-leak/mail-server/test-connection` | [연결 확인] 요청 본문(지금 입력값, 저장 안 함)으로 접속·로그인만 확인 → `{ "result": "연결 확인 성공 - …", "ok": true }` (실패도 200 + `ok:false` + 사유·확인할 점) | ADMIN |
+| POST | `/dlp-leak/mail-server/test-mail` | [테스트 메일 보내기] 요청 본문 + `testTo`(회사 메일 1곳)로 시험 메일 → `{ "result": "테스트 메일 보냄 - …", "ok": true }` (회사 밖 주소는 400) | ADMIN |
 | GET | `/dlp-leak/mail-rules` | **메일 알림 규칙** 목록 (메일 서버 설정 여부 `smtpReady`·보내는 주소, 자리표시 안내 `placeholders`, 규칙별 보내는 날 `offsetText`·보내는 시각·받는 사람·참조·제목·본문·사용 여부·마지막 실행·보낼 대기·보냄·실패 수) | ADMIN, MANAGER, USER |
 | POST | `/dlp-leak/mail-rules` | 규칙 추가 `{ "ruleName": "…", "offsetDays": 1, "sendTime": "11:00", "toAddrs": "a@x.com, b@x.com", "ccAddrs": "", "subjectTpl": "[DLP] … {부서} {이름}", "bodyTpl": "…", "useYn": "Y" }` (일수 -90~90, 주소 최대 20개, 규칙 최대 20개, 보내기 시작일 = 만든 날, **받는 사람·참조 = 회사 메일(`SECLOG_MAIL_ALLOWED_DOMAINS`)만 — 회사 밖 주소 400**, 받는 사람이 비어 있으면 `useYn: "N"` 으로만 저장 가능) | ADMIN |
 | PUT | `/dlp-leak/mail-rules/{id}` | 규칙 수정 (보내는 시각을 바꾸면 서버 재시작 없이 바로 적용) | ADMIN |
@@ -682,6 +686,7 @@ module-safety 와 같은 방식으로 플랫폼 SPA 안에서 iframe 으로 열�
 | 18 | `18_dlp_kakao_approval.sql` | PC 카카오톡 사용 승인 대장 테이블 1개(`sec_log_dlp_kakao_approval`). 다른 테이블 변경 없음, FK 없음. **앱 배포 전에 먼저 적용** (테이블이 없으면 보고서 작성·카카오톡 사용자 현황 조회가 실패) | 가능 (`CREATE TABLE IF NOT EXISTS`) |
 | 19 | `19_dlp_mail_rule.sql` | DLP 관리 > 메일 알림 관리: 테이블 2개(`sec_log_dlp_mail_rule` → `sec_log_dlp_mail_send_log`, FK = 규칙·승인 대장만) + 기본 규칙 1개(카카오톡 승인 기한 경과 차단 요청: 신청 종료일 + 1일, 매일 11:00, 받는 사람 비움, **꺼짐** — 화면에서 회사 메일을 넣은 뒤 켬, 보내기 시작일 = 적용한 날. 이미 적용한 DB는 덮어쓰지 않으므로 화면에서 직접 고침). 보내기 시작일 이전에 보내는 날이 지난 건은 보내지 않음. **앱 배포 전에 먼저 적용** (없으면 DLP 관리 화면 조회가 실패) | 가능 (`CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE` + UK) |
 | 20 | `20_dlp_org.sql` | DLP 관리 > 사업부·부서 관리: 테이블 1개(`sec_log_dlp_org`, FK 없음) + 처음 목록(적용 시점 승인 대장의 사업부·부서 이름 그대로, 사업부가 비어 있는 대장 건은 넣지 않음). **앱 배포 전에 먼저 적용** (없으면 승인 대장 [등록] 드롭다운·DLP 관리 화면 조회가 실패) | 가능 (`CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE` + UK) |
+| 21 | `21_dlp_mail_server.sql` | DLP 관리 > 메일 알림 관리 > **메일 서버 설정**: 테이블 1개(`sec_log_dlp_mail_server`, 1행, FK 없음). 관리자가 화면에서 메일 서버(SMTP) 주소·포트·암호화·로그인·보내는 주소·회사 메일 도메인을 등록, 비밀번호는 암호화 저장. 기본 데이터 없음. **앱 배포 전에 먼저 적용** (없으면 메일 서버 설정 조회·저장이 실패) | 가능 (`CREATE TABLE IF NOT EXISTS`) |
 
 ```bash
 mysql -u <user> -p <database> < sql/module-security_log/01_schema.sql
@@ -704,6 +709,7 @@ mysql -u <user> -p <database> < sql/module-security_log/17_dlp_report.sql
 mysql -u <user> -p <database> < sql/module-security_log/18_dlp_kakao_approval.sql
 mysql -u <user> -p <database> < sql/module-security_log/19_dlp_mail_rule.sql
 mysql -u <user> -p <database> < sql/module-security_log/20_dlp_org.sql
+mysql -u <user> -p <database> < sql/module-security_log/21_dlp_mail_server.sql
 ```
 
 **DLP 전용 룰 (`04`)**
@@ -755,7 +761,7 @@ implementation project(':module-security_log')
 | `/security_log-api/**` 인증 | `anyRequest().authenticated()`로 인증 필요 | 추가 작업 없음 |
 | Reverse Proxy (Apache/Nginx) 업로드 크기·타임아웃 | 서버 설정 확인 필요 | 업로드 55MB 이상, 타임아웃 120초 이상 권장 |
 | MariaDB `max_allowed_packet` | 서버 설정 확인 필요 | 64M 이상 권장 (원본 LONGBLOB 저장) |
-| **메일 서버 (SMTP) — DLP 관리 > 메일 알림 관리** | 미설정 (인프라팀 정보 받을 예정) | 앱 실행 환경 변수로 설정 (application.yml 수정 없음): `SPRING_MAIL_HOST`(메일 서버 주소), `SPRING_MAIL_PORT`(보통 25·465·587), `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD`(계정이 필요한 경우), STARTTLS 가 필요하면 `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true`·`SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`, 보내는 주소 `SECLOG_MAIL_FROM`(없으면 SMTP 계정), **받을 수 있는 회사 메일 도메인 `SECLOG_MAIL_ALLOWED_DOMAINS`(예: `company.co.kr`, 여러 개면 쉼표 구분 — 없으면 아무 데도 보내지 않고 '회사 도메인 미설정'으로 대기)**. 설정 전에는 메일을 보내지 않고 화면에 '메일 서버 미설정 - N명 대기' 표시, 설정 후 다음 실행 때 대기 건을 모두 보냄. 메일 서버 정보는 화면에서 설정하지 않음(인프라팀 정보로 서버에 설정) |
+| **메일 서버 (SMTP) — DLP 관리 > 메일 알림 관리** | **화면에서 등록** (DLP 관리 > 메일 알림 관리 > 메일 서버 설정, 관리자) | 메일 서버 주소·포트·암호화·로그인 사용·계정·비밀번호·보내는 주소·회사 메일 도메인을 화면에서 넣고 [연결 확인]·[테스트 메일 보내기]로 확인 후 [저장] → 바로 적용(재시작 없음). 정보가 바뀌면 화면에서 고침. **로그인 비밀번호를 쓰는 경우에만 앱 실행 환경 변수 `SECLOG_MAIL_SECRET_KEY`(16자 이상 임의 문자열, 비밀번호 암호화 키) 1회 설정 필요** — 없으면 비밀번호 저장 불가(로그인 없이 보내는 서버는 필요 없음), 키를 바꾸거나 잃으면 화면에서 비밀번호를 다시 넣어야 함, 키는 저장소·DB 에 넣지 않음. 화면 값이 없으면 예전처럼 환경 변수 `SPRING_MAIL_*`·`SECLOG_MAIL_FROM`·`SECLOG_MAIL_ALLOWED_DOMAINS` 사용. 방화벽(앱 서버 → 메일 서버 포트) 열림 필요 |
 | 메일 보내는 시각 | 규칙마다 화면에서 설정 (기본 규칙 매일 11:00, 한국시간) | 모듈 안 스케줄러가 1분마다 확인해, 사용 중이고 오늘 보내는 시각이 지났는데 그 시각 이후 실행 기록이 없는 규칙을 실행 → 화면에서 시각을 바꾸면 바로 적용, 서버가 그 시각에 꺼져 있었으면 켜진 뒤 1분 안에 실행. 플랫폼 전체 `@EnableScheduling` 추가 없음 |
 | 서버 여러 대 운영 시 | 단일 서버 기준 | 여러 대에 배포하면 대마다 실행되어 같은 사람에게 중복 발송될 수 있음 → 현재는 1대 운영 기준 (여러 대 운영이 정해지면 별도 대응 필요) |
 
@@ -854,6 +860,7 @@ sql/module-security_log/
 ├── 18_dlp_kakao_approval.sql
 ├── 19_dlp_mail_rule.sql
 ├── 20_dlp_org.sql
+├── 21_dlp_mail_server.sql
 └── README.md
 ```
 
@@ -982,6 +989,7 @@ sql/module-security_log/
 - **보고서 02 사용 부서 현황 — PPT 합계 겹침 해결 · 사업부별 명수 삭제 (추가분)**: DB·SQL·API 변경 없음. ① PPT: 합계를 따로 놓은 작은 표(줄 수 × 20 높이로 위치 계산 → PowerPoint가 줄을 더 높게 그리면 겹침) 대신 **같은 표의 마지막 줄**로 넣음(연회색·굵게·위쪽 진한 선 그대로). 두 열이 되면 오른쪽 열 마지막 줄. '※ 표시 생략 N개 부서' 안내는 아래 선 바로 위 정해진 자리. ② PPT·화면: 사업부 줄의 사용 인원 소계 'N명' 삭제(사업부 이름만), 둘째 열 '(계속)' 줄도 이름만. 부서별 사용 인원·부서 인원·합계는 그대로. 확인: 미리보기 부서 3개(1열, 합계 마지막 줄) / 임시 승인 대장 14건 추가해 17개 부서(2열, 오른쪽 열 끝 합계 18명) PPT 4쪽 겹침 없음 → 임시 14건 삭제, 화면 사업부 줄 명수 없음·끌기 손잡이 6개·칸 너비 조절 정상, 화면 오류 0건.
 - **보고서 02 사용 부서 현황 — 화면에도 합계 줄 (추가분)**: DB·SQL·API·PPT 변경 없음(`dlp-report.html`·`seclog.css`만). 화면 02 사용 부서 표 맨 아래(`tfoot#kkDeptFoot`)에 '합계 · 사용 인원 N명 · 부서 인원 N명' 줄 추가(PPT 합계 줄과 같은 값·모양: 연회색 · 굵게 · 위쪽 진한 선). 사용 인원 = 서버 `userTotal`, 부서 인원 = 입력칸 값 합계(같은 부서 이름은 1번만, 비면 '-') → 부서 인원을 입력하면 바로 다시 계산. 끌기 대상이 아니라 순서를 바꿔도 맨 아래 그대로. 확인: 미리보기 합계 4명 / 8명, 부서 인원 5 입력 → 13명, 지우면 8명, 사업부 끌기 후에도 합계 줄 맨 아래, 화면 오류 0건.
 - **생성형 AI 목록 — Notion AI 주소에 `app.notion.com` 추가 (추가분)**: DB·SQL·API·화면 변경 없음(`GenAiCatalog.java` 1줄). 상세 내용 맨 앞이 `URL: https://app.notion.com…`(하위 주소 포함)이면 'Notion AI' 1건. ⚠ 로그 주소로는 Notion AI 사용과 일반 Notion 사용을 구분할 수 없어(둘 다 `app.notion.com`) **일반 Notion 사용도 모두 Notion AI 로 셈**(담당자 결정 A안) → 05·06 건수·순위가 늘 수 있음. `www.notion.so`·`notion.com`(앞에 app. 없음)은 세지 않음. 서비스 수 79종 그대로, 보고서는 열 때마다 다시 판정하므로 이미 올린 달도 바로 적용.
+- **DLP 관리 > 메일 알림 관리 — 메일 서버 화면 등록 (추가분, 비밀번호 암호화 저장 가안 · 회사 메일 도메인 화면으로 옮김)**: `21_dlp_mail_server.sql` 추가(테이블 1개 `sec_log_dlp_mail_server`, 1행, FK 없음, 모든 칸 COMMENT) — 2회 연속 실행해 정상 확인. 엔드포인트 70개 → **74개**(`GET·PUT /mail-server`, `POST /mail-server/test-connection`, `POST /mail-server/test-mail`, 모두 ADMIN). ① 화면: 메일 알림 관리 맨 위 '메일 서버 설정'(관리자만 보임, MANAGER·USER 는 기존 상태 줄만) — 서버 주소·포트·암호화(없음/STARTTLS/SSL)·**로그인 사용 켜기/끄기**(끄면 계정·비밀번호 칸 숨김, IP 허용 서버용)·계정·비밀번호·보내는 주소·보내는 사람 이름·연결 제한 시간·회사 메일 도메인 + [테스트 메일 보내기]·[연결 확인]·[저장], 결과 한 줄 표시·마지막 결과 저장. ② 비밀번호: AES-256-GCM 암호화 저장(`SecLogMailSecret`, 키 = 환경 변수 `SECLOG_MAIL_SECRET_KEY`), 화면·API 응답에 값 없음('저장됨'만), 비우고 저장하면 기존 값 유지, 키 없음·키 바뀜이면 화면에 이유 표시. ③ 발송: 메일 알림 규칙 발송·[지금 보내기]·상태 줄이 **화면 값 우선, 없으면 환경 변수**(`SecLogDlpMailServerService`), 저장하면 재시작 없이 새 발송기 사용. 회사 메일 도메인도 화면 값 우선(규칙 저장·발송 검사, 테스트 메일도 회사 메일만). 확인(미리보기, 시험용 가짜 메일 서버 2525 로그인 없음 / 2526 로그인 필요): MANAGER·USER GET·PUT 403 / 키 없이 비밀번호 저장 → 안내 400 / 로그인 없이 저장·연결 확인 성공 / 닫힌 포트 → 'Connection refused (서버 주소·포트, 방화벽 확인)' / 틀린 비밀번호 → '535 … (계정·비밀번호 확인)' / 키 설정 후 비밀번호 저장 → DB 값 `v1:…`(평문 없음), 응답에 비밀번호 없음, 비우고 저장해도 유지 / 테스트 메일 수신(보낸 사람 'DLP 모니터링', 한글 제목·본문 정상) / 임시 규칙 [지금 보내기] → 로그인 서버로 3통 SENT → 임시 규칙·기록 삭제 / 회사 밖 받는 사람 규칙 저장 400 / 화면 오류 0건.
 
 | 번호 | 검수 항목 | 결과 | 비고 |
 |---|---|---|---|
@@ -1004,7 +1012,7 @@ sql/module-security_log/
 | 17 | SQL에 무조건 DELETE가 없는가? | 통과 | DELETE 문 없음 |
 | 18 | SQL에 ALTER TABLE DROP COLUMN이 없는가? | 통과 | `03`·`07`·`08` 의 ALTER 는 모두 `ADD COLUMN IF NOT EXISTS` |
 | 19 | core_user, core_menu, core_role 등 core 테이블에 FK를 생성하지 않았는가? | 통과 | SQL 파일의 FK 모두 업무 테이블 간 (information_schema 확인, core 참조 0건, `sec_log_rule_run`·`sec_log_pii_download` 는 sec_log_upload 만, `sec_log_dlp_leak_file`·`sec_log_dlp_leak_event` 는 sec_log_dlp_leak_upload 만 참조, `sec_log_dlp_kakao_approval` 은 FK 없음, `sec_log_dlp_mail_send_log` 는 sec_log_dlp_mail_rule·sec_log_dlp_kakao_approval 만 참조) |
-| 20 | Controller 응답이 ApiResponse<T>로 감싸져 있는가? | 통과 | 70개 엔드포인트 전체 (파일·엑셀은 Base64) |
+| 20 | Controller 응답이 ApiResponse<T>로 감싸져 있는가? | 통과 | 74개 엔드포인트 전체 (파일·엑셀은 Base64) |
 | 21 | Entity를 Controller에서 직접 반환하지 않는가? | 통과 | `from(Entity)` Response DTO 변환 |
 | 22 | RuntimeException, IllegalArgumentException을 직접 throw하지 않는가? | 통과 | 엔진 내부 private 정규식 타임아웃 신호 클래스는 외부로 전파되지 않음 |
 | 23 | ddl-auto에 의존하지 않고 SQL DDL을 제공했는가? | 통과 | |

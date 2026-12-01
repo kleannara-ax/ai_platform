@@ -16,8 +16,6 @@ import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -45,8 +43,9 @@ import java.util.regex.Pattern;
  *   <li>대상: 같은 사람(부서+이름)의 최신 '신청중' 건 중 오늘 ≥ 보내는 날 이고, 보내는 날 ≥ 규칙의 보내기 시작일</li>
  *   <li>신청 종료일이 같은 사람은 메일 1통에 모두 담아 보냄 (본문의 '사람마다' 자리표시가 들어간 줄은 사람 수만큼 반복)</li>
  *   <li>규칙 1개 x 승인 건 1개당 한 번만 보냄 (SENT), 실패(FAIL)는 다음 실행 때 다시 시도</li>
- *   <li>메일 서버(SMTP)는 서버 환경 변수 SPRING_MAIL_HOST 등으로 넣음 - 없으면 보내지 않고 '대기'로 둠</li>
- *   <li>받는 사람·참조는 회사 메일만 (서버 환경 변수 SECLOG_MAIL_ALLOWED_DOMAINS, 쉼표 구분) - 저장할 때 막고, 보낼 때 한 번 더 막음.
+ *   <li>메일 서버(SMTP)는 관리자가 화면(메일 서버 설정)에서 등록 ({@link SecLogDlpMailServerService}),
+ *       화면 값이 없으면 서버 환경 변수 SPRING_MAIL_HOST 등 - 둘 다 없으면 보내지 않고 '대기'로 둠</li>
+ *   <li>받는 사람·참조는 회사 메일만 (화면의 회사 메일 도메인, 없으면 환경 변수 SECLOG_MAIL_ALLOWED_DOMAINS) - 저장할 때 막고, 보낼 때 한 번 더 막음.
  *       도메인을 넣지 않으면 규칙은 저장되지만 아무 데도 보내지 않음('대기')</li>
  *   <li>받는 사람이 없으면 규칙을 켤 수 없음 (꺼진 상태로만 저장)</li>
  * </ul>
@@ -79,29 +78,13 @@ public class SecLogDlpMailRuleService {
     private final SecLogDlpKakaoApprovalService approvalService;
     private final SecLogDlpMailRuleRepository ruleRepository;
     private final SecLogDlpMailSendLogRepository logRepository;
-    private final ObjectProvider<JavaMailSender> mailSender;
+    /** 메일 서버 설정 (화면 값 우선, 없으면 서버 환경 변수) */
+    private final SecLogDlpMailServerService mailServer;
     private final ReentrantLock runLock = new ReentrantLock();
 
-    /** 보내는 주소 (없으면 SMTP 계정) */
-    @Value("${SECLOG_MAIL_FROM:${spring.mail.username:}}")
-    private String fromAddr;
-
-    /** 받을 수 있는 회사 메일 도메인 (쉼표 구분, 예: company.co.kr) - 없으면 아무 데도 보내지 않음 */
-    @Value("${SECLOG_MAIL_ALLOWED_DOMAINS:}")
-    private String allowedDomainsRaw;
-
-    /** 회사 메일 도메인 목록 (소문자, 앞의 @ 뺌) */
+    /** 회사 메일 도메인 목록 (소문자, 앞의 @ 뺌) - 화면 값, 없으면 환경 변수 SECLOG_MAIL_ALLOWED_DOMAINS */
     public List<String> allowedDomains() {
-        List<String> out = new ArrayList<>();
-        if (StringUtils.hasText(allowedDomainsRaw)) {
-            for (String p : allowedDomainsRaw.split("[,;\\s]+")) {
-                String d = p.trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "");
-                if (!d.isEmpty() && !out.contains(d)) {
-                    out.add(d);
-                }
-            }
-        }
-        return out;
+        return mailServer.effectiveDomains();
     }
 
     /** 회사 밖 주소 (주소의 @ 뒤가 회사 도메인과 똑같지 않으면 회사 밖, 도메인 미설정이면 전부) */
@@ -122,7 +105,7 @@ public class SecLogDlpMailRuleService {
     }
 
     public boolean smtpReady() {
-        return mailSender.getIfAvailable() != null;
+        return mailServer.ready();
     }
 
     // ================================================================== 조회
@@ -147,7 +130,7 @@ public class SecLogDlpMailRuleService {
         List<DlpMailRuleResponse.Placeholder> ph = new ArrayList<>();
         PLACEHOLDERS.forEach((k, v) -> ph.add(DlpMailRuleResponse.Placeholder.builder().key(k).desc(v).build()));
         return DlpMailRuleResponse.builder().smtpReady(smtpReady()).allowedDomains(allowedDomains())
-                .fromAddr(StringUtils.hasText(fromAddr) ? fromAddr : null).placeholders(ph).rules(rules).build();
+                .fromAddr(mailServer.fromAddr()).placeholders(ph).rules(rules).build();
     }
 
     /** 보낸 기록 (최근 300건, ruleId 가 있으면 그 규칙만) */
@@ -397,16 +380,16 @@ public class SecLogDlpMailRuleService {
             Map<Long, SecLogDlpMailSendLog> logs = logsByApproval(ruleId);
             List<SecLogDlpKakaoApproval> targets = due(r, latestApprovals(), SecLogTime.today()).stream()
                     .filter(a -> !isSent(logs.get(a.getKakaoApprovalId()))).toList();
-            JavaMailSender sender = mailSender.getIfAvailable();
+            JavaMailSender sender = mailServer.sender();
             String result;
             if (targets.isEmpty()) {
                 result = "보낼 대상 없음";
             } else if (!StringUtils.hasText(r.getToAddrs())) {
                 result = "받는 사람 없음 - " + targets.size() + "명 대기 (규칙 수정에서 받는 사람을 넣어야 보냄)";
             } else if (allowedDomains().isEmpty()) {
-                result = "회사 도메인 미설정 - " + targets.size() + "명 대기 (서버 환경 변수 SECLOG_MAIL_ALLOWED_DOMAINS 설정 필요)";
+                result = "회사 도메인 미설정 - " + targets.size() + "명 대기 (메일 서버 설정에서 회사 메일 도메인 입력 필요)";
             } else if (sender == null) {
-                result = "메일 서버 미설정 - " + targets.size() + "명 대기 (서버 환경 변수 SPRING_MAIL_HOST 등 설정 필요)";
+                result = "메일 서버 미설정 - " + targets.size() + "명 대기 (DLP 관리 > 메일 알림 관리 > 메일 서버 설정 필요)";
             } else {
                 // 신청 종료일이 같은 사람 = 메일 1통
                 Map<LocalDate, List<SecLogDlpKakaoApproval>> groups = new java.util.TreeMap<>();
@@ -461,8 +444,9 @@ public class SecLogDlpMailRuleService {
         try {
             MimeMessage m = sender.createMimeMessage();
             MimeMessageHelper h = new MimeMessageHelper(m, false, StandardCharsets.UTF_8.name());
+            String fromAddr = mailServer.fromAddr();
             if (StringUtils.hasText(fromAddr)) {
-                h.setFrom(new InternetAddress(fromAddr, "DLP 모니터링", StandardCharsets.UTF_8.name()));
+                h.setFrom(new InternetAddress(fromAddr, mailServer.fromName(), StandardCharsets.UTF_8.name()));
             }
             h.setTo(split(to));
             if (StringUtils.hasText(cc)) {

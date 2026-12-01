@@ -6,6 +6,8 @@ import com.company.module.security_log.dto.DlpKakaoApprovalSaveRequest;
 import com.company.module.security_log.dto.DlpMailRuleResponse;
 import com.company.module.security_log.dto.DlpMailRuleSaveRequest;
 import com.company.module.security_log.dto.DlpMailSendLogResponse;
+import com.company.module.security_log.dto.DlpMailServerResponse;
+import com.company.module.security_log.dto.DlpMailServerSaveRequest;
 import com.company.module.security_log.dto.DlpOrgResponse;
 import com.company.module.security_log.dto.DlpOrgSaveRequest;
 import com.company.module.security_log.dto.DlpLeakMonthlyResponse;
@@ -17,6 +19,7 @@ import com.company.module.security_log.dto.DlpUsbUnregEventResponse;
 import com.company.module.security_log.dto.OriginalFileResponse;
 import com.company.module.security_log.service.SecLogDlpKakaoApprovalService;
 import com.company.module.security_log.service.SecLogDlpMailRuleService;
+import com.company.module.security_log.service.SecLogDlpMailServerService;
 import com.company.module.security_log.service.SecLogDlpOrgService;
 import com.company.module.security_log.service.SecLogDlpLeakReportService;
 import com.company.module.security_log.service.SecLogDlpLeakService;
@@ -59,6 +62,7 @@ public class SecLogDlpLeakController {
     private final SecLogDlpMonitorReportService monitorReportService;
     private final SecLogDlpKakaoApprovalService kakaoApprovalService;
     private final SecLogDlpMailRuleService mailRuleService;
+    private final SecLogDlpMailServerService mailServerService;
     private final SecLogDlpOrgService orgService;
 
     // ================================================================== DLP 관리 > 사업부·부서 관리
@@ -86,6 +90,45 @@ public class SecLogDlpLeakController {
             @PathVariable Long id, @Valid @RequestBody DlpOrgSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
         return ResponseEntity.ok(ApiResponse.success(orgService.update(id, request, userId)));
+    }
+
+    // ================================================================== DLP 관리 > 메일 알림 관리 > 메일 서버 설정 (관리자만)
+
+    /** 메일 서버 설정 조회 (비밀번호 값은 내보내지 않고 저장 여부만) */
+    @GetMapping("/mail-server")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<DlpMailServerResponse>> getMailServer() {
+        return ResponseEntity.ok(ApiResponse.success(mailServerService.get()));
+    }
+
+    /** 메일 서버 설정 저장 (비밀번호를 비우면 기존 비밀번호 그대로, 저장하면 바로 그 값으로 보냄) */
+    @PutMapping("/mail-server")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> saveMailServer(
+            @Valid @RequestBody DlpMailServerSaveRequest request,
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
+        mailServerService.save(request, userId);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    /** [연결 확인] 화면의 지금 입력값으로 접속·로그인만 확인 (메일 안 보냄, 저장 안 함) */
+    @PostMapping("/mail-server/test-connection")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> testMailServer(
+            @Valid @RequestBody DlpMailServerSaveRequest request,
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
+        String result = mailServerService.testConnection(request, userId);
+        return ResponseEntity.ok(ApiResponse.success(Map.of("result", result, "ok", result.startsWith("연결 확인 성공"))));
+    }
+
+    /** [테스트 메일 보내기] 화면의 지금 입력값으로 회사 메일 1곳에 시험 메일 (저장 안 함) */
+    @PostMapping("/mail-server/test-mail")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> testMailServerSend(
+            @Valid @RequestBody DlpMailServerSaveRequest request,
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
+        String result = mailServerService.sendTest(request, userId);
+        return ResponseEntity.ok(ApiResponse.success(Map.of("result", result, "ok", result.startsWith("테스트 메일 보냄"))));
     }
 
     // ================================================================== DLP 관리 > 메일 알림 관리

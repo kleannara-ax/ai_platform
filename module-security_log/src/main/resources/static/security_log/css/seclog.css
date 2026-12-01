@@ -995,6 +995,14 @@ body.lr-page{background:#f3f4f6}
 .rp-basis{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#4338ca;font-size:12px;font-weight:700;vertical-align:middle}
 .badge-st.kk-confirm{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;margin-top:4px}
 /* DLP 관리 > 메일 알림 관리 */
+/* 메일 서버 설정 (관리자) */
+.ms-auth-sw{display:flex;align-items:center;gap:8px;padding-left:2.6em;margin:2px 0 0}
+.ms-auth-sw .form-check-label{font-weight:400}
+.ms-actions{align-items:center;flex-wrap:wrap}
+.ms-test-to{max-width:260px}
+.ms-result{padding:8px 12px;border-radius:8px;font-size:13px;font-weight:600;word-break:break-all}
+.ms-result.ok{background:#e7f6ec;color:#15803d}
+.ms-result.fail{background:#fdecec;color:#c00000}
 .ma-server{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ma-server-gap{width:12px}
 .ma-dom-hint{display:block;margin-top:3px;font-weight:400}
