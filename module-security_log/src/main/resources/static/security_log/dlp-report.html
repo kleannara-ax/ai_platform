@@ -89,7 +89,7 @@
     <section class="lr-rules rp-sec" aria-labelledby="secRe">
       <h3 class="lr-rules-title" id="secRe"><span class="rp-no">03</span> Privacy-I 재설치 인원 현황 <span class="rp-red" id="reCnt"></span></h3>
       <div class="rp-file" data-kind="REINSTALL"><span class="rp-file-name" id="reFile">목록 파일 없음</span></div>
-      <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>부서 이름</th><th>사용자 이름</th><th>설치 일시</th><th>검토내용</th></tr></thead><tbody id="reBody"></tbody></table></div>
+      <div class="table-responsive"><table class="table rp-tbl align-middle" id="reTbl"><thead><tr><th>부서 이름</th><th>사용자 이름</th><th>설치 일시</th><th>검토내용</th></tr></thead><tbody id="reBody"></tbody></table></div>
       <p class="rp-note">DLP 모니터링 ② Privacy-I Agent 현황 파일에서 <b>설치 일시가 이 달인 사람</b>만 표시 · 다시 올리면 이 달 목록 교체</p>
     </section>
 
@@ -98,7 +98,7 @@
       <h3 class="lr-rules-title" id="secOff"><span class="rp-no">04</span> Privacy-I 장기 미접속 인원 현황 <span class="rp-red" id="offCnt"></span></h3>
       <div class="rp-file" data-kind="OFFLINE"><span class="rp-file-name" id="offFile">목록 파일 없음</span></div>
       <div class="rp-kpis" id="offKpi"></div>
-      <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>순위</th><th>부서 이름</th><th>사용자 이름</th><th>최종 오프라인 일시</th><th>미접속일</th><th>조치 구분</th><th>조치 내용</th></tr></thead><tbody id="offBody"></tbody></table></div>
+      <div class="table-responsive"><table class="table rp-tbl align-middle" id="offTbl"><thead><tr><th>순위</th><th>부서 이름</th><th>사용자 이름</th><th>최종 오프라인 일시</th><th>미접속일</th><th>조치 구분</th><th>조치 내용</th></tr></thead><tbody id="offBody"></tbody></table></div>
       <p class="rp-note">목록 파일 = Privacy-I 'Agent List' 엑셀 그대로 (위쪽 부서별 요약 표 아래 머리글: 부서 이름 / 사용자 이름 / 사용자 아이디 / 최종 오프라인 일시 / 미접속일) · <b>미접속일 7일 이상인 사람만</b> 장기 미접속으로 표시 (미접속일이 비어 있으면 최종 오프라인 일시로 계산) · 미접속일 긴 순 · 조치 구분이 비어 있으면 '미조치 및 보류'로 집계</p>
     </section>
 
@@ -107,9 +107,9 @@
       <h3 class="lr-rules-title" id="secAi"><span class="rp-no">05</span> 생성형 AI 사용현황 <span class="dm-sub" id="aiCnt"></span></h3>
       <div class="row g-3">
         <div class="col-lg-5"><h4 class="rp-sub">서비스 별 사용현황</h4>
-          <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>순위</th><th>주요 AI 서비스</th><th>업로드 건수</th></tr></thead><tbody id="aiSvcBody"></tbody></table></div></div>
+          <div class="table-responsive"><table class="table rp-tbl align-middle" id="aiSvcTbl"><thead><tr><th>순위</th><th>주요 AI 서비스</th><th>업로드 건수</th></tr></thead><tbody id="aiSvcBody"></tbody></table></div></div>
         <div class="col-lg-7"><h4 class="rp-sub">부서 별 사용현황 (상위 10개 부서)</h4>
-          <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>순위</th><th>부서</th><th>접속 건수</th><th>주 사용 서비스</th></tr></thead><tbody id="aiDeptBody"></tbody></table></div></div>
+          <div class="table-responsive"><table class="table rp-tbl align-middle" id="aiDeptTbl"><thead><tr><th>순위</th><th>부서</th><th>접속 건수</th><th>주 사용 서비스</th></tr></thead><tbody id="aiDeptBody"></tbody></table></div></div>
       </div>
       <p class="rp-note" id="aiNote"></p>
     </section>
@@ -117,7 +117,7 @@
     <!-- 06 생성형 AI 업로드 파일 -->
     <section class="lr-rules rp-sec" aria-labelledby="secAiF">
       <h3 class="lr-rules-title" id="secAiF"><span class="rp-no">06</span> 생성형 AI 업로드 파일 내역 (이용 빈도 상위 10명)</h3>
-      <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>보안 위험도</th><th>주요 업로드 파일 이름</th><th>사용 서비스</th></tr></thead><tbody id="aiUserBody"></tbody></table></div>
+      <div class="table-responsive"><table class="table rp-tbl align-middle" id="aiUserTbl"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>보안 위험도</th><th>주요 업로드 파일 이름</th><th>사용 서비스</th></tr></thead><tbody id="aiUserBody"></tbody></table></div>
       <ul class="rp-note-list">
         <li><b class="rp-red">상</b>: 회사명 등 식별정보가 포함된 업무 관련 파일</li>
         <li><b>중</b>: 업무 관련 파일이나 회사 식별정보가 없는 경우</li>
@@ -281,7 +281,7 @@
     $('aiUserBody').innerHTML = a.users.length ? a.users.map(r => `<tr><td class="rp-auto">${esc(r.deptName || '-')}</td><td class="rp-auto">${person(r.userName, r.userId)}</td><td class="rp-auto">${fmtNum(r.count)}</td>
         <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}
           <div class="lr-r-sub" title="${esc(r.riskReason)}">${r.riskManual ? '직접 입력' : '자동 제안'} · ${esc(r.riskReason)}</div></td>
-        <td class="rp-auto rp-files">${esc((r.files || []).join(', ') || '-')}</td><td class="rp-auto">${esc((r.services || []).join(', '))}</td></tr>`).join('') : empty(6);
+        <td class="rp-auto rp-files">${(r.files || []).length ? r.files.map(f => `<div class="rp-file-line">${esc(f)}</div>`).join('') : '-'}</td><td class="rp-auto">${esc((r.services || []).join(', '))}</td></tr>`).join('') : empty(6);
     if (!canWrite) document.querySelectorAll('#rpBody .rp-in').forEach(e => { e.disabled = true; });
   }
 

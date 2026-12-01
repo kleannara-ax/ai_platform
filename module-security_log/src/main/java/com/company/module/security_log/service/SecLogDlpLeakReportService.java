@@ -309,7 +309,7 @@ public class SecLogDlpLeakReportService {
         }
         long svcEtc = a.getServices().stream().skip(10).mapToLong(DlpReportDataResponse.CountRow::getCount).sum();
         svc.add(new String[]{"합계", a.getServices().size() > 10 ? "기타 " + (a.getServices().size() - 10) + "개 " + num(svcEtc) + "건 포함" : "", num(a.getEventCount())});
-        table(s, new String[]{"순위", "주요 AI 서비스", "업로드 건수"}, new int[]{50, 200, 170}, svc, null, 40, 96, 9, 22, null, true);
+        table(s, new String[]{"순위", "주요 AI 서비스", "업로드 건수"}, new int[]{50, 200, 170}, svc, null, 40, 96, 9, 22, null, true, true);
 
         label(s, "※ 부서 별 사용현황", "(상위 10개 부서)", 490, 72);
         unit(s, "[단위 : 건]", 860, 74);
@@ -492,6 +492,12 @@ public class SecLogDlpLeakReportService {
     /** 표 (머리글 연한 포인트 색, 가로 얇은 선만, lastIsTotal = 마지막 행 합계: 연회색 + 굵게 + 위쪽 진한 선) */
     private static void table(XSLFSlide s, String[] head, int[] widths, List<String[]> rows, Object unused, int x, int y, double size,
                               int rowH, BiFunction<Integer, String, Color> color, boolean lastIsTotal) {
+        table(s, head, widths, rows, unused, x, y, size, rowH, color, lastIsTotal, false);
+    }
+
+    /** allCenter = 넓은 칸(200 이상)도 가운데 정렬 (05 서비스 별 표) */
+    private static void table(XSLFSlide s, String[] head, int[] widths, List<String[]> rows, Object unused, int x, int y, double size,
+                              int rowH, BiFunction<Integer, String, Color> color, boolean lastIsTotal, boolean allCenter) {
         XSLFTable t = s.createTable();
         int total = 0;
         for (int w : widths) {
@@ -515,7 +521,7 @@ public class SecLogDlpLeakReportService {
             String[] r = rows.get(i);
             for (int c = 0; c < r.length; c++) {
                 Color special = !tot && color != null ? color.apply(c, r[c]) : null;
-                boolean long_ = widths[c] >= 200;
+                boolean long_ = !allCenter && widths[c] >= 200;
                 cell(tr.addCell(), r[c], size, tot || special != null, tot ? SOFT : Color.WHITE, special != null ? special : INK,
                         long_ && !tot ? TextParagraph.TextAlign.LEFT : TextParagraph.TextAlign.CENTER, tot ? INK : null, LINE);
             }
