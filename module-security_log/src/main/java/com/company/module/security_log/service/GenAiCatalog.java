@@ -77,7 +77,8 @@ public final class GenAiCatalog {
         add("Gamma", "gamma.app");
         add("Tome", "tome.app");
         add("Napkin AI", "napkin.ai");
-        add("Notion AI", "notion.ai");
+        // app.notion.com = Notion 웹 화면 주소. 로그로는 AI 사용·일반 사용 구분 불가 → 담당자 결정으로 모두 Notion AI 로 셈
+        add("Notion AI", "notion.ai", "app.notion.com");
         add("ChatPDF", "chatpdf.com");
         add("Humata", "humata.ai");
         add("SciSpace", "typeset.io", "scispace.com");
