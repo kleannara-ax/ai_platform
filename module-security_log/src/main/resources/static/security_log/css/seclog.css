@@ -1119,3 +1119,6 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .kk-st-pop-item:hover,.kk-st-pop-item:focus{background:#f3f4f6;outline:none}
 .kk-st-pop-item.is-danger{color:#b91c1c}
 .kk-st-pop-item i{width:16px;margin-right:4px}
+
+/* 승인 대장 요약: 사용 중 칸 아래 '그중 7일 내 만료' */
+.rp-kpi .rp-kpi-sub{font-size:12px;font-weight:700;color:#c00000}

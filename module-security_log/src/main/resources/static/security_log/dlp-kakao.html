@@ -45,7 +45,7 @@
     <section class="lr-rules rp-sec" aria-labelledby="lgTitle">
       <h3 class="lr-rules-title" id="lgTitle">카카오톡 사용 승인 대장 <span class="dm-sub" id="lgCnt"></span></h3>
       <div class="kk-filter" role="search" aria-label="대장 거르기">
-        <select class="form-select form-select-sm" id="lgState" aria-label="상태"><option value="">상태 전체</option><option value="ACTIVE">사용 중</option><option value="EXPIRING">7일 내 만료</option><option value="EXPIRED">만료</option><option value="BEFORE">시작 전</option><option value="RETIRED">퇴사</option></select>
+        <select class="form-select form-select-sm" id="lgState" aria-label="상태"><option value="">상태 전체</option><option value="ACTIVE">사용 중 (7일 내 만료 포함)</option><option value="EXPIRING">7일 내 만료만</option><option value="EXPIRED">만료</option><option value="BEFORE">시작 전</option><option value="RETIRED">퇴사</option></select>
         <label class="form-check m-0"><input class="form-check-input" type="checkbox" id="lgLatest" checked> <span class="form-check-label">최신 건만</span></label>
         <input class="form-control form-control-sm" id="lgQ" placeholder="사업부·부서·이름·문서번호 검색" aria-label="대장 검색">
         <span class="kk-filter-gap"></span>
@@ -89,7 +89,7 @@
   const st = {};
   const loading = (on) => $('loading').classList.toggle('show', on);
   const dash = '<span class="lr-r-zero">-</span>';
-  const kpi = (items) => items.map(([l, v, cls]) => `<div class="rp-kpi ${cls || ''}"><span>${l}</span><b>${fmtNum(v)}</b></div>`).join('');
+  const kpi = (items) => items.map(([l, v, cls, sub]) => `<div class="rp-kpi ${cls || ''}"><span>${l}</span><b>${fmtNum(v)}</b>${sub ? `<small class="rp-kpi-sub">${sub}</small>` : ''}</div>`).join('');
   const canWrite = SECLOG.canWrite(), isAdmin = SECLOG.isAdmin();
   // ---------------- 승인 대장
   const lg = { d: null, editId: null, adding: false };
@@ -106,7 +106,7 @@
     try {
       const [d, orgs] = await Promise.all([api('/dlp-leak/kakao-approvals'), canWrite ? api('/dlp-leak/orgs') : Promise.resolve([])]);
       lg.d = d; lg.orgs = orgs;
-      $('lgKpi').innerHTML = kpi([['사용 중', d.activeCount], ['7일 내 만료', d.expiringCount, 'red'], ['만료', d.expiredCount], ['시작 전', d.beforeCount], ['퇴사', d.retiredCount || 0]].concat(d.orgErrorCount ? [['사업부·부서 목록에 없음', d.orgErrorCount, 'red']] : []));
+      $('lgKpi').innerHTML = kpi([['사용 중', d.activeCount + d.expiringCount, '', d.expiringCount ? `그중 7일 내 만료 ${fmtNum(d.expiringCount)}` : ''], ['만료', d.expiredCount], ['시작 전', d.beforeCount], ['퇴사', d.retiredCount || 0]].concat(d.orgErrorCount ? [['사업부·부서 목록에 없음', d.orgErrorCount, 'red']] : []));
       $('lgToday').textContent = `오늘(${d.today}) 기준 · 신청 상태 '신청중'·'퇴사' (퇴사 = 신청 상태를 '퇴사'로 바꾼 사람, 사용 중 인원에서 빠짐)`;
       renderLedger(); renderDept();
     } catch (e) { toast(e.message, 'error'); } finally { loading(false); }
@@ -148,7 +148,7 @@
   function renderLedger() {
     const q = $('lgQ').value.trim().toLowerCase(), stf = $('lgState').value, latest = $('lgLatest').checked;
     // 정렬: 신청 종료일 늦은 순 → 시작일 늦은 순 → 나중 등록 순
-    const list = (lg.d.rows || []).filter(r => (!stf || r.state === stf) && (!latest || r.latestYn === 'Y')
+    const list = (lg.d.rows || []).filter(r => (!stf || r.state === stf || (stf === 'ACTIVE' && r.state === 'EXPIRING')) && (!latest || r.latestYn === 'Y')
       && (!q || [r.divisionName, r.deptName, r.userName, r.approvalDocNo].some(v => (v || '').toLowerCase().includes(q))))
       .sort((a, b) => b.endDate.localeCompare(a.endDate) || b.startDate.localeCompare(a.startDate) || b.kakaoApprovalId - a.kakaoApprovalId);
     $('lgCnt').textContent = `${fmtNum(list.length)}건 / 전체 ${fmtNum((lg.d.rows || []).length)}건`;
