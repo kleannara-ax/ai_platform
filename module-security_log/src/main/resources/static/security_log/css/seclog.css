@@ -1052,6 +1052,8 @@ table.rp-colfix th,table.rp-colfix td{min-width:0;overflow:hidden;text-overflow:
 #kkUserTbl.rp-colfix th:nth-child(-n+2),#kkUserTbl.rp-colfix td:nth-child(-n+2){min-width:0}
 table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .rp-file-line{overflow:hidden;text-overflow:ellipsis}
+/* 02 사용 부서 현황 합계 줄 (PPT 합계 줄과 같은 모양: 연회색 · 굵게 · 위쪽 진한 선) */
+.rp-total-row td{background:#f1f5f9 !important;color:#1e293b;font-weight:800;text-align:center;border-top:2px solid #334155 !important}
 .rp-div-row td{background:#eef2ff !important;color:#312e81;font-weight:800;font-size:13px}
 .rp-div-row td:first-child i{color:#4f46e5}
 .rp-dept-in{padding-left:28px !important}
