@@ -106,7 +106,7 @@
     try {
       const [d, orgs] = await Promise.all([api('/dlp-leak/kakao-approvals'), canWrite ? api('/dlp-leak/orgs') : Promise.resolve([])]);
       lg.d = d; lg.orgs = orgs;
-      $('lgKpi').innerHTML = kpi([['사용 중', d.activeCount + d.expiringCount, '', d.expiringCount ? `그중 7일 내 만료 ${fmtNum(d.expiringCount)}` : ''], ['만료', d.expiredCount], ['시작 전', d.beforeCount], ['퇴사', d.retiredCount || 0]].concat(d.orgErrorCount ? [['사업부·부서 목록에 없음', d.orgErrorCount, 'red']] : []));
+      $('lgKpi').innerHTML = kpi([['사용 중', d.activeCount + d.expiringCount, '', d.expiringCount ? `7일 내 만료 ${fmtNum(d.expiringCount)} 포함` : ''], ['만료', d.expiredCount], ['시작 전', d.beforeCount]].concat(d.orgErrorCount ? [['사업부·부서 목록에 없음', d.orgErrorCount, 'red']] : []));
       $('lgToday').textContent = `오늘(${d.today}) 기준 · 신청 상태 '신청중'·'퇴사' (퇴사 = 신청 상태를 '퇴사'로 바꾼 사람, 사용 중 인원에서 빠짐)`;
       renderLedger(); renderDept();
     } catch (e) { toast(e.message, 'error'); } finally { loading(false); }
