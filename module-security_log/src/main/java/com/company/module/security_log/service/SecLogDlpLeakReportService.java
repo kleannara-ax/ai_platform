@@ -179,18 +179,14 @@ public class SecLogDlpLeakReportService {
         if (k.getBasisDate() != null) {
             text(s, k.getBasisDate() + " 기준 (카카오톡 사용자 현황)", 300, 74, 240, 16, 8, true, GRAY, TextParagraph.TextAlign.RIGHT);
         }
-        // 사업부 줄(▸ 사업부 · 사용 인원 소계 'N명') + 그 아래 부서 줄 (목록은 사업부별로 이어서 정렬됨)
-        Map<String, Long> divSum = new LinkedHashMap<>();
-        for (DlpReportDataResponse.DeptRow r : k.getDepts()) {
-            divSum.merge(nz(r.getDivisionName()), r.getUserCount(), Long::sum);
-        }
+        // 사업부 줄(▸ 사업부 이름만, 명수 없음) + 그 아래 부서 줄 (목록은 사업부별로 이어서 정렬됨)
         List<String[]> depts = new ArrayList<>();
         List<Boolean> isDiv = new ArrayList<>();
         String lastDiv = null;
         for (DlpReportDataResponse.DeptRow r : k.getDepts()) {
             String dv = nz(r.getDivisionName());
             if (!dv.equals(lastDiv)) {
-                depts.add(new String[]{DIV_MARK + dv, num(divSum.get(dv)) + "명", ""});
+                depts.add(new String[]{DIV_MARK + dv, "", ""});
                 isDiv.add(true);
                 lastDiv = dv;
             }
@@ -204,18 +200,24 @@ public class SecLogDlpLeakReportService {
         String[] head = {"사업부 / 부서", "사용 인원", "부서 인원"};
         int[] widths = {120, 60, 60};
         int perCol = 16;
-        // 사업부 줄은 포인트 색 굵게 (첫 칸 '▸ ', 둘째 칸 'N명')
-        BiFunction<Integer, String, Color> divColor = (c, v) -> (c == 0 && v.startsWith(DIV_MARK)) || (c == 1 && v.endsWith("명")) ? ACCENT : null;
-        List<String[]> left = depts.subList(0, Math.min(perCol, depts.size()));
-        table(s, head, widths, left, null, 40, 96, 9, 20, divColor);
+        // 사업부 줄은 포인트 색 굵게 (첫 칸 '▸ ')
+        BiFunction<Integer, String, Color> divColor = (c, v) -> c == 0 && v.startsWith(DIV_MARK) ? ACCENT : null;
+        // 합계 = 마지막 표의 마지막 줄 (따로 놓으면 줄 높이가 늘어날 때 표와 겹침)
+        String[] totalRow = {"합계", num(k.getUserTotal()) + "명", k.getHeadcountTotal() > 0 ? num(k.getHeadcountTotal()) + "명" : "-"};
+        boolean twoCols = depts.size() > perCol;
+        List<String[]> left = new ArrayList<>(depts.subList(0, Math.min(perCol, depts.size())));
         int shown = left.size();
-        if (depts.size() > perCol) {
+        if (!twoCols) {
+            left.add(totalRow);
+        }
+        table(s, head, widths, left, null, 40, 96, 9, 20, divColor, !twoCols);
+        if (twoCols) {
             List<String[]> right = new ArrayList<>();
             // 둘째 열이 부서 줄로 시작하면 그 부서의 사업부 줄을 '(계속)'으로 다시 보여 줌
             if (!isDiv.get(perCol)) {
                 for (int i = perCol - 1; i >= 0; i--) {
                     if (isDiv.get(i)) {
-                        right.add(new String[]{depts.get(i)[0] + " (계속)", depts.get(i)[1], ""});
+                        right.add(new String[]{depts.get(i)[0] + " (계속)", "", ""});
                         break;
                     }
                 }
@@ -223,7 +225,8 @@ public class SecLogDlpLeakReportService {
             int end = Math.min(depts.size(), perCol + perCol - right.size());
             right.addAll(depts.subList(perCol, end));
             shown = end;
-            table(s, head, widths, right, null, 300, 96, 9, 20, divColor);
+            right.add(totalRow);
+            table(s, head, widths, right, null, 300, 96, 9, 20, divColor, true);
         }
         long hiddenDepts = 0;
         for (int i = shown; i < depts.size(); i++) {
@@ -232,11 +235,9 @@ public class SecLogDlpLeakReportService {
             }
         }
         String extra = hiddenDepts > 0 ? " 외 " + hiddenDepts + "개 부서" : "";
-        int totalY = 96 + 20 * (left.size() + 1) + 8;
-        table(s, new String[]{"합계", num(k.getUserTotal()) + "명", k.getHeadcountTotal() > 0 ? num(k.getHeadcountTotal()) + "명" : "-"},
-                new int[]{depts.size() > perCol ? 380 : 120, 60, 60}, List.of(), null, 40, totalY, 9, 22, null, true);
         if (!extra.isEmpty()) {
-            text(s, "※ 표시 생략" + extra, 40, totalY + 28, 400, 16, 8, false, GRAY, TextParagraph.TextAlign.LEFT);
+            // 표 길이와 상관없이 아래 선 바로 위 정해진 자리 (겹침 방지)
+            text(s, "※ 표시 생략" + extra, 40, H - 34 - 20, 400, 16, 8, false, GRAY, TextParagraph.TextAlign.LEFT);
         }
 
         List<DlpReportDataResponse.PersonRow> unapproved = k.getUsers().stream().filter(p -> !"승인".equals(p.getValue1())).toList();
