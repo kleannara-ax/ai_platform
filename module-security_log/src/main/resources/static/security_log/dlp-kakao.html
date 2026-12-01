@@ -39,7 +39,7 @@
           <thead><tr><th>사업부</th><th>부서</th><th>사용 중 인원</th><th>7일 내 만료</th><th class="text-start">사용 중 인원 (이름 · 종료일)</th></tr></thead>
           <tbody id="dpBody"></tbody>
         </table></div>
-        <p class="rp-note">사용 중 = 오늘 기준 신청 기간 안 (7일 내 만료 포함) · 같은 사람은 1명으로 셈 · 사용 중 인원이 많은 부서 순</p>
+        <p class="rp-note">사용 중 = 오늘 기준 신청 기간 안 (7일 내 만료 포함) · 같은 사람은 1명으로 셈 · 사업부별로 묶어 표시 · 사업부·부서 이름 가나다 순 (사업부 없음은 맨 아래)</p>
       </div>
     </section>
     <section class="lr-rules rp-sec" aria-labelledby="lgTitle">
@@ -117,17 +117,25 @@
       const p = people.get(k);
       if (!p || r.endDate > p.endDate) people.set(k, r);
     });
-    const depts = new Map();
+    // 사업부별로 묶고, 사업부·부서 모두 가나다 순 (사업부 없음은 맨 아래)
+    const NO_DIV = '(사업부 없음)', ko = (a, b) => a.localeCompare(b, 'ko');
+    const groups = new Map();
     people.forEach(r => {
-      const d = depts.get(r.deptName) || { dept: r.deptName, divs: new Set(), list: [], expiring: 0 };
-      if (r.divisionName) d.divs.add(r.divisionName);
+      const div = (r.divisionName || '').trim() || NO_DIV;
+      const g = groups.get(div) || new Map(); groups.set(div, g);
+      const d = g.get(r.deptName) || { div, dept: r.deptName, list: [], expiring: 0 };
       d.list.push(r); if (r.state === 'EXPIRING') d.expiring++;
-      depts.set(r.deptName, d);
+      g.set(r.deptName, d);
     });
-    const rows = [...depts.values()].sort((a, b) => b.list.length - a.list.length || a.dept.localeCompare(b.dept));
-    $('dpSum').textContent = `· ${fmtNum(rows.length)}개 부서 · ${fmtNum(people.size)}명 사용 중`;
-    $('dpBody').innerHTML = rows.length ? rows.map(d => `<tr>
-        <td>${esc([...d.divs].join(', ') || '-')}</td><th scope="row">${esc(d.dept)}</th>
+    const divNames = [...groups.keys()].sort((a, b) => (a === NO_DIV) - (b === NO_DIV) || ko(a, b));
+    const rows = [];
+    divNames.forEach(div => {
+      const list = [...groups.get(div).values()].sort((a, b) => ko(a.dept, b.dept));
+      list.forEach((d, i) => { d.first = i === 0; d.span = list.length; rows.push(d); });
+    });
+    $('dpSum').textContent = `· ${fmtNum(divNames.length)}개 사업부 · ${fmtNum(rows.length)}개 부서 · ${fmtNum(people.size)}명 사용 중`;
+    $('dpBody').innerHTML = rows.length ? rows.map(d => `<tr class="${d.first ? 'kk-div-first' : ''}">
+        ${d.first ? `<td rowspan="${d.span}" class="kk-div-cell">${esc(d.div)}</td>` : ''}<th scope="row">${esc(d.dept)}</th>
         <td class="text-center"><b>${fmtNum(d.list.length)}명</b></td>
         <td class="text-center">${d.expiring ? `<span class="rp-red">${fmtNum(d.expiring)}명</span>` : dash}</td>
         <td>${d.list.sort((a, b) => a.endDate.localeCompare(b.endDate)).map(r => `<span class="kk-person ${r.state === 'EXPIRING' ? 'is-exp' : ''}">${esc(r.userName)} <small>~${esc(r.endDate)}</small></span>`).join('')}</td></tr>`).join('')
