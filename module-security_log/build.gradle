@@ -15,7 +15,7 @@ dependencies {
     // 엑셀(.xlsx/.xls) 로그·계정 목록 업로드 → 텍스트(TSV) 변환 (module-kims / module-safety 와 같은 버전)
     implementation 'org.apache.poi:poi-ooxml:5.2.5'
 
-    // 카카오톡 승인 기한 경과 차단 요청 메일 (SMTP 정보는 서버 환경 변수 SPRING_MAIL_* 로 넣음, 없으면 발송만 대기)
+    // 카카오톡 승인 기한 경과 차단 요청 메일 (SMTP 정보는 화면 '메일 서버 설정'에서 등록, 없으면 환경 변수 SPRING_MAIL_*, 둘 다 없으면 발송만 대기)
     implementation 'org.springframework.boot:spring-boot-starter-mail'
 
     // core SecurityConfig/JWT 구현 금지 (모듈 안에는 화면 파일 공개용 SecLogSecurityConfig 만 둠 — kims·cckb 와 같은 방식)

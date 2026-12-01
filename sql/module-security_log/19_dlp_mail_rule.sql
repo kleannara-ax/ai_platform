@@ -5,7 +5,7 @@
 --   - 대상: 같은 사람(부서+이름)의 최신 '신청중' 건 (연장 등록하면 이전 건은 보내지 않음)
 --   - 규칙 1개 x 승인 건 1개당 한 번만 보냄 (보낸 기록 = sec_log_dlp_mail_send_log), 실패는 다음 실행 때 다시 시도
 --   - 규칙의 보내기 시작일(START_DATE) 전에 이미 날짜가 지난 건은 보내지 않음 (처음 켤 때 한꺼번에 나가지 않도록)
---   - 메일 서버(SMTP) 정보는 DB·설정 파일에 넣지 않고 서버 환경 변수로 넣음 (README 8-2)
+--   - 메일 서버(SMTP) 정보는 화면(메일 서버 설정, 21_dlp_mail_server.sql)에서 등록, 화면 값이 없으면 서버 환경 변수 (README 8-2)
 --
 -- 대상 DB : MariaDB 10.11+ (utf8mb4)
 -- 재실행  : 가능 (CREATE TABLE IF NOT EXISTS, INSERT IGNORE + UK_SEC_LOG_DLP_MAIL_RULE_KEY)

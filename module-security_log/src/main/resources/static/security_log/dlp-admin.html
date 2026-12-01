@@ -53,6 +53,44 @@
       <div class="ma-server" id="maServer"></div>
     </section>
 
+    <!-- 메일 서버 설정 (관리자만) -->
+    <section class="lr-rules rp-sec hidden" id="msSec" aria-labelledby="msTitle">
+      <h3 class="lr-rules-title" id="msTitle">메일 서버 설정 <span class="dm-sub" id="msState"></span></h3>
+      <form id="msForm" class="ma-form" novalidate autocomplete="off">
+        <label class="ma-f ma-f-wide">메일 서버 주소 <input class="form-control form-control-sm" id="msHost" maxlength="200" placeholder="예: smtp.company.co.kr 또는 10.0.0.25" required></label>
+        <label class="ma-f">포트 <input type="number" class="form-control form-control-sm" id="msPort" min="1" max="65535" value="587" required>
+          <small class="lr-r-sub">보통 25 / 587(STARTTLS) / 465(SSL)</small></label>
+        <label class="ma-f">암호화 방식
+          <select class="form-select form-select-sm" id="msSec2"><option value="STARTTLS">STARTTLS</option><option value="SSL">SSL</option><option value="NONE">없음</option></select></label>
+        <div class="ma-f ma-f-full">
+          <div class="form-check form-switch ms-auth-sw"><input class="form-check-input use-toggle" type="checkbox" role="switch" id="msAuth" checked>
+            <label class="form-check-label" for="msAuth"><b>로그인 사용</b> <span class="lr-r-sub">끄면 계정·비밀번호 없이 보냄 (메일 서버가 이 서버 IP를 허용해 둔 경우)</span></label></div>
+        </div>
+        <label class="ma-f ma-f-wide ms-auth">로그인 계정 <input class="form-control form-control-sm" id="msUser" maxlength="200" placeholder="예: dlp-alert@company.co.kr (메일 발송 전용 계정 권장)" autocomplete="off"></label>
+        <label class="ma-f ma-f-wide ms-auth">비밀번호 <input type="password" class="form-control form-control-sm" id="msPw" maxlength="200" autocomplete="new-password" placeholder="비밀번호">
+          <small class="lr-r-sub" id="msPwHint"></small></label>
+        <label class="ma-f ma-f-wide">보내는 주소 <input class="form-control form-control-sm" id="msFrom" maxlength="200" placeholder="예: dlp-alert@company.co.kr" required></label>
+        <label class="ma-f">보내는 사람 이름 <input class="form-control form-control-sm" id="msFromName" maxlength="100" placeholder="DLP 모니터링"></label>
+        <label class="ma-f">연결 제한 시간 (초) <input type="number" class="form-control form-control-sm" id="msTimeout" min="3" max="60" value="10" required></label>
+        <label class="ma-f ma-f-full">회사 메일 도메인 <input class="form-control form-control-sm" id="msDomains" maxlength="1000" placeholder="예: company.co.kr, company.com (쉼표로 여러 개)">
+          <small class="lr-r-sub" id="msDomHint"></small></label>
+        <div class="ma-f ma-f-full ma-actions ms-actions">
+          <input class="form-control form-control-sm ms-test-to" id="msTestTo" maxlength="200" placeholder="테스트 메일 받을 회사 메일 1곳" aria-label="테스트 메일 받는 주소">
+          <button type="button" class="btn-m btn-outline-m btn-xs" id="msTestMail"><i class="fas fa-paper-plane"></i>테스트 메일 보내기</button>
+          <button type="button" class="btn-m btn-outline-m btn-xs" id="msTestConn"><i class="fas fa-plug"></i>연결 확인</button>
+          <button type="submit" class="btn-m btn-primary-m btn-xs" id="msSave"><i class="fas fa-save"></i>저장</button>
+        </div>
+        <div class="ma-f ma-f-full"><div class="ms-result hidden" id="msResult" role="status"></div></div>
+      </form>
+      <ul class="rp-note-list">
+        <li>[저장]하면 <b>바로 이 정보로 메일을 보냄</b> (서버 재시작·환경 변수 수정 필요 없음) · 메일 서버 정보가 바뀌면 여기서 고치면 됨</li>
+        <li>[연결 확인] = 메일은 보내지 않고 접속·로그인만 확인 · [테스트 메일 보내기] = 적은 회사 메일 1곳에 시험 메일 · 둘 다 <b>지금 입력한 값</b>으로 시험 (저장 전에도 가능)</li>
+        <li>비밀번호는 <b>암호화해서 저장</b>하고 화면에 다시 보이지 않음 · 비워 두고 저장하면 기존 비밀번호 그대로 · 암호화 키는 서버 환경 변수 <code>SECLOG_MAIL_SECRET_KEY</code> (처음 한 번만 설정)</li>
+        <li>회사 메일 도메인 = 받는 사람·참조로 쓸 수 있는 메일 (그 밖의 주소는 저장·발송 안 됨) · 비우면 서버 환경 변수 값 사용</li>
+        <li>연결이 안 되면 서버 주소·포트·암호화 방식, <b>방화벽(이 서버 → 메일 서버)</b>, 계정·비밀번호를 확인 · 메일 서버 설정은 관리자만</li>
+      </ul>
+    </section>
+
     <section class="lr-rules rp-sec" aria-labelledby="maRuleTitle">
       <h3 class="lr-rules-title" id="maRuleTitle">메일 알림 규칙 <span class="dm-sub" id="maRuleCnt"></span>
         <button type="button" class="btn-m btn-primary-m btn-xs hidden ms-auto" id="maAddBtn"><i class="fas fa-plus"></i>규칙 추가</button></h3>
@@ -124,17 +162,78 @@
   const st = { d: null, editId: null, logs: [] };
   if (isAdmin) $('maAddBtn').classList.remove('hidden');
 
+  // ---------------- 메일 서버 설정 (관리자만)
+  const msAuthSync = () => document.querySelectorAll('#msForm .ms-auth').forEach(e => e.classList.toggle('hidden', !$('msAuth').checked));
+  $('msAuth').onchange = msAuthSync;
+  const msShow = (txt, ok) => { const r = $('msResult'); r.textContent = txt; r.className = 'ms-result ' + (ok ? 'ok' : 'fail'); };
+  async function loadServer() {
+    if (!isAdmin) return;
+    try {
+      const m = st.ms = await api('/dlp-leak/mail-server');
+      $('msSec').classList.remove('hidden');
+      const src = m.source === 'SCREEN' ? '화면 설정 사용 중' : m.source === 'ENV' ? '서버 환경 변수 사용 중 (여기에 저장하면 화면 값으로 바뀜)' : '설정 없음';
+      $('msState').innerHTML = `· <span class="badge-st ${m.ready ? 'kk-mail-sent' : 'kk-mail-fail'}">${m.ready ? '보낼 수 있음' : '보낼 수 없음'}</span> ${esc(src)}`
+        + (m.notReadyReason ? ` <span class="rp-red">${esc(m.notReadyReason)}</span>` : '')
+        + (m.updatedAt ? ` <span class="lr-r-sub">· 마지막 저장 ${esc(fmtDt(m.updatedAt))}</span>` : '');
+      if (m.saved) {
+        $('msHost').value = m.smtpHost || ''; $('msPort').value = m.smtpPort || 587; $('msSec2').value = m.securityType || 'STARTTLS';
+        $('msAuth').checked = m.authYn === 'Y'; $('msUser').value = m.smtpUsername || '';
+        $('msFromName').value = m.fromName || ''; $('msTimeout').value = m.timeoutSec || 10;
+      }
+      $('msFrom').value = m.fromAddr || '';
+      $('msDomains').value = m.allowedDomains || '';
+      $('msPw').value = '';
+      $('msPwHint').textContent = !m.secretKeyReady ? '⚠ 암호화 키(SECLOG_MAIL_SECRET_KEY)가 서버에 없어 비밀번호를 저장할 수 없음 - 플랫폼팀에 설정 요청 (로그인 없이 보내는 서버면 로그인 사용을 끄고 저장 가능)'
+        : m.passwordSaved ? (m.passwordUsable ? '저장됨 · 바꿀 때만 입력 (비우면 기존 비밀번호 그대로)' : '⚠ 저장된 비밀번호를 풀 수 없음 (암호화 키가 바뀐 것으로 보임) - 다시 입력') : '아직 저장된 비밀번호 없음';
+      $('msPw').placeholder = m.passwordSaved ? '•••••• (저장됨, 바꿀 때만 입력)' : '비밀번호';
+      $('msDomHint').textContent = m.domainSource === 'SCREEN' ? '화면 값 사용 중' : m.domainSource === 'ENV' ? `비어 있음 → 서버 환경 변수 값 사용 중 (${(m.effectiveDomains || []).map(x => '@' + x).join(', ')})` : '비어 있으면 받는 사람·참조에 아무 주소도 쓸 수 없음 (메일을 보내지 않음)';
+      if (m.lastTestResult) msShow(`마지막 확인 ${fmtDt(m.lastTestAt)} · ${m.lastTestResult}`, /성공|보냄/.test(m.lastTestResult));
+      msAuthSync();
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  const msBody = () => ({ smtpHost: $('msHost').value.trim(), smtpPort: parseInt($('msPort').value, 10) || null, securityType: $('msSec2').value,
+    authYn: $('msAuth').checked ? 'Y' : 'N', smtpUsername: $('msUser').value.trim(), smtpPassword: $('msPw').value,
+    fromAddr: $('msFrom').value.trim(), fromName: $('msFromName').value.trim(), timeoutSec: parseInt($('msTimeout').value, 10) || null,
+    allowedDomains: $('msDomains').value.trim(), testTo: $('msTestTo').value.trim() });
+  function msCheck(b) {
+    if (!b.smtpHost || !b.smtpPort || !b.fromAddr || !b.timeoutSec) { toast('메일 서버 주소·포트·보내는 주소·연결 제한 시간을 입력', 'error'); return false; }
+    if (b.authYn === 'Y' && !b.smtpUsername) { toast('로그인을 쓰면 로그인 계정을 입력', 'error'); $('msUser').focus(); return false; }
+    return true;
+  }
+  async function msRun(btn, path, okMsg) {
+    const b = msBody(); if (!msCheck(b)) return;
+    btn.disabled = true; msShow('확인 중… (최대 연결 제한 시간만큼 걸릴 수 있음)', true);
+    try {
+      const r = await api(path, { method: 'POST', body: b });
+      msShow(r.result, r.ok); toast(r.result, r.ok ? undefined : 'error');
+    } catch (e) { msShow(e.message, false); toast(e.message, 'error'); } finally { btn.disabled = false; }
+  }
+  $('msTestConn').onclick = () => msRun($('msTestConn'), '/dlp-leak/mail-server/test-connection');
+  $('msTestMail').onclick = () => {
+    if (!$('msTestTo').value.trim()) { toast('테스트 메일 받을 회사 메일 주소를 입력', 'error'); $('msTestTo').focus(); return; }
+    msRun($('msTestMail'), '/dlp-leak/mail-server/test-mail');
+  };
+  $('msForm').onsubmit = async (e) => {
+    e.preventDefault(); if (!isAdmin) return;
+    const b = msBody(); if (!msCheck(b)) return; delete b.testTo;
+    $('msSave').disabled = true;
+    try {
+      await api('/dlp-leak/mail-server', { method: 'PUT', body: b });
+      toast('메일 서버 설정 저장 완료 · 지금부터 이 정보로 보냄'); await loadServer(); await loadRules();
+    } catch (err) { toast(err.message, 'error'); } finally { $('msSave').disabled = false; }
+  };
+
   // ---------------- 규칙 목록
   async function loadRules() {
     try {
       const d = st.d = await api('/dlp-leak/mail-rules');
       const doms = d.allowedDomains || [];
-      const domTxt = doms.length ? `회사 메일(${doms.map(x => '@' + x).join(', ')})만 가능 · 회사 밖 주소는 저장·발송 안 됨` : '회사 도메인 미설정 → 아무 데도 보내지 않음 (서버 환경 변수 SECLOG_MAIL_ALLOWED_DOMAINS 설정 필요)';
+      const domTxt = doms.length ? `회사 메일(${doms.map(x => '@' + x).join(', ')})만 가능 · 회사 밖 주소는 저장·발송 안 됨` : '회사 도메인 미설정 → 아무 데도 보내지 않음 (관리자가 메일 서버 설정에서 회사 메일 도메인 입력)';
       $('fToHint').textContent = domTxt;
       $('maServer').innerHTML = `<span class="badge-st ${doms.length ? 'kk-mail-sent' : 'kk-mail-fail'}">${doms.length ? '받는 사람: 회사 메일만' : '회사 도메인 미설정'}</span>
         <span class="lr-r-sub">${esc(domTxt)}</span><span class="ma-server-gap"></span>
         <span class="badge-st ${d.smtpReady ? 'kk-mail-sent' : 'kk-mail-fail'}">${d.smtpReady ? '메일 서버 연결 설정됨' : '메일 서버 미설정'}</span>
-        <span class="lr-r-sub">${d.smtpReady ? `보내는 주소 ${esc(d.fromAddr || '-')}` : '인프라팀 메일 서버 정보를 받아 서버에 설정하면 그때부터 보냄 · 그 전에는 규칙을 만들어 두면 대기 건으로 쌓임'}</span>`;
+        <span class="lr-r-sub">${d.smtpReady ? `보내는 주소 ${esc(d.fromAddr || '-')}` : '관리자가 아래 메일 서버 설정에 입력·저장하면 그때부터 보냄 · 그 전에는 규칙을 만들어 두면 대기 건으로 쌓임'}</span>`;
       $('maRuleCnt').textContent = `· ${d.rules.length}개 · 활성 ${d.rules.filter(r => r.useYn === 'Y').length}개`;
       $('maRuleBody').innerHTML = d.rules.length ? d.rules.map(r => `<tr class="${r.useYn === 'Y' ? '' : 'kk-row-off'}">
           <td class="text-center"><div class="form-check form-switch ma-switch"><input class="form-check-input use-toggle ma-toggle" type="checkbox" role="switch" data-id="${r.mailRuleId}" ${r.useYn === 'Y' ? 'checked' : ''} ${isAdmin ? '' : 'disabled'} aria-label="${esc(r.ruleName)} 활성화"></div>
@@ -346,7 +445,7 @@
   window.addEventListener('hashchange', showView); showView();
 
   loading(true);
-  Promise.all([loadRules(), loadLogs(), loadOrgs()]).finally(() => loading(false));
+  Promise.all([loadRules(), loadLogs(), loadOrgs(), loadServer()]).finally(() => loading(false));
 })();
 </script>
 </body>

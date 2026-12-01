@@ -12,11 +12,11 @@ import java.util.List;
 @Builder
 public class DlpMailRuleResponse {
 
-    /** 메일 서버(SMTP) 서버 환경 변수 설정 여부 */
+    /** 메일 서버(SMTP) 설정 여부 (화면 값, 없으면 서버 환경 변수) */
     private boolean smtpReady;
-    /** 보내는 주소 (SECLOG_MAIL_FROM, 없으면 SMTP 계정) */
+    /** 보내는 주소 (화면 값, 없으면 SECLOG_MAIL_FROM → SMTP 계정) */
     private String fromAddr;
-    /** 받을 수 있는 회사 메일 도메인 (SECLOG_MAIL_ALLOWED_DOMAINS, 비어 있으면 아무 데도 보내지 않음) */
+    /** 받을 수 있는 회사 메일 도메인 (화면 값, 없으면 SECLOG_MAIL_ALLOWED_DOMAINS - 비어 있으면 아무 데도 보내지 않음) */
     private List<String> allowedDomains;
     /** 제목·본문에 쓸 수 있는 자리표시 (예: {부서} = 부서) */
     private List<Placeholder> placeholders;
