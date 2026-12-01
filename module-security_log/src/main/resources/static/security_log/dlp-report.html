@@ -277,7 +277,7 @@
     $('aiCnt').textContent = `(생성형 AI 업로드 ${fmtNum(a.eventCount)}건)`;
     $('aiSvcBody').innerHTML = a.services.length ? a.services.map(r => `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${fmtNum(r.count)}</td></tr>`).join('') : empty(3);
     $('aiDeptBody').innerHTML = a.depts.length ? a.depts.map(r => `<tr><td>${r.rank}</td><td>${esc(r.deptName)}</td><td>${fmtNum(r.count)}</td><td>${esc(r.mainService || '-')}</td></tr>`).join('') : empty(4);
-    $('aiNote').textContent = `판정: 유출 로그의 접속 주소(URL)를 주요 생성형 AI 서비스 ${d.aiCatalogSize}종 목록과 대조 (ChatGPT·Gemini·Claude·Copilot·Perplexity·DeepSeek·뤼튼·CLOVA X 등)`;
+    $('aiNote').textContent = `판정: 유출 로그 '상세 내용' 맨 앞이 'URL: 주소'인 줄만, 그 주소를 주요 생성형 AI 서비스 ${d.aiCatalogSize}종 목록과 대조해 1줄 = 1건 (ChatGPT·Gemini·Claude·Copilot·Perplexity·DeepSeek·뤼튼·CLOVA X 등)`;
     $('aiUserBody').innerHTML = a.users.length ? a.users.map(r => `<tr><td class="rp-auto">${esc(r.deptName || '-')}</td><td class="rp-auto">${person(r.userName, r.userId)}</td><td class="rp-auto">${fmtNum(r.count)}</td>
         <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}
           <div class="lr-r-sub" title="${esc(r.riskReason)}">${r.riskManual ? '직접 입력' : '자동 제안'} · ${esc(r.riskReason)}</div></td>
