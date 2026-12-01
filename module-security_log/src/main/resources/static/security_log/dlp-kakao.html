@@ -50,13 +50,19 @@
         <input class="form-control form-control-sm" id="lgQ" placeholder="사업부·부서·이름·문서번호 검색" aria-label="대장 검색">
         <span class="kk-filter-gap"></span>
         <button type="button" class="btn-m btn-outline-m btn-xs" id="lgExportBtn"><i class="fas fa-file-excel"></i>엑셀 내려받기</button>
+        <button type="button" class="btn-m btn-outline-m btn-xs hidden" id="lgImportBtn"><i class="fas fa-file-upload"></i>엑셀 올리기</button>
+        <input type="file" id="lgImportFile" class="hidden" accept=".xlsx,.xls" aria-label="승인 대장 엑셀 파일">
         <button type="button" class="btn-m btn-primary-m btn-xs hidden" id="lgAddBtn"><i class="fas fa-plus"></i>등록</button>
       </div>
+      <div id="lgImportResult" class="kk-import-result hidden" role="status" aria-live="polite"></div>
       <div class="table-responsive"><table class="table rp-tbl align-middle">
         <thead><tr><th>사업부</th><th>부서</th><th>이름</th><th>신청 시작일</th><th>신청 종료일</th><th>신청 상태</th><th>최신여부</th><th>상태</th><th>전자결재 문서번호</th><th>사유</th><th></th></tr></thead>
         <tbody id="lgBody"></tbody>
       </table></div>
       <ul class="rp-note-list">
+        <li>[엑셀 올리기] = 여러 건 한 번에 등록 · 첫 시트 제목 줄: <b>사업부 · 부서 · 이름 · 신청 시작일 · 신청 종료일</b> (꼭 필요) / 신청 상태 · 전자결재 문서번호 · 사유 (있으면 읽음) / No · 최신여부는 무시 · 열 순서 상관없음</li>
+        <li>오류 줄이 하나라도 있으면 <b>아무것도 저장 안 함</b> → 오류 줄(행 번호·이유)만 표시, 고쳐서 다시 올리기 · 부서+이름+신청 시작일·종료일이 같은 건은 건너뜀 · 신청 상태 '퇴사' 줄이 있으면 같은 사람 줄 모두 퇴사</li>
+        <li>사업부·부서는 엑셀에 적힌 그대로 저장 · <b>사업부·부서 관리에 없으면 빨간 '목록에 없음'</b> 표시 → [수정]으로 고치거나 DLP 관리 &gt; 사업부·부서 관리에 추가</li>
         <li>전자결재로 승인되면 [등록] → 목록 맨 위 입력 줄에 바로 입력 후 [저장] (Enter = 저장, Esc = 취소, 신청 상태 = 신청중)</li>
         <li>사업부·부서 = 드롭다운에서 선택 (사업부를 고르면 그 사업부의 부서만 나옴) · 목록은 <a href="dlp-admin.html#org">DLP 관리 &gt; 사업부·부서 관리</a>에서 추가·변경</li>
         <li>날짜 = 숫자 8자리만 입력하면 바로 적용 (20261001 → 2026-10-01) 또는 달력 버튼으로 선택</li>
@@ -89,14 +95,15 @@
   const lg = { d: null, editId: null, adding: false };
   const stBadge = (r) => `<span class="badge-st kk-st-${r.state.toLowerCase()}">${esc(r.stateLabel)}</span>`
     + (r.state === 'EXPIRING' ? `<div class="lr-r-sub">${r.daysLeft}일 남음</div>` : '');
-  if (canWrite) $('lgAddBtn').classList.remove('hidden');
+  const orgErr = (r) => `<div class="kk-org-err" title="${esc(r.orgError)}"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> 목록에 없음</div>`;
+  if (canWrite) { $('lgAddBtn').classList.remove('hidden'); $('lgImportBtn').classList.remove('hidden'); }
 
   async function loadLedger() {
     loading(true);
     try {
       const [d, orgs] = await Promise.all([api('/dlp-leak/kakao-approvals'), canWrite ? api('/dlp-leak/orgs') : Promise.resolve([])]);
       lg.d = d; lg.orgs = orgs;
-      $('lgKpi').innerHTML = kpi([['사용 중', d.activeCount], ['7일 내 만료', d.expiringCount, 'red'], ['만료', d.expiredCount], ['시작 전', d.beforeCount], ['퇴사', d.retiredCount || 0]]);
+      $('lgKpi').innerHTML = kpi([['사용 중', d.activeCount], ['7일 내 만료', d.expiringCount, 'red'], ['만료', d.expiredCount], ['시작 전', d.beforeCount], ['퇴사', d.retiredCount || 0]].concat(d.orgErrorCount ? [['사업부·부서 목록에 없음', d.orgErrorCount, 'red']] : []));
       $('lgToday').textContent = `오늘(${d.today}) 기준 · 신청 상태 '신청중'·'퇴사' (퇴사 = 신청 상태를 '퇴사'로 바꾼 사람, 사용 중 인원에서 빠짐)`;
       renderLedger(); renderDept();
     } catch (e) { toast(e.message, 'error'); } finally { loading(false); }
@@ -136,7 +143,7 @@
     $('lgCnt').textContent = `${fmtNum(list.length)}건 / 전체 ${fmtNum((lg.d.rows || []).length)}건`;
     const addRow = lg.adding ? editRow(null) : '';
     $('lgBody').innerHTML = addRow + (list.length ? list.map(r => r.kakaoApprovalId === lg.editId ? editRow(r) : `<tr class="${r.state === 'EXPIRED' || r.state === 'RETIRED' ? 'kk-row-off' : ''}">
-        <td>${esc(r.divisionName || '-')}</td><td>${esc(r.deptName)}</td><td><b>${esc(r.userName)}</b></td>
+        <td>${esc(r.divisionName || '-')}${r.orgErrorAt === 'DIVISION' ? orgErr(r) : ''}</td><td>${esc(r.deptName)}${r.orgErrorAt === 'DEPT' ? orgErr(r) : ''}</td><td><b>${esc(r.userName)}</b></td>
         <td class="text-nowrap text-center">${esc(r.startDate)}</td><td class="text-nowrap text-center">${esc(r.endDate)}</td>
         <td class="text-center">${esc(r.applyStatus)}</td><td class="text-center">${r.latestYn}</td><td class="text-center">${stBadge(r)}</td>
         <td>${esc(r.approvalDocNo || '') || dash}</td><td>${esc(r.reason || '') || dash}</td>
@@ -210,6 +217,36 @@
 
   function cancelEdit() { lg.adding = false; lg.editId = null; renderLedger(); }
 
+  // 엑셀 올리기: 오류가 하나라도 있으면 저장 안 됨 → 오류 줄만 표시
+  $('lgImportBtn').onclick = () => { $('lgImportFile').value = ''; $('lgImportFile').click(); };
+  $('lgImportFile').onchange = async () => {
+    const f = $('lgImportFile').files[0]; if (!f) return;
+    const box = $('lgImportResult'), li = (t) => `<li>${esc(t)}</li>`;
+    const fd = new FormData(); fd.append('file', f);
+    $('lgImportBtn').disabled = true; loading(true);
+    try {
+      const r = await SECLOG.upload('/dlp-leak/kakao-approvals/import', fd);
+      if (!r.saved) {
+        box.className = 'kk-import-result err';
+        box.innerHTML = `<b><i class="fas fa-times-circle"></i> 저장 안 됨 · ${esc(r.fileName)}</b> — 전체 ${fmtNum(r.totalRows)}줄 중 <b>오류 ${fmtNum(r.errors.length)}줄</b> (고쳐서 다시 올려 주세요)
+          <ul>${r.errors.map(li).join('')}</ul><button type="button" class="btn-m btn-outline-m btn-xs kk-import-close">닫기</button>`;
+        toast(`오류 ${r.errors.length}줄 → 저장 안 됨`, 'error');
+      } else {
+        box.className = 'kk-import-result ok';
+        box.innerHTML = `<b><i class="fas fa-check-circle"></i> 올리기 완료 · ${esc(r.fileName)}</b> — 등록 <b>${fmtNum(r.savedCount)}건</b> · 건너뜀 ${fmtNum(r.skippedCount)}건 (이미 있음)`
+          + (r.retiredChangedCount ? ` · 기존 줄 퇴사로 변경 ${fmtNum(r.retiredChangedCount)}건` : '')
+          + (r.skippedRows.length ? `<ul>${r.skippedRows.map(x => li(x + ' 건너뜀')).join('')}</ul>` : '')
+          + ` <button type="button" class="btn-m btn-outline-m btn-xs kk-import-close">닫기</button>`;
+        toast(`등록 ${r.savedCount}건 · 건너뜀 ${r.skippedCount}건`);
+        await loadLedger();
+      }
+    } catch (e) {
+      box.className = 'kk-import-result err';
+      box.innerHTML = `<b><i class="fas fa-times-circle"></i> 저장 안 됨</b> — ${esc(e.message)} <button type="button" class="btn-m btn-outline-m btn-xs kk-import-close">닫기</button>`;
+      toast(e.message, 'error');
+    } finally { $('lgImportBtn').disabled = false; loading(false); }
+  };
+  $('lgImportResult').onclick = (e) => { if (e.target.closest('.kk-import-close')) $('lgImportResult').classList.add('hidden'); };
   $('lgAddBtn').onclick = () => {
     if (!activeDivs().length) { toast('사업부·부서 목록이 비어 있음 → DLP 관리 > 사업부·부서 관리에서 먼저 등록', 'error'); return; }
     lg.adding = true; lg.editId = null; renderLedger();
