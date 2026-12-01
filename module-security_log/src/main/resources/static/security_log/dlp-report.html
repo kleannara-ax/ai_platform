@@ -17,6 +17,7 @@
       <label class="lr-f"><span>모니터링 월</span><input type="month" class="form-control" id="rpYm" aria-label="모니터링 월 (연월)"></label>
     </div>
     <div class="header-actions">
+      <button class="btn-m btn-outline-m" id="btnColReset" title="마우스로 바꾼 표 칸 너비를 모두 처음 상태로"><i class="fas fa-arrows-left-right"></i>칸 너비 원래대로</button>
       <button class="btn-m btn-outline-m hidden" id="btnSave"><i class="fas fa-floppy-disk"></i>입력 저장</button>
       <button class="btn-m btn-primary-m" id="btnPpt" disabled><i class="fas fa-file-powerpoint"></i>PPT 내려받기</button>
     </div>
@@ -58,12 +59,12 @@
       <div class="rp-ev hidden" id="usbEvWrap">
         <div class="rp-ev-head"><b>등록 안 된 외장하드로 업로드 — 로그</b><span id="usbEvInfo"></span>
           <button type="button" class="btn-m btn-outline-m btn-xs" id="usbEvClose"><i class="fas fa-chevron-up"></i>접기</button></div>
-        <div class="table-responsive rp-ev-scroll"><table class="table rp-tbl align-middle">
+        <div class="table-responsive rp-ev-scroll"><table class="table rp-tbl align-middle" id="usbEvTbl">
           <thead><tr><th>발생 일시</th><th>부서</th><th>이름</th><th>컴퓨터 이름</th><th>파일 목록</th><th>서브 채널</th><th>원본 행</th></tr></thead>
           <tbody id="usbEvBody"></tbody></table></div>
       </div>
       <h4 class="rp-sub">등록 안 된 외장하드로 파일 업로드한 인원 <span class="rp-red" id="usbCnt"></span></h4>
-      <div class="table-responsive"><table class="table rp-tbl align-middle"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>승인여부</th><th>검토 결과</th></tr></thead><tbody id="usbBody"></tbody></table></div>
+      <div class="table-responsive"><table class="table rp-tbl align-middle" id="usbTbl"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>승인여부</th><th>검토 결과</th></tr></thead><tbody id="usbBody"></tbody></table></div>
       <p class="rp-note">대상 = 채널·서브 채널에 USB·이동식·외장·Removable·Media · 차단 = 대응 행동 '차단' · 등록 여부 = '이동식 저장 매체 등록 여부' 열</p>
     </section>
 
@@ -279,9 +280,8 @@
     $('aiDeptBody').innerHTML = a.depts.length ? a.depts.map(r => `<tr><td>${r.rank}</td><td>${esc(r.deptName)}</td><td>${fmtNum(r.count)}</td><td>${esc(r.mainService || '-')}</td></tr>`).join('') : empty(4);
     $('aiNote').textContent = `판정: 유출 로그 '상세 내용' 맨 앞이 'URL: 주소'인 줄만, 그 주소를 주요 생성형 AI 서비스 ${d.aiCatalogSize}종 목록과 대조해 1줄 = 1건 (ChatGPT·Gemini·Claude·Copilot·Perplexity·DeepSeek·뤼튼·CLOVA X 등)`;
     $('aiUserBody').innerHTML = a.users.length ? a.users.map(r => `<tr><td class="rp-auto">${esc(r.deptName || '-')}</td><td class="rp-auto">${person(r.userName, r.userId)}</td><td class="rp-auto">${fmtNum(r.count)}</td>
-        <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}
-          <div class="lr-r-sub" title="${esc(r.riskReason)}">${r.riskManual ? '직접 입력' : '자동 제안'} · ${esc(r.riskReason)}</div></td>
-        <td class="rp-auto rp-files">${(r.files || []).length ? r.files.map(f => `<div class="rp-file-line">${esc(f)}</div>`).join('') : '-'}</td><td class="rp-auto">${esc((r.services || []).join(', '))}</td></tr>`).join('') : empty(6);
+        <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}</td>
+        <td class="rp-auto rp-files">${(r.files || []).length ? r.files.map(f => `<div class="rp-file-line" title="${esc(f)}">${esc(f)}</div>`).join('') : '-'}</td><td class="rp-auto">${esc((r.services || []).join(', '))}</td></tr>`).join('') : empty(6);
     if (!canWrite) document.querySelectorAll('#rpBody .rp-in').forEach(e => { e.disabled = true; });
   }
 
@@ -324,6 +324,68 @@
     const url = URL.createObjectURL(new Blob([arr]));
     const a = document.createElement('a'); a.href = url; a.download = f.fileName; a.click(); URL.revokeObjectURL(url);
   }
+
+  // ---- 표 칸 너비 마우스 조절: 머리글 칸 사이 경계선을 끌면 왼쪽·오른쪽 칸 너비가 서로 바뀜 (표 전체 폭은 그대로)
+  //      이 브라우저에만 저장(localStorage) · 경계선 더블클릭 = 왼쪽 칸 원래대로 · [칸 너비 원래대로] = 전체 처음 상태
+  const COLW_KEY = 'seclog_dlp_colw_';
+  const COLW_MIN = 40;
+  const colTables = () => [...document.querySelectorAll('#rpBody table.rp-tbl[id]')];
+  const colThs = (t) => [...t.tHead.rows[0].cells];
+  function colApply(t, w) {
+    const cs = colThs(t);
+    if (!w || !Array.isArray(w.pct) || w.pct.length !== cs.length) {
+      t.classList.remove('rp-colfix'); t.style.width = ''; cs.forEach(c => { c.style.width = ''; }); return;
+    }
+    t.classList.add('rp-colfix'); t.style.width = (Math.max(1, Number(w.ratio) || 1) * 100) + '%';
+    cs.forEach((c, i) => { c.style.width = w.pct[i] + '%'; });
+  }
+  function colLoad(t) { try { return JSON.parse(localStorage.getItem(COLW_KEY + t.id) || 'null'); } catch (e) { return null; } }
+  function colSave(t, w) { try { localStorage.setItem(COLW_KEY + t.id, JSON.stringify(w)); } catch (e) { /* 저장 불가(사생활 보호 모드 등) → 이 화면에서만 유지 */ } }
+  function colMeasure(t) {
+    const px = colThs(t).map(c => c.getBoundingClientRect().width);
+    const tw = px.reduce((a, b) => a + b, 0) || 1;
+    return { px, tw, ratio: Math.max(1, tw / (t.parentElement.clientWidth || tw)) };
+  }
+  const colToW = (px, tw, ratio) => ({ pct: px.map(v => +(v / tw * 100).toFixed(3)), ratio: +ratio.toFixed(4) });
+  function colDrag(e, t, i) {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const m = colMeasure(t); const px = m.px.slice(); const x0 = e.clientX; const a0 = px[i]; const b0 = px[i + 1];
+    const lo = Math.min(COLW_MIN, a0) - a0; const hi = b0 - Math.min(COLW_MIN, b0);
+    const h = e.currentTarget; h.setPointerCapture(e.pointerId); document.body.classList.add('rp-col-resizing');
+    colApply(t, colToW(px, m.tw, m.ratio));
+    const move = (ev) => { const d = Math.max(lo, Math.min(hi, ev.clientX - x0)); px[i] = a0 + d; px[i + 1] = b0 - d; colApply(t, colToW(px, m.tw, m.ratio)); };
+    const up = () => {
+      h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+      document.body.classList.remove('rp-col-resizing'); colSave(t, colToW(px, m.tw, m.ratio));
+    };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  }
+  function colOne(t, i) { // 왼쪽 칸만 원래(자동) 너비로, 차이는 오른쪽 칸에서 맞춤
+    if (!t.classList.contains('rp-colfix')) return;
+    const keep = colLoad(t); colApply(t, null); const nat = colMeasure(t); colApply(t, keep);
+    const cur = colMeasure(t); const px = cur.px.slice();
+    const want = nat.px[i] / nat.tw * cur.tw; const d = Math.min(want - px[i], px[i + 1] - COLW_MIN);
+    px[i] += d; px[i + 1] -= d;
+    const w = colToW(px, cur.tw, cur.ratio); colApply(t, w); colSave(t, w);
+  }
+  function colInit(t) {
+    const cs = colThs(t);
+    cs.forEach((c, i) => {
+      if (i === cs.length - 1 || c.querySelector('.rp-col-rs')) return;
+      const h = document.createElement('span');
+      h.className = 'rp-col-rs'; h.title = '끌어서 칸 너비 조절 · 더블클릭 = 이 칸 원래대로'; h.setAttribute('aria-hidden', 'true');
+      h.addEventListener('pointerdown', (e) => colDrag(e, t, i));
+      h.addEventListener('dblclick', (e) => { e.preventDefault(); colOne(t, i); });
+      c.appendChild(h);
+    });
+    colApply(t, colLoad(t));
+  }
+  colTables().forEach(colInit);
+  $('btnColReset').onclick = () => {
+    colTables().forEach(t => { try { localStorage.removeItem(COLW_KEY + t.id); } catch (e) { /* 무시 */ } colApply(t, null); });
+    toast('표 칸 너비를 처음 상태로 되돌림');
+  };
 
   $('btnSave').onclick = () => save(false);
   $('usbEvClose').onclick = () => $('usbEvWrap').classList.add('hidden');

@@ -1041,6 +1041,17 @@ body.lr-page{background:#f3f4f6}
 #reTbl .form-control,#offTbl .form-select,#offTbl .form-control,#aiUserTbl .form-select{text-align:center;text-align-last:center}
 #aiUserTbl td.rp-files{text-align:left}
 #aiUserTbl .rp-file-line{white-space:nowrap}
+/* 보고서 표 칸 너비 마우스 조절 (머리글 칸 사이 경계선 끌기, 이 브라우저에만 저장) */
+.rp-tbl thead th{position:relative}
+.rp-col-rs{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:2;touch-action:none}
+.rp-col-rs::after{content:"";position:absolute;top:22%;bottom:22%;right:0;width:2px;border-radius:1px;background:#c5ced9}
+.rp-col-rs:hover::after{background:#3b5b85;top:0;bottom:0}
+body.rp-col-resizing,body.rp-col-resizing *{cursor:col-resize !important;user-select:none}
+table.rp-colfix{table-layout:fixed}
+table.rp-colfix th,table.rp-colfix td{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#kkUserTbl.rp-colfix th:nth-child(-n+2),#kkUserTbl.rp-colfix td:nth-child(-n+2){min-width:0}
+table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
+.rp-file-line{overflow:hidden;text-overflow:ellipsis}
 .rp-div-row td{background:#eef2ff !important;color:#312e81;font-weight:800;font-size:13px}
 .rp-div-row td:first-child i{color:#4f46e5}
 .rp-dept-in{padding-left:28px !important}
