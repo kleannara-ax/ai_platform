@@ -74,7 +74,7 @@
       <div class="row g-3">
         <div class="col-lg-5">
           <h4 class="rp-sub">사용 부서 현황 <span class="rp-basis" id="kkBasis"></span></h4>
-          <div class="table-responsive"><table class="table rp-tbl align-middle" id="kkDeptTbl"><thead><tr><th>사업부 / 부서</th><th>사용 인원</th><th>부서 인원</th></tr></thead></table></div>
+          <div class="table-responsive"><table class="table rp-tbl align-middle" id="kkDeptTbl"><thead><tr><th>사업부 / 부서</th><th>사용 인원</th><th>부서 인원</th></tr></thead><tfoot id="kkDeptFoot"></tfoot></table></div>
           <p class="rp-note">사용 인원 = <a href="dlp-kakao.html">카카오톡 사용자 현황</a>(승인 대장) 최신 기준 · 보고서를 만든 날 신청 기간 안인 사람 · 부서 인원은 한 번 입력하면 다음 달에도 이어서 사용<span id="kkDragNote" class="hidden"> · <i class="fas fa-grip-vertical"></i> 를 마우스로 끌어 사업부·부서(같은 사업부 안) 순서 변경 → [입력 저장] 하면 PPT 에도 같은 순서, 다음 달에도 이어서 사용</span></p>
         </div>
         <div class="col-lg-7">
@@ -154,6 +154,15 @@
       ${p.needConfirm && !p.manual1 ? '<span class="badge-st kk-confirm"><i class="fas fa-exclamation-circle"></i> 담당자 확인 필요</span>' : ''}
       <div class="lr-r-sub ${p.source === 'CHECK' ? 'rp-red' : ''}">${esc(p.autoNote || '')}${p.needConfirm && !p.manual1 ? ' → 확인 후 승인/미승인을 골라 주세요' : ''}</div>`;
   };
+  // 02 사용 부서 현황 합계 줄 (PPT와 같은 값: 사용 인원 합계 / 부서 인원 합계, 같은 부서 이름은 1번만)
+  function kkTotal() {
+    const seen = new Set(); let hc = 0;
+    document.querySelectorAll('#kkDeptTbl input[data-sec="DEPT_HEADCOUNT"]').forEach(i => {
+      const v = parseInt((i.value || '').trim(), 10);
+      if (!seen.has(i.dataset.key) && !Number.isNaN(v)) { seen.add(i.dataset.key); hc += v; }
+    });
+    $('kkDeptFoot').innerHTML = `<tr class="rp-total-row"><td>합계</td><td>${fmtNum(st.kkUserTotal || 0)}명</td><td>${hc > 0 ? fmtNum(hc) + '명' : '-'}</td></tr>`;
+  }
   const inp = (sec, key, v, ph, f = 'v2', cls = '') => `<input class="form-control form-control-sm rp-in ${cls}" data-sec="${sec}" data-key="${esc(key)}" data-f="${f}" value="${esc(v || '')}" placeholder="${ph}" maxlength="${f === 'v1' ? 6 : 1000}" ${dis}>`;
   // 01 '등록 안 된 외장하드로 업로드' 근거 로그 (같은 화면 펼침 · 처음 펼칠 때 서버에서 불러옴 · 최대 500건)
   const usbEv = { loadedYm: null };
@@ -243,11 +252,12 @@
     const tbl = $('kkDeptTbl');
     if (window.Sortable && Sortable.get(tbl)) Sortable.get(tbl).destroy();
     tbl.querySelectorAll('tbody').forEach(b => b.remove());
-    tbl.insertAdjacentHTML('beforeend', groups.length ? groups.map(g => `<tbody class="rp-div-grp" data-div="${esc(g.dv)}">
+    $('kkDeptFoot').insertAdjacentHTML('beforebegin', groups.length ? groups.map(g => `<tbody class="rp-div-grp" data-div="${esc(g.dv)}">
         <tr class="rp-div-row"><td>${grip}<i class="fas fa-caret-right me-1"></i>${esc(g.dv)}</td><td></td><td></td></tr>
         ${g.rows.map(r => `<tr class="rp-dept-row" data-dept="${esc(r.deptName)}"><td class="rp-auto rp-dept-in">${grip}${esc(r.deptName)}</td><td class="rp-auto">${fmtNum(r.userCount)}</td>
         <td>${inp('DEPT_HEADCOUNT', r.deptName, r.headcount ?? '', '인원', 'v1', 'rp-num')}</td></tr>`).join('')}</tbody>`).join('')
       : `<tbody>${empty(3, '오늘 사용 중인 승인 건 없음')}</tbody>`);
+    st.kkUserTotal = k.userTotal || 0; kkTotal();
     $('kkDragNote').classList.toggle('hidden', !(canWrite && window.Sortable && groups.length));
     if (canWrite && window.Sortable && groups.length) {
       const moved = (ev) => { if (ev.oldIndex !== ev.newIndex) { st.dirty = true; st.orderMoved = true; } };
@@ -395,7 +405,7 @@
     try { saveBase64(await api(`/dlp-leak/report?targetYm=${st.ym}`)); toast('보고서 내려받기 완료'); }
     catch (e) { toast(e.message, 'error'); } finally { loading(false); }
   };
-  $('rpBody').addEventListener('input', () => { st.dirty = true; });
+  $('rpBody').addEventListener('input', (e) => { st.dirty = true; if (e.target.dataset && e.target.dataset.sec === 'DEPT_HEADCOUNT') kkTotal(); });
   $('rpBody').addEventListener('change', () => { st.dirty = true; });
   window.addEventListener('beforeunload', (e) => { if (st.dirty && canWrite) { e.preventDefault(); e.returnValue = ''; } });
   $('rpYm').value = toInput(st.ym);
