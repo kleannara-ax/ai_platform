@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
  * DLP 관리 &gt; 메일 알림 관리 - 카카오톡 승인 대장 신청 종료일 기준 메일 알림 (규칙 여러 개)
  * <ul>
  *   <li>규칙마다: 보내는 날 = 신청 종료일 + N일, 매일 보내는 시각, 받는 사람·참조, 제목·본문(자리표시)</li>
- *   <li>대상: 같은 사람(부서+이름)의 최신 '신청중' 건 중 오늘 ≥ 보내는 날 이고, 보내는 날 ≥ 규칙의 보내기 시작일</li>
+ *   <li>대상: 같은 사람(부서+이름)의 최신 '신청중' 건 중 오늘 ≥ 보내는 날 이고, 보내는 날 ≥ 규칙의 보내기 시작일 (퇴사 처리한 사람은 제외)</li>
  *   <li>신청 종료일이 같은 사람은 메일 1통에 모두 담아 보냄 (본문의 '사람마다' 자리표시가 들어간 줄은 사람 수만큼 반복)</li>
  *   <li>규칙 1개 x 승인 건 1개당 한 번만 보냄 (SENT), 실패(FAIL)는 다음 실행 때 다시 시도</li>
  *   <li>메일 서버(SMTP)는 관리자가 화면(메일 서버 설정)에서 등록 ({@link SecLogDlpMailServerService}),
@@ -232,10 +232,10 @@ public class SecLogDlpMailRuleService {
 
     // ================================================================== 대상
 
-    /** 같은 사람(부서+이름) 중 최신 '신청중' 건 (종료일이 가장 늦은 건, 같으면 나중 등록) */
+    /** 같은 사람(부서+이름) 중 최신 '신청중' 건 (종료일이 가장 늦은 건, 같으면 나중 등록) - 퇴사 처리한 사람은 뺌 */
     private List<SecLogDlpKakaoApproval> latestApprovals() {
         Map<String, SecLogDlpKakaoApproval> latest = new HashMap<>();
-        for (SecLogDlpKakaoApproval a : approvalService.active()) {
+        for (SecLogDlpKakaoApproval a : approvalService.mailTargets()) {
             latest.merge(SecLogDlpKakaoApprovalService.personKey(a.getDeptName(), a.getUserName()), a, (x, y) -> {
                 int c = x.getEndDate().compareTo(y.getEndDate());
                 return c > 0 || (c == 0 && x.getKakaoApprovalId() > y.getKakaoApprovalId()) ? x : y;

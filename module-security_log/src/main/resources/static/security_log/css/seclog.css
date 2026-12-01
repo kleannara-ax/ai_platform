@@ -936,6 +936,8 @@ body.lr-page{background:#f3f4f6}
 .badge-st.kk-st-expiring{background:#fef3c7;color:#b45309}
 .badge-st.kk-st-expired{background:#f3f4f6;color:#6b7280}
 .badge-st.kk-st-before{background:#e0f2fe;color:#0369a1}
+.badge-st.kk-st-retired{background:#e5e7eb;color:#4b5563}
+.kk-retire-note{white-space:nowrap}
 .kk-row-off td{color:#9ca3af}
 .kk-dept-toggle{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:2px 0;text-align:left}
 .kk-dept-toggle:hover .lr-rules-title{color:#152a44}

@@ -3,6 +3,7 @@ package com.company.module.security_log.controller;
 import com.company.core.common.response.ApiResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalSaveRequest;
+import com.company.module.security_log.dto.DlpKakaoRetireRequest;
 import com.company.module.security_log.dto.DlpMailRuleResponse;
 import com.company.module.security_log.dto.DlpMailRuleSaveRequest;
 import com.company.module.security_log.dto.DlpMailSendLogResponse;
@@ -209,6 +210,23 @@ public class SecLogDlpLeakController {
             @AuthenticationPrincipal(expression = "userId") Long userId) {
         kakaoApprovalService.update(id, request, userId);
         return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    /** 퇴사 처리 - 같은 사람(부서+이름)의 신청중 줄 모두 (신청 종료일 = 퇴사일, 늦게 시작하는 줄은 '퇴사(시작 전)'), 바뀐 줄 수 */
+    @PostMapping("/kakao-approvals/{id}/retire")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<ApiResponse<Integer>> retireKakaoApproval(
+            @PathVariable Long id, @Valid @RequestBody DlpKakaoRetireRequest request,
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
+        return ResponseEntity.ok(ApiResponse.success(kakaoApprovalService.retire(id, request.getRetireDate(), userId)));
+    }
+
+    /** 퇴사 취소 - 같은 사람의 퇴사 줄을 신청중으로 (퇴사일로 바꾼 신청 종료일은 그대로), 바뀐 줄 수 */
+    @PostMapping("/kakao-approvals/{id}/unretire")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<ApiResponse<Integer>> unretireKakaoApproval(
+            @PathVariable Long id, @AuthenticationPrincipal(expression = "userId") Long userId) {
+        return ResponseEntity.ok(ApiResponse.success(kakaoApprovalService.unretire(id, userId)));
     }
 
     /** 승인 대장 삭제 (소프트 삭제) */
