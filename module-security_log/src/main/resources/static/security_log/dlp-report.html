@@ -236,15 +236,15 @@
     k.depts.forEach(r => {
       const dv = r.divisionName || '(사업부 없음)';
       let g = groups[groups.length - 1];
-      if (!g || g.dv !== dv) groups.push(g = { dv, sum: 0, rows: [] });
-      g.sum += r.userCount; g.rows.push(r);
+      if (!g || g.dv !== dv) groups.push(g = { dv, rows: [] });
+      g.rows.push(r);
     });
     const grip = canWrite ? '<i class="fas fa-grip-vertical rp-drag" title="마우스로 끌어 순서 바꾸기" aria-hidden="true"></i>' : '';
     const tbl = $('kkDeptTbl');
     if (window.Sortable && Sortable.get(tbl)) Sortable.get(tbl).destroy();
     tbl.querySelectorAll('tbody').forEach(b => b.remove());
     tbl.insertAdjacentHTML('beforeend', groups.length ? groups.map(g => `<tbody class="rp-div-grp" data-div="${esc(g.dv)}">
-        <tr class="rp-div-row"><td>${grip}<i class="fas fa-caret-right me-1"></i>${esc(g.dv)}</td><td>${fmtNum(g.sum)}명</td><td></td></tr>
+        <tr class="rp-div-row"><td>${grip}<i class="fas fa-caret-right me-1"></i>${esc(g.dv)}</td><td></td><td></td></tr>
         ${g.rows.map(r => `<tr class="rp-dept-row" data-dept="${esc(r.deptName)}"><td class="rp-auto rp-dept-in">${grip}${esc(r.deptName)}</td><td class="rp-auto">${fmtNum(r.userCount)}</td>
         <td>${inp('DEPT_HEADCOUNT', r.deptName, r.headcount ?? '', '인원', 'v1', 'rp-num')}</td></tr>`).join('')}</tbody>`).join('')
       : `<tbody>${empty(3, '오늘 사용 중인 승인 건 없음')}</tbody>`);
