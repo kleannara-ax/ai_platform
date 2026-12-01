@@ -1036,6 +1036,11 @@ body.lr-page{background:#f3f4f6}
 .rp-kpi small{font-size:12px;color:#6b7280;font-weight:700}
 /* 02 카카오톡 사용자 표: 부서·이름 칸 = 약 57px → 81px (2글자 더), 한 줄로 */
 #kkUserTbl th:nth-child(-n+2),#kkUserTbl td:nth-child(-n+2){min-width:81px;white-space:nowrap}
+/* 03·04·05·06 표: 칸 내용 가운데 정렬 (06 파일 이름 칸만 왼쪽 정렬, 파일 1개 = 1줄) */
+#reTbl td,#offTbl td,#aiSvcTbl td,#aiDeptTbl td,#aiUserTbl td{text-align:center}
+#reTbl .form-control,#offTbl .form-select,#offTbl .form-control,#aiUserTbl .form-select{text-align:center;text-align-last:center}
+#aiUserTbl td.rp-files{text-align:left}
+#aiUserTbl .rp-file-line{white-space:nowrap}
 .rp-div-row td{background:#eef2ff !important;color:#312e81;font-weight:800;font-size:13px}
 .rp-div-row td:first-child i{color:#4f46e5}
 .rp-dept-in{padding-left:28px !important}
