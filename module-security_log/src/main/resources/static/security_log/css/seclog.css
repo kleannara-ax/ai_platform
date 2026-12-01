@@ -1108,3 +1108,14 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 /* 부서별 사용 중 현황: 사업부별 묶음 */
 #dpBody .kk-div-cell{vertical-align:middle;font-weight:600;background:#f8fafc;border-right:1px solid #e5e7eb}
 #dpBody tr.kk-div-first:not(:first-child)>*{border-top:2px solid #cbd5e1}
+
+/* 승인 대장: 상태 배지 눌러 바로 변경 */
+.kk-st-btn{border:0;cursor:pointer;font:inherit}
+.kk-st-btn i{font-size:10px;opacity:.6;margin-left:2px}
+.kk-st-btn:hover{filter:brightness(.95);box-shadow:0 0 0 2px #c7d2fe}
+.kk-st-btn:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
+.kk-st-pop{position:absolute;z-index:1060;transform:translateX(-50%);background:#fff;border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:4px;min-width:170px}
+.kk-st-pop-item{display:block;width:100%;border:0;background:none;text-align:left;padding:8px 12px;border-radius:6px;font-size:13px;font-weight:600;color:#1f2937;white-space:nowrap}
+.kk-st-pop-item:hover,.kk-st-pop-item:focus{background:#f3f4f6;outline:none}
+.kk-st-pop-item.is-danger{color:#b91c1c}
+.kk-st-pop-item i{width:16px;margin-right:4px}
