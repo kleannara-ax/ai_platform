@@ -207,7 +207,7 @@ public class SecLogDlpLeakService {
                     .policyName(cut(r.get(F.POLICY), 200)).eventStatus(cut(r.get(F.STATUS), 50))
                     .mediaRegistered(cut(r.get(F.MEDIA), 50)).computerName(cut(r.get(F.COMPUTER), 200))
                     .piiTotal(r.piiTotal()).piiDetail(cut(r.piiDetail(), 500))
-                    .aiService(GenAiCatalog.detect(r.get(F.AI), r.get(F.DETAIL), r.get(F.CONTENT), r.get(F.SUB_CHANNEL)))
+                    .aiService(GenAiCatalog.fromDetail(r.get(F.DETAIL)))
                     .analysisLine(r.analysisLine()).createdBy(creator)
                     .build());
         }

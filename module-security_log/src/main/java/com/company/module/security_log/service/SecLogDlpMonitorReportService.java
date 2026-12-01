@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  *   <li>3. Removable Drive: 채널·서브 채널이 USB·이동식·Removable 인 유출 로그 → 차단 / 허용(등록된·등록 안 된 외장하드)</li>
  *   <li>4. PC 카카오톡: 사용 부서 현황 = 카카오톡 사용자 현황(승인 대장) 최신 기준(보고서 만든 날), 미승인 사용자 = 채널·서브 채널·내용·상세 내용·파일·정책에 '카카오'·'kakao' 가 들어간 유출 로그</li>
  *   <li>5·6. Privacy-I 재설치 / 장기 미접속: Privacy-I Agent 현황 파일 1개 (재설치 = 설치 일시가 그 달, 장기 미접속 = 미접속일 7일 이상)</li>
- *   <li>7·8. 생성형 AI: 유출 로그의 생성형 AI 서비스 (접속 주소 → {@link GenAiCatalog})</li>
+ *   <li>7·8. 생성형 AI: 유출 로그 상세 내용 맨 앞 'URL: 주소' → {@link GenAiCatalog#fromDetail} (보고서 열 때마다 다시 판정, 예전 달도 적용)</li>
  *   <li>사람이 적는 칸(승인여부·검토 결과·사전승인·사유·조치·부서 인원·보안 위험도·표지 정보)은 sec_log_dlp_report(_item) 에 저장</li>
  * </ul>
  * 조회: ADMIN, MANAGER, USER / 저장·목록 파일 올리기: ADMIN, MANAGER
@@ -408,7 +408,7 @@ public class SecLogDlpMonitorReportService {
         Map<String, Map<String, Long>> userSvc = new HashMap<>();
         long ev = 0;
         for (SecLogDlpLeakEvent e : events) {
-            String s = e.getAiService();
+            String s = GenAiCatalog.fromDetail(e.getDetail()); // 올릴 때 저장한 AI_SERVICE 대신 매번 다시 판정
             if (s == null) {
                 continue;
             }

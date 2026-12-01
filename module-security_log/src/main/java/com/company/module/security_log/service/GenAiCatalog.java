@@ -11,8 +11,8 @@ import java.util.regex.Pattern;
 /**
  * 생성형 AI 서비스 판정 (DLP 유출 로그 → 보고서 '생성형 AI 사용현황 / 업로드 파일 내역')
  * <ol>
- *   <li>상세 내용·내용·서브 채널에 있는 접속 주소(도메인)가 아래 목록에 있으면 그 서비스</li>
- *   <li>없으면 원본 'AI' 열 값 (빈 값·'기타'·'없음' 제외)을 서비스 이름으로 사용 (목록에 있는 이름이면 표준 이름으로 맞춤)</li>
+ *   <li>상세 내용이 'URL:' 로 시작(앞 공백 무시)하고, 바로 뒤 주소의 도메인이 아래 목록에 있으면 그 서비스</li>
+ *   <li>그 밖(내용·서브 채널·원본 'AI' 열, 상세 내용 중간의 주소)은 생성형 AI 로 보지 않음</li>
  * </ol>
  * - 목록: 대화형·검색형·코딩·문서/발표·이미지·영상·음성·번역·회의록·요약 등 주요 생성형 AI (국내 서비스 포함)
  * - 도메인은 하위 도메인까지 일치 (예: chat.openai.com → openai.com 규칙)
@@ -24,8 +24,6 @@ public final class GenAiCatalog {
 
     /** 도메인(접미사) → 서비스 이름. 긴(구체적인) 도메인을 먼저 검사 */
     private static final Map<String, String> DOMAINS = new LinkedHashMap<>();
-    /** 'AI' 열 값 → 표준 이름 (소문자, 공백 제거) */
-    private static final Map<String, String> NAMES = new LinkedHashMap<>();
     private static final Pattern HOST = Pattern.compile(
             "(?i)(?:https?://)?((?:[a-z0-9-]+\\.)+[a-z]{2,})(?=[/:?#\\s'\"\\)]|$)");
 
@@ -33,7 +31,6 @@ public final class GenAiCatalog {
         for (String d : domains) {
             DOMAINS.put(d.toLowerCase(Locale.ROOT), name);
         }
-        NAMES.put(key(name), name);
     }
 
     static {
@@ -119,44 +116,22 @@ public final class GenAiCatalog {
         add("ElevenLabs", "elevenlabs.io");
         add("Typecast", "typecast.ai");
         add("Vrew", "vrew.ai", "vrew.voyagerx.com");
-        // 'AI' 열 값으로만 들어오는 흔한 표기
-        NAMES.put(key("OpenAI"), "ChatGPT");
-        NAMES.put(key("Chat GPT"), "ChatGPT");
-        NAMES.put(key("Bard"), "Gemini");
-        NAMES.put(key("Google Gemini"), "Gemini");
-        NAMES.put(key("Copilot"), "Microsoft Copilot");
-        NAMES.put(key("Bing Chat"), "Microsoft Copilot");
-        NAMES.put(key("ClovaX"), "Naver CLOVA X");
-        NAMES.put(key("Clova X"), "Naver CLOVA X");
-        NAMES.put(key("뤼튼"), "뤼튼(wrtn)");
-        NAMES.put(key("wrtn"), "뤼튼(wrtn)");
     }
 
-    /** 생성형 AI 아님으로 보는 'AI' 열 값 */
-    private static final List<String> NOT_AI = List.of("", "기타", "없음", "해당없음", "-", "none", "n/a", "na", "etc", "0");
+    /** 상세 내용 맨 앞 'URL: 주소' (대소문자·앞뒤 공백 무시) */
+    private static final Pattern URL_PREFIX = Pattern.compile("(?i)^\\s*URL\\s*:\\s*(\\S+)");
 
     /**
-     * 생성형 AI 서비스 이름 (아니면 null)
+     * 생성형 AI 서비스 이름 (아니면 null) — 상세 내용 맨 앞이 'URL: 주소' 이고 그 주소가 목록에 있을 때만
      *
-     * @param aiColumn 원본 'AI' 열 값
-     * @param texts    상세 내용·내용·서브 채널 등 (접속 주소가 들어 있는 칸)
+     * @param detail 원본 '상세 내용' 칸
      */
-    public static String detect(String aiColumn, String... texts) {
-        for (String t : texts) {
-            String s = byUrl(t);
-            if (s != null) {
-                return s;
-            }
-        }
-        if (aiColumn == null) {
+    public static String fromDetail(String detail) {
+        if (detail == null) {
             return null;
         }
-        String v = aiColumn.trim();
-        if (NOT_AI.contains(v.toLowerCase(Locale.ROOT))) {
-            return null;
-        }
-        String std = NAMES.get(key(v));
-        return std != null ? std : (v.length() > 100 ? v.substring(0, 100) : v);
+        Matcher m = URL_PREFIX.matcher(detail);
+        return m.find() ? byUrl(m.group(1)) : null;
     }
 
     /** 글 안의 도메인 → 서비스 이름 */
@@ -185,7 +160,4 @@ public final class GenAiCatalog {
         return (int) DOMAINS.values().stream().distinct().count();
     }
 
-    private static String key(String v) {
-        return v.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
-    }
 }
