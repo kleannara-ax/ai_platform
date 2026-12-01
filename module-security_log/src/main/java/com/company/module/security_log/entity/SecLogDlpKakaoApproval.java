@@ -28,10 +28,8 @@ import java.time.LocalDateTime;
 public class SecLogDlpKakaoApproval {
 
     public static final String STATUS_APPLY = "신청중";
-    /** 퇴사 처리: 신청 종료일 = 퇴사일 (퇴사일까지는 유효, 원래 종료일은 남지 않음) */
+    /** 퇴사 (같은 사람의 줄은 모두 같은 상태 - 사용 인원·메일 알림에서 제외) */
     public static final String STATUS_RETIRED = "퇴사";
-    /** 퇴사 처리: 퇴사일보다 늦게 시작하는 건 (기간은 그대로 두고 무효 처리 - 보고서·메일·사용 인원에서 제외) */
-    public static final String STATUS_RETIRED_UNSTARTED = "퇴사(시작 전)";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -135,38 +133,20 @@ public class SecLogDlpKakaoApproval {
         this.updatedAt = SecLogTime.now();
     }
 
-    /** 퇴사 건인지 (퇴사 / 퇴사(시작 전)) */
+    /** 퇴사 줄인지 */
     public boolean isRetired() {
-        return STATUS_RETIRED.equals(applyStatus) || STATUS_RETIRED_UNSTARTED.equals(applyStatus);
+        return STATUS_RETIRED.equals(applyStatus);
     }
 
     /**
-     * 퇴사 처리 (같은 사람의 줄마다 호출)
-     * - 퇴사일보다 늦게 시작 → '퇴사(시작 전)' (기간 그대로, 무효)
-     * - 퇴사일에 기간 안 → 신청 종료일 = 퇴사일, '퇴사'
-     * - 퇴사일 전에 이미 끝남 → 바꾸지 않음
+     * 신청 상태 변경 (신청중 / 퇴사) - 신청 기간 등 다른 값은 그대로
      * @return 바뀌었으면 true
      */
-    public boolean retire(LocalDate retireDate, Long updatedBy) {
-        if (startDate.isAfter(retireDate)) {
-            this.applyStatus = STATUS_RETIRED_UNSTARTED;
-        } else if (!endDate.isBefore(retireDate)) {
-            this.endDate = retireDate;
-            this.applyStatus = STATUS_RETIRED;
-        } else {
+    public boolean changeStatus(String status, Long updatedBy) {
+        if (status == null || status.equals(this.applyStatus)) {
             return false;
         }
-        this.updatedBy = updatedBy;
-        this.updatedAt = SecLogTime.now();
-        return true;
-    }
-
-    /** 퇴사 취소 (신청 상태만 '신청중'으로 - 퇴사일로 바꾼 신청 종료일은 그대로) */
-    public boolean unretire(Long updatedBy) {
-        if (!isRetired()) {
-            return false;
-        }
-        this.applyStatus = STATUS_APPLY;
+        this.applyStatus = status;
         this.updatedBy = updatedBy;
         this.updatedAt = SecLogTime.now();
         return true;

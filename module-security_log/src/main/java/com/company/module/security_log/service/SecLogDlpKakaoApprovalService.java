@@ -41,9 +41,8 @@ import java.util.Map;
 /**
  * DLP 모니터링 - PC 카카오톡 사용 승인 대장 (전자결재 승인 건, 기존 엑셀 대장 대체)
  * <ul>
- *   <li>신청 상태: '신청중' (화면 등록·수정) / '퇴사' (퇴사 처리 - 신청 종료일 = 퇴사일) / '퇴사(시작 전)' (퇴사일보다 늦게 시작하는 건, 무효)</li>
- *   <li>퇴사 처리한 사람: 퇴사일 다음 날부터 사용 인원에서 빠지고, 메일 알림 대상에서 빠지고,
- *       보고서 사전승인은 퇴사일까지 승인 · 퇴사일 뒤 사용이 있으면 '확인 필요'</li>
+ *   <li>신청 상태: '신청중' / '퇴사' (수정에서 선택 - 한 줄을 바꾸면 같은 사람(부서+이름)의 줄 모두 같이 바뀜)</li>
+ *   <li>'퇴사'인 사람: 대장 상태 = 퇴사, 사용 중 인원·메일 알림 대상에서 빠짐 (보고서 사전승인은 신청 기간대로 판정)</li>
  *   <li>상태(사용 중·7일 내 만료·만료·시작 전)·최신여부는 오늘 날짜로 계산</li>
  *   <li>사람 맞추기 = 부서 + 이름 (띄어쓰기·대소문자 무시, 괄호 안 표기는 있어도 없어도 같은 부서로 봄)</li>
  *   <li>등록·수정: ADMIN, MANAGER / 삭제: ADMIN / 조회·엑셀 내려받기: 전원</li>
@@ -64,7 +63,6 @@ public class SecLogDlpKakaoApprovalService {
         LocalDate today = SecLogTime.now().toLocalDate();
         List<SecLogDlpKakaoApproval> all = repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N);
         Map<String, Long> latest = latestIds(all);
-        Map<String, LocalDate> retireDates = retireDates(all);
         long[] c = new long[5];
         List<DlpKakaoApprovalResponse.Row> rows = new ArrayList<>();
         for (SecLogDlpKakaoApproval a : all) {
@@ -76,13 +74,12 @@ public class SecLogDlpKakaoApprovalService {
                 case "RETIRED" -> c[4]++;
                 default -> c[3]++;
             }
-            LocalDate rd = retireDates.get(personKey(a.getDeptName(), a.getUserName()));
             rows.add(DlpKakaoApprovalResponse.Row.builder()
                     .kakaoApprovalId(a.getKakaoApprovalId()).divisionName(a.getDivisionName()).deptName(a.getDeptName())
                     .userName(a.getUserName()).startDate(a.getStartDate()).endDate(a.getEndDate()).applyStatus(a.getApplyStatus())
                     .approvalDocNo(a.getApprovalDocNo()).reason(a.getReason())
                     .state(st).stateLabel(stateLabel(st)).daysLeft(ChronoUnit.DAYS.between(today, a.getEndDate()))
-                    .retired(a.isRetired()).retireDate(rd).stateNote(stateNote(a, st, rd))
+                    .retired(a.isRetired())
                     .latestYn(a.getKakaoApprovalId().equals(latest.get(personKey(a.getDeptName(), a.getUserName()))) ? "Y" : "N")
                     .createdAt(a.getCreatedAt()).updatedAt(a.getUpdatedAt())
                     .build());
@@ -92,53 +89,26 @@ public class SecLogDlpKakaoApprovalService {
     }
 
     /**
-     * 유효한 대장 줄 ('신청중' + '퇴사') - 보고서 사전승인 판정·사용 인원 계산에 씀
-     * - '퇴사' 줄은 신청 종료일 = 퇴사일 이라 퇴사일까지만 유효, '퇴사(시작 전)' 줄은 무효라 뺌
+     * 대장 전체 줄 ('신청중' + '퇴사') - 보고서 사전승인 판정에 씀 (퇴사 줄도 신청 기간대로 판정)
      */
     public List<SecLogDlpKakaoApproval> active() {
-        return repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N).stream()
-                .filter(a -> SecLogDlpKakaoApproval.STATUS_APPLY.equals(a.getApplyStatus())
-                        || SecLogDlpKakaoApproval.STATUS_RETIRED.equals(a.getApplyStatus())).toList();
+        return repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N);
     }
 
-    /** 메일 알림 대상 줄: 유효한 줄 중 퇴사 처리한 사람(부서+이름)의 줄은 모두 뺌 */
+    /** 퇴사가 아닌 사람(부서+이름)의 줄 - 메일 알림 대상·사용 중 인원 계산에 씀 (퇴사 줄이 하나라도 있으면 그 사람 전체 제외) */
     public List<SecLogDlpKakaoApproval> mailTargets() {
         List<SecLogDlpKakaoApproval> all = repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N);
         java.util.Set<String> retired = new java.util.HashSet<>();
         all.stream().filter(SecLogDlpKakaoApproval::isRetired).forEach(a -> retired.add(personKey(a.getDeptName(), a.getUserName())));
-        return all.stream().filter(a -> SecLogDlpKakaoApproval.STATUS_APPLY.equals(a.getApplyStatus()))
+        return all.stream().filter(a -> !a.isRetired())
                 .filter(a -> !retired.contains(personKey(a.getDeptName(), a.getUserName()))).toList();
     }
 
-    /** 사람(부서+이름)별 퇴사일 = '퇴사' 줄의 신청 종료일 중 가장 늦은 날 */
-    private static Map<String, LocalDate> retireDates(List<SecLogDlpKakaoApproval> all) {
-        Map<String, LocalDate> out = new HashMap<>();
-        all.stream().filter(a -> SecLogDlpKakaoApproval.STATUS_RETIRED.equals(a.getApplyStatus()))
-                .forEach(a -> out.merge(personKey(a.getDeptName(), a.getUserName()), a.getEndDate(), (x, y) -> x.isAfter(y) ? x : y));
-        return out;
-    }
-
-    /** 대장 화면 상태: 퇴사(시작 전) = 바로 퇴사, 퇴사 = 퇴사일이 지나면 퇴사 (그 전엔 날짜로 계산) */
+    /** 대장 화면 상태: 신청 상태가 '퇴사'면 날짜와 상관없이 퇴사, 아니면 날짜로 계산 */
     static String listState(SecLogDlpKakaoApproval a, LocalDate today) {
-        if (SecLogDlpKakaoApproval.STATUS_RETIRED_UNSTARTED.equals(a.getApplyStatus())) {
-            return "RETIRED";
-        }
-        if (SecLogDlpKakaoApproval.STATUS_RETIRED.equals(a.getApplyStatus()) && today.isAfter(a.getEndDate())) {
-            return "RETIRED";
-        }
-        return state(a, today);
+        return a.isRetired() ? "RETIRED" : state(a, today);
     }
 
-    /** 상태 아래 한 줄 (퇴사 날짜 등) */
-    private static String stateNote(SecLogDlpKakaoApproval a, String st, LocalDate rd) {
-        if (SecLogDlpKakaoApproval.STATUS_RETIRED_UNSTARTED.equals(a.getApplyStatus())) {
-            return rd != null ? "퇴사 " + rd + " · 시작 전 무효" : "시작 전 무효";
-        }
-        if (SecLogDlpKakaoApproval.STATUS_RETIRED.equals(a.getApplyStatus())) {
-            return "RETIRED".equals(st) ? "퇴사 " + a.getEndDate() : "퇴사 예정 " + a.getEndDate();
-        }
-        return null;
-    }
 
     /** 대장에 사업부가 비어 있을 때 묶는 이름 */
     public static final String NO_DIVISION = "(사업부 없음)";
@@ -146,11 +116,12 @@ public class SecLogDlpKakaoApprovalService {
     /**
      * 사업부 → 부서별 사용 중 인원 (카카오톡 사용자 현황 '부서별 사용 중 현황' 과 같은 기준)
      * - 사용 중 = today 기준 신청 기간 안 (7일 내 만료 포함), 같은 부서·이름 = 1명 (종료일이 가장 늦은 줄의 사업부)
+     * - 신청 상태 '퇴사'인 사람은 뺌
      * @return 사업부 → (부서 → 인원). 사업부 = 소계 많은 순, 부서 = 인원 많은 순, 같으면 이름 순
      */
     public Map<String, Map<String, Long>> activeByDivisionDept(LocalDate today) {
         Map<String, SecLogDlpKakaoApproval> people = new HashMap<>();
-        for (SecLogDlpKakaoApproval a : active()) {
+        for (SecLogDlpKakaoApproval a : mailTargets()) {
             String st = state(a, today);
             if ("ACTIVE".equals(st) || "EXPIRING".equals(st)) {
                 people.merge(personKey(a.getDeptName(), a.getUserName()), a,
@@ -246,16 +217,6 @@ public class SecLogDlpKakaoApprovalService {
             return new Match("미승인", null, "승인 대장에 없음", false, false);
         }
         List<LocalDate> days = usedDays.isEmpty() ? List.of(ym.atDay(1), ym.atEndOfMonth()) : usedDays;
-        // 퇴사 처리한 사람: 퇴사일 뒤에 사용한 날이 있으면 '확인 필요' (퇴사일까지는 대장 기간대로 판정)
-        LocalDate retire = mine.stream().filter(a -> SecLogDlpKakaoApproval.STATUS_RETIRED.equals(a.getApplyStatus()))
-                .map(SecLogDlpKakaoApproval::getEndDate).max(Comparator.naturalOrder()).orElse(null);
-        if (retire != null) {
-            long after = days.stream().filter(d -> d.isAfter(retire)).count();
-            if (after > 0) {
-                return new Match(null, null, "확인 필요 - 퇴사(" + retire + ") 뒤 사용 "
-                        + (usedDays.isEmpty() ? "가능성 (그 달이 퇴사일 뒤까지)" : after + "일"), true, true);
-            }
-        }
         long outside = days.stream().filter(d -> mine.stream().noneMatch(a -> !d.isBefore(a.getStartDate()) && !d.isAfter(a.getEndDate()))).count();
         SecLogDlpKakaoApproval best = mine.stream().max(Comparator.comparing(SecLogDlpKakaoApproval::getEndDate)).get();
         String period = best.getStartDate() + " ~ " + best.getEndDate();
@@ -302,63 +263,23 @@ public class SecLogDlpKakaoApprovalService {
     @Transactional
     public void update(Long id, DlpKakaoApprovalSaveRequest r, Long userId) {
         checkPeriod(r.getStartDate(), r.getEndDate());
-        find(id).update(blank(r.getDivisionName()), r.getDeptName().trim(), r.getUserName().trim(), r.getStartDate(), r.getEndDate(),
+        SecLogDlpKakaoApproval base = find(id);
+        base.update(blank(r.getDivisionName()), r.getDeptName().trim(), r.getUserName().trim(), r.getStartDate(), r.getEndDate(),
                 blank(r.getApprovalDocNo()), blank(r.getReason()), userId);
+        // 신청 상태를 바꾸면 같은 사람(부서+이름)의 다른 줄도 모두 같은 상태로
+        if (StringUtils.hasText(r.getApplyStatus())) {
+            String key = personKey(base.getDeptName(), base.getUserName());
+            for (SecLogDlpKakaoApproval a : repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N)) {
+                if (key.equals(personKey(a.getDeptName(), a.getUserName()))) {
+                    a.changeStatus(r.getApplyStatus(), userId);
+                }
+            }
+        }
     }
 
     @Transactional
     public void delete(Long id, Long userId) {
         find(id).delete(userId);
-    }
-
-    /**
-     * 퇴사 처리 - 그 줄과 같은 사람(부서+이름)의 '신청중' 줄 모두
-     * - 퇴사일에 기간 안 → 신청 종료일 = 퇴사일, '퇴사' / 퇴사일보다 늦게 시작 → '퇴사(시작 전)' / 퇴사일 전에 끝난 줄 → 그대로
-     * @return 바뀐 줄 수
-     */
-    @Transactional
-    public int retire(Long id, LocalDate retireDate, Long userId) {
-        if (retireDate == null) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "퇴사일을 입력해 주세요.");
-        }
-        SecLogDlpKakaoApproval base = find(id);
-        String key = personKey(base.getDeptName(), base.getUserName());
-        List<SecLogDlpKakaoApproval> mine = repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N)
-                .stream().filter(a -> key.equals(personKey(a.getDeptName(), a.getUserName()))).toList();
-        if (mine.stream().anyMatch(SecLogDlpKakaoApproval::isRetired)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "이미 퇴사 처리된 사람입니다. 날짜를 바꾸려면 [퇴사 취소] 후 다시 처리해 주세요.");
-        }
-        int n = 0;
-        for (SecLogDlpKakaoApproval a : mine) {
-            if (SecLogDlpKakaoApproval.STATUS_APPLY.equals(a.getApplyStatus()) && a.retire(retireDate, userId)) {
-                n++;
-            }
-        }
-        if (n == 0) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE,
-                    "퇴사일(" + retireDate + ") 전에 승인 기간이 모두 끝나 바뀌는 줄이 없습니다. 퇴사일을 확인해 주세요.");
-        }
-        return n;
-    }
-
-    /**
-     * 퇴사 취소 - 같은 사람의 '퇴사'·'퇴사(시작 전)' 줄을 '신청중'으로 (퇴사일로 바꾼 신청 종료일은 되돌리지 않음)
-     * @return 바뀐 줄 수
-     */
-    @Transactional
-    public int unretire(Long id, Long userId) {
-        SecLogDlpKakaoApproval base = find(id);
-        String key = personKey(base.getDeptName(), base.getUserName());
-        int n = 0;
-        for (SecLogDlpKakaoApproval a : repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N)) {
-            if (key.equals(personKey(a.getDeptName(), a.getUserName())) && a.unretire(userId)) {
-                n++;
-            }
-        }
-        if (n == 0) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "퇴사 처리된 줄이 없습니다.");
-        }
-        return n;
     }
 
     private SecLogDlpKakaoApproval find(Long id) {
@@ -437,7 +358,7 @@ public class SecLogDlpKakaoApprovalService {
                 Row x = sh.createRow(n++);
                 String[] v = {nz(r.getDivisionName()), r.getDeptName(), r.getUserName(), String.valueOf(r.getStartDate()),
                         String.valueOf(r.getEndDate()), r.getApplyStatus(), r.getLatestYn(),
-                        r.getStateNote() != null ? r.getStateLabel() + " (" + r.getStateNote() + ")" : r.getStateLabel(),
+                        r.getStateLabel(),
                         r.isRetired() || r.getDaysLeft() < 0 ? "-" : r.getDaysLeft() + "일", nz(r.getApprovalDocNo()), nz(r.getReason())};
                 for (int i = 0; i < v.length; i++) {
                     Cell c = x.createCell(i);
