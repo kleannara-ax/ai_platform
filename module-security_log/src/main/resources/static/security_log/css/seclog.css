@@ -1096,3 +1096,11 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .rp-kpi.navy .rp-kpi-desc{color:#c7d2fe}
 .rp-kpi.navy small{color:#c7d2fe}
 .rp-kpi.red small{color:#b91c1c}
+
+/* 카카오 승인 대장: 엑셀 올리기 결과 · 사업부·부서 목록에 없음 */
+.kk-import-result{border-radius:8px;padding:10px 14px;margin:0 0 10px;font-size:13px;line-height:1.6}
+.kk-import-result.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
+.kk-import-result.err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.kk-import-result ul{margin:6px 0 6px 18px;padding:0;max-height:220px;overflow:auto}
+.kk-org-err{font-size:11px;font-weight:600;color:#dc2626;white-space:nowrap;margin-top:2px}
+.kk-row-off td .kk-org-err{color:#dc2626}

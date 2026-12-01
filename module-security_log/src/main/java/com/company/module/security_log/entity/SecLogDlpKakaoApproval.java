@@ -83,13 +83,13 @@ public class SecLogDlpKakaoApproval {
 
     @Builder
     private SecLogDlpKakaoApproval(String divisionName, String deptName, String userName, LocalDate startDate, LocalDate endDate,
-                                   String approvalDocNo, String reason, Long createdBy) {
+                                   String applyStatus, String approvalDocNo, String reason, Long createdBy) {
         this.divisionName = divisionName;
         this.deptName = deptName;
         this.userName = userName;
         this.startDate = startDate;
         this.endDate = endDate;
-        this.applyStatus = STATUS_APPLY;
+        this.applyStatus = applyStatus == null ? STATUS_APPLY : applyStatus;
         this.approvalDocNo = approvalDocNo;
         this.reason = reason;
         this.createdBy = createdBy;

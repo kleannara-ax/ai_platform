@@ -3,6 +3,7 @@ package com.company.module.security_log.controller;
 import com.company.core.common.response.ApiResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalSaveRequest;
+import com.company.module.security_log.dto.DlpKakaoImportResponse;
 import com.company.module.security_log.dto.DlpMailRuleResponse;
 import com.company.module.security_log.dto.DlpMailRuleSaveRequest;
 import com.company.module.security_log.dto.DlpMailSendLogResponse;
@@ -199,6 +200,17 @@ public class SecLogDlpLeakController {
             @Valid @RequestBody DlpKakaoApprovalSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
         return ResponseEntity.ok(ApiResponse.created(kakaoApprovalService.create(request, userId)));
+    }
+
+    /**
+     * 승인 대장 엑셀 올리기 (multipart: file) - 오류 줄이 하나라도 있으면 저장하지 않고 오류 줄만 돌려줌 (saved = false)
+     */
+    @PostMapping(value = "/kakao-approvals/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<ApiResponse<DlpKakaoImportResponse>> importKakaoApprovals(
+            @RequestPart("file") MultipartFile file,
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
+        return ResponseEntity.ok(ApiResponse.success(kakaoApprovalService.importExcel(file, userId)));
     }
 
     /** 승인 대장 수정 */

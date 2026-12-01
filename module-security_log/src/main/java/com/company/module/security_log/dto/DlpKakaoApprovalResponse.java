@@ -22,6 +22,8 @@ public class DlpKakaoApprovalResponse {
     private long expiredCount;
     private long beforeCount;
     private long retiredCount;
+    /** 사업부·부서가 '사업부·부서 관리'에 없는 줄 수 */
+    private long orgErrorCount;
     private List<Row> rows;
 
     @Getter
@@ -43,6 +45,10 @@ public class DlpKakaoApprovalResponse {
         private String latestYn;
         /** 신청 상태 '퇴사' 줄 */
         private boolean retired;
+        /** 사업부·부서 관리에 없을 때 설명 (정상이면 null) */
+        private String orgError;
+        /** 문제 칸: DIVISION / DEPT */
+        private String orgErrorAt;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;
     }

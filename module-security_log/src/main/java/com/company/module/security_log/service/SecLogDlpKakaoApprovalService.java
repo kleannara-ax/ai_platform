@@ -5,26 +5,37 @@ import com.company.core.common.exception.EntityNotFoundException;
 import com.company.core.common.exception.ErrorCode;
 import com.company.module.security_log.dto.DlpKakaoApprovalResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalSaveRequest;
+import com.company.module.security_log.dto.DlpKakaoImportResponse;
 import com.company.module.security_log.entity.SecLogDlpKakaoApproval;
+import com.company.module.security_log.entity.SecLogDlpOrg;
 import com.company.module.security_log.repository.SecLogDlpKakaoApprovalRepository;
+import com.company.module.security_log.repository.SecLogDlpOrgRepository;
 import com.company.module.security_log.support.SecLogTime;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.FormulaEvaluator;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -33,10 +44,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * DLP 모니터링 - PC 카카오톡 사용 승인 대장 (전자결재 승인 건, 기존 엑셀 대장 대체)
@@ -56,6 +69,7 @@ public class SecLogDlpKakaoApprovalService {
     public static final int EXPIRING_DAYS = 7;
 
     private final SecLogDlpKakaoApprovalRepository repository;
+    private final SecLogDlpOrgRepository orgRepository;
 
     // ================================================================== 조회
 
@@ -63,7 +77,9 @@ public class SecLogDlpKakaoApprovalService {
         LocalDate today = SecLogTime.now().toLocalDate();
         List<SecLogDlpKakaoApproval> all = repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N);
         Map<String, Long> latest = latestIds(all);
+        OrgIndex orgs = orgIndex();
         long[] c = new long[5];
+        long orgErr = 0;
         List<DlpKakaoApprovalResponse.Row> rows = new ArrayList<>();
         for (SecLogDlpKakaoApproval a : all) {
             String st = listState(a, today);
@@ -74,18 +90,61 @@ public class SecLogDlpKakaoApprovalService {
                 case "RETIRED" -> c[4]++;
                 default -> c[3]++;
             }
+            String[] oe = orgs.check(a.getDivisionName(), a.getDeptName());
+            if (oe != null) {
+                orgErr++;
+            }
             rows.add(DlpKakaoApprovalResponse.Row.builder()
                     .kakaoApprovalId(a.getKakaoApprovalId()).divisionName(a.getDivisionName()).deptName(a.getDeptName())
                     .userName(a.getUserName()).startDate(a.getStartDate()).endDate(a.getEndDate()).applyStatus(a.getApplyStatus())
                     .approvalDocNo(a.getApprovalDocNo()).reason(a.getReason())
                     .state(st).stateLabel(stateLabel(st)).daysLeft(ChronoUnit.DAYS.between(today, a.getEndDate()))
                     .retired(a.isRetired())
+                    .orgError(oe == null ? null : oe[1]).orgErrorAt(oe == null ? null : oe[0])
                     .latestYn(a.getKakaoApprovalId().equals(latest.get(personKey(a.getDeptName(), a.getUserName()))) ? "Y" : "N")
                     .createdAt(a.getCreatedAt()).updatedAt(a.getUpdatedAt())
                     .build());
         }
         return DlpKakaoApprovalResponse.builder().today(today)
-                .activeCount(c[0]).expiringCount(c[1]).expiredCount(c[2]).beforeCount(c[3]).retiredCount(c[4]).rows(rows).build();
+                .activeCount(c[0]).expiringCount(c[1]).expiredCount(c[2]).beforeCount(c[3]).retiredCount(c[4]).orgErrorCount(orgErr).rows(rows).build();
+    }
+
+    /** 사업부·부서 관리 목록 (삭제 안 된 것, 이름 = 앞뒤 공백 뺀 그대로) */
+    private OrgIndex orgIndex() {
+        List<SecLogDlpOrg> list = orgRepository.findByDeletedYnOrderByOrgNameAsc(SecLogConstants.DELETED_N);
+        Map<String, SecLogDlpOrg> divs = new HashMap<>();
+        list.stream().filter(SecLogDlpOrg::isDivision).forEach(d -> divs.put(d.getOrgName().trim(), d));
+        Map<Long, Map<String, SecLogDlpOrg>> depts = new HashMap<>();
+        list.stream().filter(o -> !o.isDivision())
+                .forEach(o -> depts.computeIfAbsent(o.getParentOrgId(), k -> new HashMap<>()).put(o.getOrgName().trim(), o));
+        return new OrgIndex(divs, depts);
+    }
+
+    /** 대장 줄의 사업부·부서가 '사업부·부서 관리'에 있는지 */
+    private record OrgIndex(Map<String, SecLogDlpOrg> divs, Map<Long, Map<String, SecLogDlpOrg>> depts) {
+        /** @return null = 정상, [DIVISION|DEPT, 설명] = 문제 */
+        String[] check(String div, String dept) {
+            String dv = div == null ? "" : div.trim();
+            String dp = dept == null ? "" : dept.trim();
+            if (dv.isEmpty()) {
+                return new String[]{"DIVISION", "사업부 비어 있음"};
+            }
+            SecLogDlpOrg d = divs.get(dv);
+            if (d == null) {
+                return new String[]{"DIVISION", "사업부·부서 관리에 없는 사업부"};
+            }
+            if (!"Y".equals(d.getUseYn())) {
+                return new String[]{"DIVISION", "사용 안 함으로 바뀐 사업부"};
+            }
+            SecLogDlpOrg t = depts.getOrDefault(d.getOrgId(), Map.of()).get(dp);
+            if (t == null) {
+                return new String[]{"DEPT", "'" + dv + "' 아래에 없는 부서"};
+            }
+            if (!"Y".equals(t.getUseYn())) {
+                return new String[]{"DEPT", "사용 안 함으로 바뀐 부서"};
+            }
+            return null;
+        }
     }
 
     /**
@@ -280,6 +339,235 @@ public class SecLogDlpKakaoApprovalService {
     @Transactional
     public void delete(Long id, Long userId) {
         find(id).delete(userId);
+    }
+
+    // ================================================================== 엑셀 올리기
+
+    private static final long MAX_IMPORT_SIZE = 5L * 1024 * 1024;
+    private static final int MAX_IMPORT_ROWS = 5000;
+
+    /**
+     * 엑셀 한 번에 올리기 (첫 시트, 제목 줄 이름으로 열 찾기 - 순서 상관없음)
+     * - 꼭 있어야 하는 열: 사업부 · 부서 · 이름 · 신청 시작일 · 신청 종료일 / 있으면 읽음: 신청 상태 · 전자결재 문서번호 · 사유 / No · 최신여부 등은 무시
+     * - 사업부·부서는 엑셀에 적힌 그대로 저장 (관리 목록에 없으면 대장 화면에 오류 표시)
+     * - 오류 줄이 하나라도 있으면 아무것도 저장하지 않고 오류 줄만 돌려줌
+     * - 부서+이름+신청 시작일+종료일이 대장에 이미 있거나 파일 안에서 겹치면 건너뜀
+     * - 신청 상태 '퇴사' 줄이 있으면 같은 사람(부서+이름)의 대장 줄 모두 '퇴사'
+     */
+    @Transactional
+    public DlpKakaoImportResponse importExcel(MultipartFile file, Long userId) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "엑셀 파일을 선택해 주세요.");
+        }
+        String fileName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
+        if (!fileName.toLowerCase(Locale.ROOT).matches(".*\\.(xlsx|xls)$")) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "엑셀 파일(.xlsx, .xls)만 올릴 수 있습니다.");
+        }
+        if (file.getSize() > MAX_IMPORT_SIZE) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "엑셀 파일은 최대 5MB 까지 올릴 수 있습니다.");
+        }
+        List<ImportRow> parsed = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(file.getBytes()))) {
+            Sheet sh = wb.getSheetAt(0);
+            DataFormatter fmt = new DataFormatter(Locale.KOREA);
+            FormulaEvaluator ev = wb.getCreationHelper().createFormulaEvaluator();
+            Row head = null;
+            Map<String, Integer> col = new HashMap<>();
+            for (int i = sh.getFirstRowNum(); i <= Math.min(sh.getLastRowNum(), sh.getFirstRowNum() + 10) && head == null; i++) {
+                Row r = sh.getRow(i);
+                if (r == null) {
+                    continue;
+                }
+                Map<String, Integer> m = new HashMap<>();
+                for (Cell c : r) {
+                    String k = headKey(fmt.formatCellValue(c, ev));
+                    if (k != null) {
+                        m.putIfAbsent(k, c.getColumnIndex());
+                    }
+                }
+                if (m.containsKey("name") && m.containsKey("dept")) {
+                    head = r;
+                    col = m;
+                }
+            }
+            if (head == null) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE,
+                        "제목 줄을 찾지 못했습니다. 첫 시트 위쪽에 '사업부 · 부서 · 이름 · 신청 시작일 · 신청 종료일' 제목이 있어야 합니다.");
+            }
+            List<String> missing = new ArrayList<>();
+            Map<String, String> label = Map.of("div", "사업부", "dept", "부서", "name", "이름", "start", "신청 시작일", "end", "신청 종료일");
+            for (String k : List.of("div", "dept", "name", "start", "end")) {
+                if (!col.containsKey(k)) {
+                    missing.add(label.get(k));
+                }
+            }
+            if (!missing.isEmpty()) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "엑셀에 꼭 있어야 하는 열이 없습니다: " + String.join(", ", missing));
+            }
+            for (int i = head.getRowNum() + 1; i <= sh.getLastRowNum(); i++) {
+                Row r = sh.getRow(i);
+                if (r == null) {
+                    continue;
+                }
+                String div = text(r, col.get("div"), fmt, ev);
+                String dept = text(r, col.get("dept"), fmt, ev);
+                String name = text(r, col.get("name"), fmt, ev);
+                String startRaw = text(r, col.get("start"), fmt, ev);
+                String endRaw = text(r, col.get("end"), fmt, ev);
+                String status = text(r, col.get("status"), fmt, ev);
+                String doc = text(r, col.get("doc"), fmt, ev);
+                String reason = text(r, col.get("reason"), fmt, ev);
+                if (div.isEmpty() && dept.isEmpty() && name.isEmpty() && startRaw.isEmpty() && endRaw.isEmpty()) {
+                    continue;
+                }
+                if (parsed.size() + errors.size() >= MAX_IMPORT_ROWS) {
+                    throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "한 번에 " + MAX_IMPORT_ROWS + "줄까지 올릴 수 있습니다.");
+                }
+                String at = (i + 1) + "행" + (name.isEmpty() ? "" : " (" + name + ")") + ": ";
+                List<String> why = new ArrayList<>();
+                if (div.isEmpty()) {
+                    why.add("사업부 빈칸");
+                }
+                if (dept.isEmpty()) {
+                    why.add("부서 빈칸");
+                }
+                if (name.isEmpty()) {
+                    why.add("이름 빈칸");
+                }
+                LocalDate s = date(r, col.get("start"), startRaw);
+                LocalDate e = date(r, col.get("end"), endRaw);
+                if (startRaw.isEmpty()) {
+                    why.add("신청 시작일 빈칸");
+                } else if (s == null) {
+                    why.add("신청 시작일 '" + startRaw + "' 날짜 아님");
+                }
+                if (endRaw.isEmpty()) {
+                    why.add("신청 종료일 빈칸");
+                } else if (e == null) {
+                    why.add("신청 종료일 '" + endRaw + "' 날짜 아님");
+                }
+                if (s != null && e != null && e.isBefore(s)) {
+                    why.add("신청 종료일이 시작일보다 앞");
+                }
+                String st = status.isEmpty() ? SecLogDlpKakaoApproval.STATUS_APPLY : status;
+                if (!SecLogDlpKakaoApproval.STATUS_APPLY.equals(st) && !SecLogDlpKakaoApproval.STATUS_RETIRED.equals(st)) {
+                    why.add("신청 상태 '" + status + "' (신청중·퇴사만 가능)");
+                }
+                if (div.length() > 200 || dept.length() > 200 || name.length() > 200) {
+                    why.add("사업부·부서·이름은 200자까지");
+                }
+                if (doc.length() > 100) {
+                    why.add("전자결재 문서번호는 100자까지");
+                }
+                if (reason.length() > 500) {
+                    why.add("사유는 500자까지");
+                }
+                if (!why.isEmpty()) {
+                    errors.add(at + String.join(", ", why));
+                } else {
+                    parsed.add(new ImportRow(i + 1, div, dept, name, s, e, st, blank(doc), blank(reason)));
+                }
+            }
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (IOException | RuntimeException ex) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "엑셀 파일을 읽지 못했습니다. 암호가 걸려 있거나 손상된 파일인지 확인해 주세요.");
+        }
+        if (parsed.isEmpty() && errors.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "제목 줄 아래에 올릴 줄이 없습니다.");
+        }
+        int total = parsed.size() + errors.size();
+        if (!errors.isEmpty()) {
+            return DlpKakaoImportResponse.builder().fileName(fileName).totalRows(total).saved(false)
+                    .skippedRows(List.of()).errors(errors).build();
+        }
+        List<SecLogDlpKakaoApproval> all = repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N);
+        Set<String> seen = new HashSet<>();
+        all.forEach(a -> seen.add(dupKey(a.getDeptName(), a.getUserName(), a.getStartDate(), a.getEndDate())));
+        List<String> skipped = new ArrayList<>();
+        Set<String> retiredPeople = new HashSet<>();
+        int saved = 0;
+        for (ImportRow x : parsed) {
+            if (SecLogDlpKakaoApproval.STATUS_RETIRED.equals(x.status())) {
+                retiredPeople.add(personKey(x.dept(), x.name()));
+            }
+            if (!seen.add(dupKey(x.dept(), x.name(), x.start(), x.end()))) {
+                skipped.add(x.rowNo() + "행 (" + x.name() + ")");
+                continue;
+            }
+            repository.save(SecLogDlpKakaoApproval.builder().divisionName(x.div()).deptName(x.dept()).userName(x.name())
+                    .startDate(x.start()).endDate(x.end()).applyStatus(x.status())
+                    .approvalDocNo(x.doc()).reason(x.reason()).createdBy(userId).build());
+            saved++;
+        }
+        int changed = 0;
+        if (!retiredPeople.isEmpty()) {
+            for (SecLogDlpKakaoApproval a : all) {
+                if (retiredPeople.contains(personKey(a.getDeptName(), a.getUserName()))
+                        && a.changeStatus(SecLogDlpKakaoApproval.STATUS_RETIRED, userId)) {
+                    changed++;
+                }
+            }
+        }
+        return DlpKakaoImportResponse.builder().fileName(fileName).totalRows(total).saved(true).savedCount(saved)
+                .skippedCount(skipped.size()).skippedRows(skipped).retiredChangedCount(changed).errors(List.of()).build();
+    }
+
+    private record ImportRow(int rowNo, String div, String dept, String name, LocalDate start, LocalDate end,
+                             String status, String doc, String reason) {
+    }
+
+    private static String dupKey(String dept, String name, LocalDate s, LocalDate e) {
+        return personKey(dept, name) + "|" + s + "|" + e;
+    }
+
+    /** 제목 → 열 이름 (모르는 제목은 null) */
+    private static String headKey(String v) {
+        String k = v == null ? "" : v.replaceAll("\\s+", "");
+        return switch (k) {
+            case "사업부", "사업부명" -> "div";
+            case "부서", "부서명" -> "dept";
+            case "이름", "성명" -> "name";
+            case "신청시작일", "시작일" -> "start";
+            case "신청종료일", "종료일" -> "end";
+            case "신청상태" -> "status";
+            case "전자결재문서번호", "문서번호" -> "doc";
+            case "사유" -> "reason";
+            default -> null;
+        };
+    }
+
+    private static String text(Row r, Integer idx, DataFormatter fmt, FormulaEvaluator ev) {
+        if (idx == null) {
+            return "";
+        }
+        Cell c = r.getCell(idx);
+        return c == null ? "" : fmt.formatCellValue(c, ev).replace('\u00a0', ' ').trim();
+    }
+
+    /** 날짜 칸: 엑셀 날짜 / 2026-01-01 / 20260101 / 2026.01.01 / 2026/1/1 */
+    private static LocalDate date(Row r, Integer idx, String raw) {
+        Cell c = idx == null ? null : r.getCell(idx);
+        try {
+            if (c != null && c.getCellType() == CellType.NUMERIC) {
+                double v = c.getNumericCellValue();
+                if (DateUtil.isCellDateFormatted(c) || (v > 20000 && v < 80000)) {
+                    return DateUtil.getLocalDateTime(v).toLocalDate();
+                }
+            }
+            String t = raw.replaceAll("\\s+", "").replaceAll("[./]", "-").replaceAll("-$", "");
+            if (t.matches("\\d{8}")) {
+                return LocalDate.of(Integer.parseInt(t.substring(0, 4)), Integer.parseInt(t.substring(4, 6)), Integer.parseInt(t.substring(6)));
+            }
+            if (t.matches("\\d{4}-\\d{1,2}-\\d{1,2}")) {
+                String[] p = t.split("-");
+                return LocalDate.of(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+            }
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        return null;
     }
 
     private SecLogDlpKakaoApproval find(Long id) {
