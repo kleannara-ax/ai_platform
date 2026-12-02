@@ -1158,3 +1158,6 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 #aiMailModal .am-addr-err{font-size:.75rem;font-weight:600;margin-top:2px}
 #aiMailModal .am-addr-err:empty{display:none}
 #aiMailModal .am-addr-note{font-size:.72rem}
+#aiMailModal .am-addr-del{border:none;background:none;padding:0;margin-top:2px;font-size:.72rem;color:#b91c1c;text-decoration:underline;cursor:pointer}
+#aiMailModal .am-addr-del i{margin-right:3px}
+#aiMailModal .am-addr-del:disabled{opacity:.5;cursor:default}

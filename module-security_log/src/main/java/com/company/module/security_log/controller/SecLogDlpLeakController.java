@@ -199,6 +199,15 @@ public class SecLogDlpLeakController {
         return ResponseEntity.ok(ApiResponse.success(Map.of("result", aiMailService.send(request, userId))));
     }
 
+    /** 생성형 AI 위험도 상 알림 - 사람별로 저장한 주소 지우기 (다음부터 아이디@회사 메일 도메인, 없으면 빈 칸) */
+    @DeleteMapping("/ai-mail/addr")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteAiMailAddr(
+            @RequestParam String userKey, @AuthenticationPrincipal(expression = "userId") Long userId) {
+        aiMailService.deleteAddr(userKey, userId);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
     /** 메일 알림 보낸 기록 (최근 300건, ruleId 로 거르기) */
     @GetMapping("/mail-logs")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")

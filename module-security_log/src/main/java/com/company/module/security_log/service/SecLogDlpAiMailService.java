@@ -86,7 +86,7 @@ public class SecLogDlpAiMailService {
             targets.add(DlpAiMailPreviewResponse.Target.builder()
                     .userKey(u.getItemKey()).deptName(u.getDeptName()).userName(u.getUserName()).userId(u.getUserId())
                     .count(u.getCount()).risk(u.getRisk()).riskManual(u.isRiskManual()).riskReason(SecLogDlpLeakReportService.riskWhy(u))
-                    .toAddr(addr[0]).addrError(addr[1]).autoAddr(auto[0]).savedAddr(savedAddr != null)
+                    .toAddr(addr[0]).addrError(addr[1]).autoAddr(auto[0]).autoError(auto[1]).savedAddr(savedAddr != null)
                     .subject(r == null ? null : SecLogDlpMailRuleService.cut(fill(r.getSubjectTpl(), v), 500))
                     .body(r == null ? null : SecLogDlpMailRuleService.cut(fill(r.getBodyTpl(), v), 4000))
                     .sentCount(sent).lastSentAt(lastSent)
@@ -179,6 +179,17 @@ public class SecLogDlpAiMailService {
         } finally {
             sendLock.unlock();
         }
+    }
+
+    /** 저장된 주소 지우기 (소프트 삭제 → 다음부터 자동 주소, 없으면 빈 칸) */
+    @Transactional
+    public void deleteAddr(String userKey, Long userId) {
+        SecLogDlpUserMailAddr a = StringUtils.hasText(userKey) ? addrRepository.findByUserKey(userKey.trim()).orElse(null) : null;
+        if (a == null || !"N".equals(a.getDeletedYn())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "저장된 주소가 없습니다.");
+        }
+        a.delete(userId);
+        log.info("[security_log] 사람별 메일 주소 지움: {} ({})", userKey, a.getMailAddr());
     }
 
     /** [0] 주소, [1] 만들 수 없는 이유 */
