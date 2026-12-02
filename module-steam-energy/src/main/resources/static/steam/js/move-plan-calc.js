@@ -70,7 +70,7 @@
    *
    * input = {
    *   year, month,
-   *   machines: { "PM-2": { productionTon, runtimeHours, unit }, … },       // unit = 적용 원단위
+   *   machines: { "PM-2": { productionTon, runtimeHours, unit, machineUnit }, … },  // unit = 종합 원단위(기타 포함), machineUnit = 호기 원단위(기타 제외)
    *   boilers:  { WASTE1: { use, maxTonDay, minTonDay, steamUnitPrice, idleHourPrice }, … },
    *   settings: { actualUntilDay, waste2BillCapTon, comboGuaranteeTon, comboBscPrice, comboAscPrice,
    *               fluidBillTonHour, fluidImprovementCost, lngM3PerTon, lngUnitPrice },
@@ -91,21 +91,29 @@
     const machines = MACHINES.map((m) => {
       const src = (input.machines || {})[m.code] || {};
       const productionTon = num(src.productionTon);
-      const unit = num(src.unit);
+      const unit = num(src.unit);   // 종합 원단위 (기타 스팀량 포함)
       const steamTon = productionTon !== null && unit !== null ? productionTon * unit : null;
+      // 호기 원단위(스팀사용 원단위, 기타 제외) — 생산 운휴에 따라 빠지는 몫. 나머지(종합 − 호기)는 기타 스팀량으로 매일 고정.
+      // 호기 원단위가 없으면 종합 원단위 전체를 호기 몫으로 본다 (예전 방식).
+      const rawMachineUnit = num(src.machineUnit);
+      const machineUnit = rawMachineUnit !== null && rawMachineUnit > 0 && unit !== null ? Math.min(rawMachineUnit, unit) : null;
+      const machineTon = steamTon === null ? null : machineUnit !== null ? productionTon * machineUnit : steamTon;
+      const otherTon = steamTon === null ? null : steamTon - machineTon;
       let runHours = 0;
       for (let d = 1; d <= dim; d += 1) runHours += 24 - clampHours((dayInput[d] || {})[m.down]);
       // 시간당 스팀량은 생산계획의 예상 가동시간으로 고정한다 (하루 예상 생산량 = 생산량 ÷ 가동시간 × 24).
       // 일별 표에서 운휴를 더 골라도 남은 날에 몰아 주지 않고 그 날 몫만 빠진다. 가동시간이 없으면 한 달 내내 가동으로 본다.
       const planHours = num(src.runtimeHours);
       const basisHours = planHours !== null && planHours > 0 ? planHours : dim * 24;
+      const ratePerHour = machineTon !== null ? machineTon / basisHours : 0;
+      const otherDaily = otherTon !== null ? otherTon / dim : 0;
       return {
         code: m.code, label: m.label, productionTon, unit, steamTon,
-        planHours, runHours, basisHours,
-        ratePerHour: steamTon !== null ? steamTon / basisHours : 0,
-        dailyTon: steamTon !== null ? (steamTon / basisHours) * 24 : null,   // 하루(24시간) 예상 스팀량
-        planSteamTon: steamTon !== null ? (steamTon / basisHours) * runHours : null,   // 일별 표 운휴를 반영한 월 스팀량
-        unplaced: steamTon !== null && steamTon > 0 && runHours <= 0,   // 한 달 내내 운휴로 골라 넣을 날이 없다
+        machineUnit, machineTon, otherTon, otherDaily,
+        planHours, runHours, basisHours, ratePerHour,
+        dailyTon: steamTon !== null ? ratePerHour * 24 + otherDaily : null,   // 하루(24시간) 예상 스팀량 = 호기 몫 + 기타
+        planSteamTon: steamTon !== null ? ratePerHour * runHours + otherTon : null,   // 일별 표 운휴를 반영한 월 스팀량
+        unplaced: machineTon !== null && machineTon > 0 && runHours <= 0,   // 한 달 내내 운휴로 골라 넣을 날이 없다
       };
     });
     const demandTarget = machines.some((m) => m.steamTon !== null)
@@ -142,7 +150,8 @@
       let sum = 0;
       for (const m of machines) {
         const down = MACHINES.find((x) => x.code === m.code).down;
-        const v = m.ratePerHour * (24 - clampHours(row[down]));
+        // 호기 몫은 운휴시간만큼 빠지고, 기타 스팀량은 운휴와 상관없이 매일 같다
+        const v = m.ratePerHour * (24 - clampHours(row[down])) + m.otherDaily;
         machineDemand[d][m.code] = v;
         sum += v;
       }

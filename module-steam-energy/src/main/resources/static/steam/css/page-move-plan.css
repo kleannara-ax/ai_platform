@@ -38,8 +38,9 @@ body.embedded-mode[data-page-kind="move-plan"] .mp-canvas { padding:0; min-heigh
 .mp-card { border:1px solid rgba(120,181,217,.24); border-radius:14px; background:#fff; padding:12px; min-width:0; }
 .mp-card-title { margin:0 0 10px; font-size:15px; color:#173a54; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
 .mp-card-sub { font-size:12px; font-weight:400; color:#6b7f90; }
+/* 생산계획 표가 호기·기타 원단위 열로 넓어져 2,100px 아래에서는 위아래로 놓는다 */
 .mp-grid-2 { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:14px; align-items:start; }
-@media (max-width: 1500px) { .mp-grid-2 { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width: 2100px) { .mp-grid-2 { grid-template-columns:minmax(0, 1fr); } }
 .mp-hint { margin:8px 2px 0; font-size:12px; line-height:1.5; color:#6b7f90; }
 .mp-gap { margin-top:10px; }
 

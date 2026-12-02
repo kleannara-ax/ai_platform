@@ -271,6 +271,32 @@ test("설비 운휴 — 하루 예상 생산량은 고정, 운휴를 고른 날�
   assert.equal(none.machines[0].unplaced, true);
 });
 
+test("호기 원단위와 기타 스팀량 — 생산 운휴 날은 호기 몫만 빠지고 기타는 매일 같다", () => {
+  const days = {};
+  for (let d = 1; d <= 15; d += 1) days[d] = { downPm2: 24 };
+  // 제지2: 생산 3,000톤, 종합 원단위 2 (기타 포함), 호기 원단위 1.5 → 호기 4,500 · 기타 1,500
+  const r = calc.computeMonth({
+    year: 2026, month: 6,
+    machines: { "PM-2": { productionTon: 3000, runtimeHours: 360, unit: 2, machineUnit: 1.5 } },
+    boilers: BOILERS, settings: SETTINGS, days, actuals: {},
+  });
+  const m = r.machines[0];
+  near(m.machineTon, 4500, 1e-9, "호기 몫");
+  near(m.otherTon, 1500, 1e-9, "기타");
+  near(m.dailyTon, 4500 / 360 * 24 + 50, 1e-9, "하루 예상 = 호기 300 + 기타 50");
+  near(r.days[0].demand, 50, 1e-9, "운휴 날은 기타 스팀량만");
+  near(r.days[20].demand, 350, 1e-9, "가동 날");
+  near(r.totalSteam, 6000, 1e-6, "운휴일이 계획 가동시간과 맞으면 월 합계 = 생산량 × 종합 원단위");
+  // 호기 원단위가 종합보다 크면 종합까지만 (기타 0), 없으면 종합 전체를 호기 몫으로
+  const big = calc.computeMonth({ year: 2026, month: 6, machines: { "PM-2": { productionTon: 3000, unit: 2, machineUnit: 3 } },
+    boilers: BOILERS, settings: SETTINGS, days: {}, actuals: {} });
+  assert.equal(big.machines[0].otherTon, 0);
+  const none = calc.computeMonth({ year: 2026, month: 6, machines: { "PM-2": { productionTon: 3000, unit: 2 } },
+    boilers: BOILERS, settings: SETTINGS, days: {}, actuals: {} });
+  assert.equal(none.machines[0].otherTon, 0);
+  assert.equal(none.machines[0].machineTon, 6000);
+});
+
 test("생산계획이 없는 달 — 실적만 보여 주고 남은 날은 계산하지 않는다", () => {
   const r = calc.computeMonth({
     year: 2026, month: 6, machines: {}, boilers: BOILERS, settings: SETTINGS, days: {},

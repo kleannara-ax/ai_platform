@@ -128,6 +128,51 @@
     return unitCache.get(year);
   }
 
+  /**
+   * 호기 원단위(기타 스팀량 제외) — 원단위 일지 › 스팀사용 원단위와 같은 식.
+   * 월 원단위(톤/톤) = 그 달 스팀 합(톤) × 1000 ÷ 생산량 합(kg).
+   * 스팀: 제지2 = Main + Coater, 제지3 = Main + Coater + 디스퍼져(공통값) + Ventilation, 화장지 = 스팀.
+   * 반환: Map(월 → { "PM-2": 원단위 | null, … })
+   */
+  const machineUnitCache = new Map();
+  function loadMachineUnits(year) {
+    if (!machineUnitCache.has(year)) {
+      const fail = (path) => (error) => { console.warn("[move-plan] 호기 원단위 불러오기 실패", path, error); return []; };
+      machineUnitCache.set(year, Promise.all([
+        Api.get(`/unit-daily-usages?year=${year}`).catch(fail("unit-daily-usages")),
+        Api.get(`/unit-daily-commons?year=${year}`).catch(fail("unit-daily-commons")),
+      ]).then(([usages, commons]) => {
+        const sums = new Map();   // "월|호기" → { steam, kg }
+        const add = (month, code, steam, kg) => {
+          const key = `${month}|${code}`;
+          const t = sums.get(key) || { steam: 0, kg: 0 };
+          t.steam += steam; t.kg += kg;
+          sums.set(key, t);
+        };
+        (usages || []).forEach((r) => {
+          const month = Number(String(r.usageDate).slice(5, 7));
+          const v = (f) => num(r[f]) || 0;
+          const steam = r.machineCode === "PM-2" ? v("mainSteam") + v("coaterSteam")
+            : r.machineCode === "PM-3" ? v("mainSteam") + v("coaterSteam") + v("ventilationSteam")
+            : v("steam");
+          add(month, r.machineCode, steam, v("productionKg"));
+        });
+        (commons || []).forEach((r) => add(Number(String(r.usageDate).slice(5, 7)), "PM-3", num(r.disperserTotal) || 0, 0));
+        const byMonth = new Map();
+        for (let m = 1; m <= 12; m += 1) {
+          const units = {};
+          MACHINES.forEach((x) => {
+            const t = sums.get(`${m}|${x.code}`);
+            units[x.code] = t && t.kg > 0 && t.steam > 0 ? (t.steam * 1000) / t.kg : null;
+          });
+          byMonth.set(m, units);
+        }
+        return byMonth;
+      }));
+    }
+    return machineUnitCache.get(year);
+  }
+
   /** 그 날의 보일러별 실적. 값이 하나도 없으면 null. */
   function actualOf(yd, date) {
     const p = yd.production.get(date);
@@ -235,7 +280,15 @@
         if (lastYear !== null) source = "twoYearsAgo";
       }
       const override = num(saved.unitOverride);
+      // 호기 원단위(기타 제외): 전년 같은 달 → 2년 전 같은 달 → 없으면 종합 원단위 전체를 호기 몫으로 본다
+      let machineUnit = positive(((prev && prev.machineUnits && prev.machineUnits.get(month)) || {})[m.code]);
+      let machineUnitSource = machineUnit !== null ? "lastYear" : null;
+      if (machineUnit === null && prev && prev.olderMachineUnits) {
+        machineUnit = positive((prev.olderMachineUnits.get(month) || {})[m.code]);
+        if (machineUnit !== null) machineUnitSource = "twoYearsAgo";
+      }
       machines[m.code] = {
+        machineUnit, machineUnitSource,
         productionTon: num(saved.productionTon), runtimeHours: num(saved.runtimeHours), planKind: saved.planKind || null,
         unitOverride: override, lastYearUnit: lastYear, lastYearSource: source,
         unit: override !== null ? override : lastYear,
@@ -444,26 +497,39 @@
       const needInput = r.unit === null;
       const tag = needInput ? '<span class="mp-tag mp-tag-need">입력 필요</span>'
         : r.lastYearSource === "twoYearsAgo" ? ` <span class="mp-tag" title="${year - 1}년 ${month}월 값이 없어 ${year - 2}년 ${month}월 값을 씁니다">${year - 2}년</span>` : "";
+      const machineTag = r.machineUnitSource === "twoYearsAgo" ? ` <span class="mp-tag">${year - 2}년</span>` : "";
+      const machineTitle = r.machineUnit === null
+        ? "스팀사용 원단위에 전년·2년 전 같은 달 자료가 없어 종합 원단위 전체를 호기 몫으로 봅니다 (기타 스팀량 0)"
+        : `${r.machineUnitSource === "twoYearsAgo" ? year - 2 : year - 1}년 ${month}월 스팀사용 원단위 (기타 제외) = 스팀 합 ÷ 생산량`;
       const hoursDiff = m.planHours !== null && Math.abs(m.runHours - m.planHours) >= 24;
       return `<tr>
         <th>${esc(m.label)}${r.planKind ? ` <span class="mp-tag mp-tag-soft">${esc(r.planKind)}</span>` : ""}</th>
         <td>${input("machine", m.code, "productionTon", plain(r.productionTon, 2), "")}</td>
         <td>${input("machine", m.code, "runtimeHours", plain(r.runtimeHours, 1), "")}</td>
         <td class="computed${hoursDiff ? " mp-warn-text" : ""}" title="일별 계획에서 고른 운휴를 뺀 가동시간">${fmt0(m.runHours)}</td>
-        <td class="computed" title="${year - 1}년 ${month}월 종합 원단위 (기타 스팀량 포함)">${lastYearText}${tag}</td>
+        <td class="computed" title="${year - 1}년 ${month}월 종합 원단위 (연료비 배분비율, 기타 스팀량 포함)">${lastYearText}${tag}</td>
         <td${needInput ? ' class="mp-need-cell"' : ""}>${input("machine", m.code, "unitOverride", plain(r.unitOverride), needInput ? "입력 필요" : lastYearText)}</td>
+        <td class="computed" title="${machineTitle}">${r.machineUnit === null ? '<span class="mp-muted">없음</span>' : fmtN(r.machineUnit, 4)}${machineTag}</td>
+        <td class="computed" title="호기 몫 — 생산 운휴만큼 빠집니다">${m.machineTon === null ? "" : fmt0(m.machineTon)}</td>
+        <td class="computed" title="기타 스팀량 = 생산량 × (종합 원단위 − 호기 원단위). 생산 운휴와 상관없이 매일 ${fmt0(m.otherDaily)}톤">${m.otherTon === null ? "" : fmt0(m.otherTon)}</td>
         <td class="computed mp-strong">${m.steamTon === null ? "" : fmt0(m.steamTon)}</td>
         <td class="computed" title="필요 스팀량 ÷ ${m.planHours ? "계획 가동시간" : "한 달 시간(가동시간 미입력)"} × 24 — 일별 계획의 가동한 날 스팀량">${m.dailyTon === null ? "" : fmt0(m.dailyTon)}</td>
       </tr>`;
     });
     const production = result.machines.reduce((s, m) => s + (m.productionTon || 0), 0);
+    const sumMachine = (f) => result.machines.reduce((s, m) => s + (m[f] || 0), 0);
     rows.push(`<tr class="summary-row"><th>합계</th><td>${production ? fmt0(production) : ""}</td><td></td><td></td>
       <td>${result.demandTarget !== null && production ? fmtN(result.demandTarget / production, 4) : ""}</td><td></td>
+      <td>${result.demandTarget !== null && production ? fmtN(sumMachine("machineTon") / production, 4) : ""}</td>
+      <td>${result.demandTarget === null ? "" : fmt0(sumMachine("machineTon"))}</td>
+      <td>${result.demandTarget === null ? "" : fmt0(sumMachine("otherTon"))}</td>
       <td>${result.demandTarget === null ? "" : fmt0(result.demandTarget)}</td>
       <td>${result.demandTarget === null ? "" : fmt0(result.machines.reduce((s, m) => s + (m.dailyTon || 0), 0))}</td></tr>`);
     $("mpMachineTable").innerHTML = `<thead><tr>
       <th>호기</th><th>생산량(톤)</th><th>계획 가동시간(Hr)</th><th>운휴 반영<br>가동시간(Hr)</th>
-      <th>${year - 1}년 ${month}월<br>원단위</th><th>원단위<br>직접 입력</th><th>필요 스팀량(톤)</th><th>하루 예상<br>스팀량(톤)</th>
+      <th>${year - 1}년 ${month}월<br>종합 원단위<br><small>(기타 포함)</small></th><th>종합 원단위<br>직접 입력</th>
+      <th>호기 원단위<br><small>(스팀사용, 기타 제외)</small></th><th>호기<br>스팀량(톤)</th><th>기타<br>스팀량(톤)</th>
+      <th>필요 스팀량(톤)</th><th>하루 예상<br>스팀량(톤)</th>
     </tr></thead><tbody>${rows.join("")}</tbody>`;
 
   }
@@ -925,8 +991,11 @@
     const month = Number(monthSelect.value);
     try { localStorage.setItem(PERIOD_KEY, JSON.stringify({ year: yearSelect.value, month: monthSelect.value })); } catch (e) { /* 저장 못 해도 화면은 쓴다 */ }
     try {
-      const [yd, prev, older] = await Promise.all([loadYear(year), loadYear(year - 1), loadUnits(year - 2)]);
+      const [yd, prev, older, machineUnits, olderMachineUnits] = await Promise.all([loadYear(year), loadYear(year - 1), loadUnits(year - 2),
+        loadMachineUnits(year - 1), loadMachineUnits(year - 2)]);
       prev.olderUnits = older;   // 전년 원단위가 없는 달은 2년 전 같은 달을 쓴다
+      prev.machineUnits = machineUnits;   // 호기 원단위(스팀사용 원단위, 기타 제외)
+      prev.olderMachineUnits = olderMachineUnits;
       current = { year, month, yd, prev };
       const failed = yd.failed.concat(prev.failed);
       showMessage(failed.length ? `일부 자료를 불러오지 못했습니다 (${failed.length}건). 해당 값은 빈 값으로 계산했습니다.` : "", failed.length ? "error" : "");
