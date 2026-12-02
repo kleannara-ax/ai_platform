@@ -15,6 +15,8 @@ import java.util.List;
 public class DlpReportDataResponse {
 
     private String targetYm;
+    /** 그 달 입력값(표지·사람이 적은 칸)을 마지막으로 저장한 시각 (담당자 누구든, 저장 이력 없으면 null) */
+    private java.time.LocalDateTime lastSavedAt;
     /** 분석 기준 유출 로그 (없으면 null → PPT 불가) */
     private DlpLeakUploadResponse upload;
     private Cover cover;

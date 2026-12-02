@@ -18,6 +18,7 @@
     </div>
     <div class="header-actions">
       <button class="btn-m btn-outline-m" id="btnColReset" title="마우스로 바꾼 표 칸 너비를 모두 처음 상태로"><i class="fas fa-arrows-left-right"></i>칸 너비 원래대로</button>
+      <span class="rp-save-stat" id="saveStat" role="status" aria-live="polite"></span>
       <button class="btn-m btn-outline-m hidden" id="btnSave"><i class="fas fa-floppy-disk"></i>입력 저장</button>
       <button class="btn-m btn-primary-m" id="btnPpt" disabled><i class="fas fa-file-powerpoint"></i>PPT 내려받기</button>
     </div>
@@ -31,7 +32,7 @@
 
   <div class="lr-empty hidden" id="rpEmpty"></div>
   <ul class="rp-guide" id="rpGuide">
-    <li>회색 칸 = 유출 로그로 자동 계산 · 흰 칸 = 직접 입력 (입력 후 [입력 저장])</li>
+    <li>회색 칸 = 유출 로그로 자동 계산 · 흰 칸 = 직접 입력 (<b>Enter</b> · 다른 칸으로 이동 · 옵션 선택 시 자동 저장, [입력 저장] 버튼도 사용 가능)</li>
     <li>Privacy-I 재설치(03)·장기 미접속(04) = DLP 모니터링 ② 에서 올린 Privacy-I Agent 현황 파일 1개로 채움</li>
     <li>PPT = 8장 (표지 · 목차 · 01~06) · 흰 바탕 깔끔한 디자인 · 이 화면 내용만 들어감 (02 는 미승인 사용자만)</li>
   </ul>
@@ -48,7 +49,7 @@
         <div class="col-12"><label class="form-label" for="cvKw">회사 식별 단어 <span class="dm-sub">(쉼표 구분 · 생성형 AI 업로드 파일 이름에 있으면 보안 위험도 '상' 제안)</span></label>
           <input class="form-control rp-in" id="cvKw" maxlength="500" placeholder="예: 회사명, 영문 회사명, 브랜드명"></div>
       </div>
-      <p class="rp-note hidden" id="cvCarry"><i class="fas fa-circle-info"></i> 이전 달 표지 정보를 이어서 표시 · [입력 저장] 시 이 달 값으로 저장</p>
+      <p class="rp-note hidden" id="cvCarry"><i class="fas fa-circle-info"></i> 이전 달 표지 정보를 이어서 표시 · 저장하면(자동 저장 포함) 이 달 값으로 저장</p>
     </section>
 
     <!-- 01 외장하드 -->
@@ -75,12 +76,12 @@
         <div class="col-lg-5">
           <h4 class="rp-sub">사용 부서 현황 <span class="rp-basis" id="kkBasis"></span></h4>
           <div class="table-responsive"><table class="table rp-tbl align-middle" id="kkDeptTbl"><thead><tr><th>사업부 / 부서</th><th>사용 인원</th><th>부서 인원</th></tr></thead><tfoot id="kkDeptFoot"></tfoot></table></div>
-          <p class="rp-note">사용 인원 = <a href="dlp-kakao.html">카카오톡 사용자 현황</a>(승인 대장) 최신 기준 · 보고서를 만든 날 신청 기간 안인 사람 · 부서 인원은 한 번 입력하면 다음 달에도 이어서 사용<span id="kkDragNote" class="hidden"> · <i class="fas fa-grip-vertical"></i> 를 마우스로 끌어 사업부·부서(같은 사업부 안) 순서 변경 → [입력 저장] 하면 PPT 에도 같은 순서, 다음 달에도 이어서 사용</span></p>
+          <p class="rp-note">사용 인원 = <a href="dlp-kakao.html">카카오톡 사용자 현황</a>(승인 대장) 최신 기준 · 보고서를 만든 날 신청 기간 안인 사람 · 부서 인원은 한 번 입력하면 다음 달에도 이어서 사용<span id="kkDragNote" class="hidden"> · <i class="fas fa-grip-vertical"></i> 를 마우스로 끌어 사업부·부서(같은 사업부 안) 순서 변경 → 놓으면 자동 저장 · PPT 에도 같은 순서, 다음 달에도 이어서 사용</span></p>
         </div>
         <div class="col-lg-7">
           <h4 class="rp-sub">미승인 사용자 <span class="rp-red" id="kkCnt"></span></h4>
           <div class="table-responsive"><table class="table rp-tbl align-middle" id="kkUserTbl"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>사전승인</th><th>사유</th></tr></thead><tbody id="kkUserBody"></tbody></table></div>
-          <p class="rp-note">목록 = <b>승인 기간 밖에 사용한 사람</b>만 (<a href="dlp-kakao.html">승인 대장</a>에 없음 · 신청 기간 밖 사용 · 같은 이름이 다른 부서로만 있음) — 사용한 날이 모두 신청 기간 안인 사람은 표시 안 함 · 직접 고르면 그 값 우선 · 직접 '승인'으로 바꾼 사람은 흐리게 남고 인원 수·PPT 에서는 빠짐 (다시 '미승인'으로 되돌릴 수 있음) · <b>담당자 확인 필요</b> = 승인 기간 밖에 사용 / 같은 이름이 다른 부서로만 대장에 있음 → 확인 후 승인·미승인을 고르고 [입력 저장]하면 태그가 사라짐</p>
+          <p class="rp-note">목록 = <b>승인 기간 밖에 사용한 사람</b>만 (<a href="dlp-kakao.html">승인 대장</a>에 없음 · 신청 기간 밖 사용 · 같은 이름이 다른 부서로만 있음) — 사용한 날이 모두 신청 기간 안인 사람은 표시 안 함 · 직접 고르면 그 값 우선 · 직접 '승인'으로 바꾼 사람은 흐리게 남고 인원 수·PPT 에서는 빠짐 (다시 '미승인'으로 되돌릴 수 있음) · <b>담당자 확인 필요</b> = 승인 기간 밖에 사용 / 같은 이름이 다른 부서로만 대장에 있음 → 확인 후 승인·미승인을 고르면 자동 저장되고 태그가 사라짐</p>
         </div>
       </div>
       <p class="rp-note">사용자(사전승인) 대상 = 그 달 유출 로그 중 <b>대응 행동 '허용'</b> + <b>내용 '네트워크(카카오톡)'</b> 인 로그 (둘 다, 띄어쓰기 무시 · 차단 건은 제외)</p>
@@ -210,7 +211,7 @@
     try {
       sessionStorage.setItem('seclog_dlp_ym', st.ym);
       const d = st.d = await api(`/dlp-leak/report-data?targetYm=${st.ym}`);
-      st.dirty = false; st.orderMoved = false;
+      st.dirty = false; st.orderMoved = false; showSaved(d.lastSavedAt);
       // ① 유출 로그 또는 ② Agent 현황(03·04 파일 이름) 중 하나만 있어도 보고서 작성 가능
       const has = !!d.upload || !!(d.reinstall && d.reinstall.fileName) || !!(d.offline && d.offline.fileName);
       $('btnPpt').disabled = !has;
@@ -247,7 +248,7 @@
     const k = d.kakao;
     $('kkBasis').textContent = k.basisDate ? `${k.basisDate} 기준` : '';
     // 사업부 묶음(tbody 1개 = 사업부 줄 + 그 아래 부서 줄, 서버가 저장된 순서 → 인원 많은 순으로 정렬해서 보냄)
-    // 담당자는 손잡이를 마우스로 끌어 순서 변경: 사업부끼리 / 같은 사업부 안 부서끼리 → [입력 저장] 시 순서도 저장
+    // 담당자는 손잡이를 마우스로 끌어 순서 변경: 사업부끼리 / 같은 사업부 안 부서끼리 → 놓으면 순서 자동 저장
     const groups = [];
     k.depts.forEach(r => {
       const dv = r.divisionName || '(사업부 없음)';
@@ -267,7 +268,7 @@
     st.kkUserTotal = k.userTotal || 0; kkTotal();
     $('kkDragNote').classList.toggle('hidden', !(canWrite && window.Sortable && groups.length));
     if (canWrite && window.Sortable && groups.length) {
-      const moved = (ev) => { if (ev.oldIndex !== ev.newIndex) { st.dirty = true; st.orderMoved = true; } };
+      const moved = (ev) => { if (ev.oldIndex !== ev.newIndex) { st.dirty = true; st.orderMoved = true; autoSave(); } };
       // forceFallback = 브라우저 기본 끌어놓기 대신 마우스 움직임으로 처리 (브라우저마다 동작 차이 없음)
       const opt = { animation: 150, forceFallback: true, fallbackTolerance: 3, ghostClass: 'rp-drag-ghost', chosenClass: 'rp-drag-chosen', onEnd: moved };
       Sortable.create(tbl, { ...opt, draggable: 'tbody.rp-div-grp', handle: '.rp-div-row .rp-drag' });
@@ -287,7 +288,7 @@
     $('offFile').innerHTML = off.fileName ? `<i class="fas fa-file-excel"></i> ${esc(off.fileName)}` : '목록 파일 없음';
     $('offCnt').textContent = `(총 ${off.rows.length}명)`;
     $('offKpi').innerHTML = kpi([['장기 미접속 (7일 이상)', off.longOffline, 'navy'], ['조치완료', off.actionDone], ['휴직', off.leave], ['퇴사', off.quit], ['미조치 및 보류', off.pending, 'red']])
-      + (off.reselect ? `<p class="rp-reselect"><i class="fas fa-exclamation-circle"></i> 휴직/퇴사 다시 선택 필요 ${fmtNum(off.reselect)}명 — 예전 값 '휴직 및 퇴사' 로 저장된 줄, 위 숫자에 포함 안 됨 → 아래 목록에서 휴직 또는 퇴사로 다시 골라 [입력 저장]</p>` : '');
+      + (off.reselect ? `<p class="rp-reselect"><i class="fas fa-exclamation-circle"></i> 휴직/퇴사 다시 선택 필요 ${fmtNum(off.reselect)}명 — 예전 값 '휴직 및 퇴사' 로 저장된 줄, 위 숫자에 포함 안 됨 → 아래 목록에서 휴직 또는 퇴사로 다시 고르면 자동 저장</p>` : '');
     $('offBody').innerHTML = off.rows.length ? off.rows.map(r => `<tr><td class="rp-auto">${r.rank}</td><td class="rp-auto">${esc(r.deptName || '-')}</td><td class="rp-auto">${person(r.userName, r.userId)}</td>
         <td class="rp-auto">${esc(r.eventAt || '-')}</td><td class="rp-auto">${r.offlineDays == null ? '-' : r.offlineDays + '일'}</td>
         <td>${offSel(r)}</td><td>${inp('PI_OFFLINE', r.itemKey, r.value2, '조치 내용')}</td></tr>`).join('') : empty(7, off.fileName ? '해당 없음' : '장기 미접속 목록 파일을 올리면 표시');
@@ -322,19 +323,61 @@
     return { cover: { reportType: $('cvType').value, targetSystem: $('cvSystem').value, writerDept: $('cvDept').value, companyKeywords: $('cvKw').value }, items: Object.values(items).concat(order) };
   }
 
+  // ---- 저장 상태 (그 달 마지막 저장 시각, 담당자 누구든)
+  const pad = (n) => String(n).padStart(2, '0');
+  function showSaved(at) {
+    const el = $('saveStat'); el.classList.remove('is-err', 'is-busy');
+    if (!at) { el.textContent = canWrite ? '저장 기록 없음' : ''; return; }
+    const t = new Date(String(at).replace(' ', 'T')), now = new Date();
+    const hms = `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`;
+    const same = t.toDateString() === now.toDateString();
+    el.textContent = `마지막 저장 ${same ? hms : `${pad(t.getMonth() + 1)}-${pad(t.getDate())} ${hms}`}`;
+    el.title = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())} ${hms} (이 달 입력값을 누가든 마지막으로 저장한 시각)`;
+  }
+  const setStat = (txt, cls) => { const el = $('saveStat'); el.classList.remove('is-err', 'is-busy'); if (cls) el.classList.add(cls); el.textContent = txt; };
+
+  // 저장 후 화면 다시 그리기: 입력 중이던 칸(포커스·커서)과 스크롤 위치 유지
+  function renderKeep(d) {
+    const a = document.activeElement, y = window.scrollY;
+    const sig = a && a.closest && a.closest('#rpBody') ? (a.id ? '#' + a.id
+      : a.dataset && a.dataset.sec ? `[data-sec="${a.dataset.sec}"][data-key="${CSS.escape(a.dataset.key)}"][data-f="${a.dataset.f}"]` : null) : null;
+    const sel = sig && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null;
+    render(d);
+    window.scrollTo(0, y);
+    if (sig) {
+      const n = document.querySelector('#rpBody ' + sig);
+      if (n) { n.focus({ preventScroll: true }); if (sel && typeof n.setSelectionRange === 'function') { try { n.setSelectionRange(sel[0], sel[1]); } catch (e) { /* 선택 불가 칸 */ } } }
+    }
+  }
+
+  // silent = 자동 저장 (가림막·알림 없이 버튼 옆 상태만), 저장 중 또 바뀌면 끝난 뒤 한 번 더 저장
   async function save(silent) {
+    if (st.saving) { st.again = true; return st.saving; }
     const body = collect();
     const bad = body.items.find(i => i.section === 'DEPT_HEADCOUNT' && i.value1 && !/^\d{1,6}$/.test(i.value1));
-    if (bad) { toast(`부서 인원은 숫자로 입력 (${bad.itemKey})`, 'error'); return false; }
-    loading(true);
-    try {
-      st.d = await api(`/dlp-leak/report-data?targetYm=${st.ym}`, { method: 'PUT', body });
-      st.orderMoved = false; render(st.d); st.dirty = false;
-      if (!silent) toast('입력 저장 완료');
-      return true;
-    } catch (e) { toast(e.message, 'error'); return false; }
-    finally { loading(false); }
+    if (bad) { toast(`부서 인원은 숫자로 입력 (${bad.itemKey})`, 'error'); setStat('저장 실패 · 부서 인원은 숫자', 'is-err'); return false; }
+    st.dirty = false;
+    if (!silent) loading(true);
+    setStat('저장 중…', 'is-busy');
+    st.saving = (async () => {
+      try {
+        const d = await api(`/dlp-leak/report-data?targetYm=${st.ym}`, { method: 'PUT', body });
+        st.d = d; st.orderMoved = false;
+        // 저장하는 동안 다른 칸을 또 고쳤으면 그 입력을 덮지 않도록 다시 그리지 않고 한 번 더 저장
+        if (!st.dirty && !st.again) renderKeep(d);
+        showSaved(d.lastSavedAt);
+        if (!silent) toast('입력 저장 완료');
+        return true;
+      } catch (e) { st.dirty = true; toast(e.message, 'error'); setStat('저장 실패 · 입력값은 그대로', 'is-err'); return false; }
+      finally { if (!silent) loading(false); }
+    })();
+    const ok = await st.saving;
+    st.saving = null;
+    if (ok && (st.again || st.dirty)) { st.again = false; st.dirty = true; return save(true); }
+    st.again = false;
+    return ok;
   }
+  const autoSave = () => { if (canWrite && st.dirty) save(true); };
 
   function saveBase64(f) {
     const bin = atob(f.contentBase64); const arr = new Uint8Array(bin.length);
@@ -414,7 +457,18 @@
     catch (e) { toast(e.message, 'error'); } finally { loading(false); }
   };
   $('rpBody').addEventListener('input', (e) => { st.dirty = true; if (e.target.dataset && e.target.dataset.sec === 'DEPT_HEADCOUNT') kkTotal(); });
-  $('rpBody').addEventListener('change', () => { st.dirty = true; });
+  // 자동 저장: 옵션 선택 / 글자 칸에서 Enter / 다른 칸으로 이동(Tab·클릭)해 값이 바뀐 경우
+  $('rpBody').addEventListener('change', (e) => {
+    const t = e.target; if (!t.classList.contains('rp-in')) return;
+    // Enter 로 이미 저장한 값이면 (브라우저가 이어서 change 를 보내도) 한 번만 저장
+    if (t.dataset.enterVal !== undefined && t.dataset.enterVal === t.value) { delete t.dataset.enterVal; return; }
+    delete t.dataset.enterVal; st.dirty = true; autoSave();
+  });
+  $('rpBody').addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (e.key !== 'Enter' || e.isComposing || !t.classList || !t.classList.contains('rp-in') || t.tagName !== 'INPUT') return;
+    e.preventDefault(); t.dataset.enterVal = t.value; if (st.dirty) autoSave();
+  });
   window.addEventListener('beforeunload', (e) => { if (st.dirty && canWrite) { e.preventDefault(); e.returnValue = ''; } });
   $('rpYm').value = toInput(st.ym);
   $('rpYm').onchange = async () => {

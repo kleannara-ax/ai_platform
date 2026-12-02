@@ -124,6 +124,7 @@ public class SecLogDlpMonitorReportService {
         DlpReportDataResponse.Cover cover = cover(targetYm);
         return DlpReportDataResponse.builder()
                 .targetYm(targetYm)
+                .lastSavedAt(lastSavedAt(targetYm, items.values()))
                 .upload(up == null ? null : DlpLeakUploadResponse.from(up))
                 .cover(cover)
                 .usb(usb(events, items))
@@ -133,6 +134,23 @@ public class SecLogDlpMonitorReportService {
                 .ai(ai(events, items, cover.getCompanyKeywords()))
                 .aiCatalogSize(GenAiCatalog.size())
                 .build();
+    }
+
+    /** 그 달 마지막 저장 시각 = 표지·입력 항목의 수정(없으면 등록) 시각 중 가장 늦은 것 */
+    private java.time.LocalDateTime lastSavedAt(String ym, java.util.Collection<SecLogDlpReportItem> items) {
+        java.time.LocalDateTime last = null;
+        for (SecLogDlpReportItem i : items) {
+            last = later(last, i.getUpdatedAt() != null ? i.getUpdatedAt() : i.getCreatedAt());
+        }
+        SecLogDlpReport r = reportRepository.findByTargetYmAndDeletedYn(ym, SecLogConstants.DELETED_N).orElse(null);
+        if (r != null) {
+            last = later(last, r.getUpdatedAt() != null ? r.getUpdatedAt() : r.getCreatedAt());
+        }
+        return last;
+    }
+
+    private static java.time.LocalDateTime later(java.time.LocalDateTime a, java.time.LocalDateTime b) {
+        return a == null ? b : b == null || a.isAfter(b) ? a : b;
     }
 
     private DlpReportDataResponse.Cover cover(String ym) {
