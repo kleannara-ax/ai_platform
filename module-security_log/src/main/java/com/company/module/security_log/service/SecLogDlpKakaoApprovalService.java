@@ -80,11 +80,16 @@ public class SecLogDlpKakaoApprovalService {
         OrgIndex orgs = orgIndex();
         long[] c = new long[5];
         long orgErr = 0;
+        Map<Long, LocalDate> next = nextStarts(all);
         List<DlpKakaoApprovalResponse.Row> rows = new ArrayList<>();
         for (SecLogDlpKakaoApproval a : all) {
             String st = listState(a, today);
+            LocalDate nextStart = "EXPIRING".equals(st) ? next.get(a.getKakaoApprovalId()) : null;
+            if (nextStart != null) {
+                st = "EXTENDED"; // 7일 내 만료지만 빈 날 없이 이어지는 다음 기간이 등록됨 → 할 일 없음
+            }
             switch (st) {
-                case "ACTIVE" -> c[0]++;
+                case "ACTIVE", "EXTENDED" -> c[0]++;
                 case "EXPIRING" -> c[1]++;
                 case "EXPIRED" -> c[2]++;
                 case "RETIRED" -> c[4]++;
@@ -99,6 +104,7 @@ public class SecLogDlpKakaoApprovalService {
                     .userName(a.getUserName()).startDate(a.getStartDate()).endDate(a.getEndDate()).applyStatus(a.getApplyStatus())
                     .approvalDocNo(a.getApprovalDocNo()).reason(a.getReason())
                     .state(st).stateLabel(stateLabel(st)).daysLeft(ChronoUnit.DAYS.between(today, a.getEndDate()))
+                    .nextStartDate(nextStart)
                     .retired(a.isRetired())
                     .orgError(oe == null ? null : oe[1]).orgErrorAt(oe == null ? null : oe[0])
                     .latestYn(a.getKakaoApprovalId().equals(latest.get(personKey(a.getDeptName(), a.getUserName()))) ? "Y" : "N")
@@ -163,6 +169,29 @@ public class SecLogDlpKakaoApprovalService {
                 .filter(a -> !retired.contains(personKey(a.getDeptName(), a.getUserName()))).toList();
     }
 
+    /**
+     * 연장 등록 판정: 줄마다 '빈 날 없이 이어지는 다음 기간'의 시작일 (없으면 맵에 없음)
+     * - 같은 사람(부서+이름)의 퇴사 아닌 다른 줄 중 시작일 ≤ 이 줄 종료일 + 1일 이고 종료일 > 이 줄 종료일 인 줄
+     * - 그런 줄이 여러 개면 시작일이 가장 이른 줄
+     */
+    static Map<Long, LocalDate> nextStarts(List<SecLogDlpKakaoApproval> all) {
+        Map<String, List<SecLogDlpKakaoApproval>> byPerson = new HashMap<>();
+        all.stream().filter(a -> !a.isRetired())
+                .forEach(a -> byPerson.computeIfAbsent(personKey(a.getDeptName(), a.getUserName()), k -> new ArrayList<>()).add(a));
+        Map<Long, LocalDate> out = new HashMap<>();
+        for (List<SecLogDlpKakaoApproval> list : byPerson.values()) {
+            for (SecLogDlpKakaoApproval a : list) {
+                LocalDate limit = a.getEndDate().plusDays(1);
+                list.stream()
+                        .filter(y -> !y.getKakaoApprovalId().equals(a.getKakaoApprovalId()))
+                        .filter(y -> !y.getStartDate().isAfter(limit) && y.getEndDate().isAfter(a.getEndDate()))
+                        .map(SecLogDlpKakaoApproval::getStartDate).min(Comparator.naturalOrder())
+                        .ifPresent(d -> out.put(a.getKakaoApprovalId(), d));
+            }
+        }
+        return out;
+    }
+
     /** 대장 화면 상태: 신청 상태가 '퇴사'면 날짜와 상관없이 퇴사, 아니면 날짜로 계산 */
     static String listState(SecLogDlpKakaoApproval a, LocalDate today) {
         return a.isRetired() ? "RETIRED" : state(a, today);
@@ -223,6 +252,7 @@ public class SecLogDlpKakaoApprovalService {
         return switch (st) {
             case "ACTIVE" -> "사용 중";
             case "EXPIRING" -> "7일 내 만료";
+            case "EXTENDED" -> "연장 등록됨";
             case "EXPIRED" -> "만료";
             case "RETIRED" -> "퇴사";
             default -> "시작 전";
@@ -591,14 +621,14 @@ public class SecLogDlpKakaoApprovalService {
 
     /**
      * 승인 대장 엑셀 내려받기 (화면과 같은 거르기·정렬)
-     * - state: ACTIVE(현재 사용중 = 사용 중 + 7일 내 만료) / EXPIRING(7일 내 만료) / EXPIRED / BEFORE / RETIRED (없으면 전체), latestOnly: 최신 건만, q: 사업부·부서·이름·문서번호 검색
+     * - state: ACTIVE(현재 사용중 = 사용 중 + 7일 내 만료 + 연장 등록됨) / EXPIRING(7일 내 만료, 연장 등록한 줄은 빠짐) / EXPIRED / BEFORE / RETIRED (없으면 전체), latestOnly: 최신 건만, q: 사업부·부서·이름·문서번호 검색
      */
     public ExcelFile export(String state, boolean latestOnly, String q) {
         DlpKakaoApprovalResponse d = getList();
         String kw = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
         List<DlpKakaoApprovalResponse.Row> rows = d.getRows().stream()
                 .filter(r -> !StringUtils.hasText(state) || state.equals(r.getState())
-                        || ("ACTIVE".equals(state) && "EXPIRING".equals(r.getState())))
+                        || ("ACTIVE".equals(state) && ("EXPIRING".equals(r.getState()) || "EXTENDED".equals(r.getState()))))
                 .filter(r -> !latestOnly || "Y".equals(r.getLatestYn()))
                 .filter(r -> kw.isEmpty() || java.util.stream.Stream.of(r.getDivisionName(), r.getDeptName(), r.getUserName(), r.getApprovalDocNo())
                         .anyMatch(v -> v != null && v.toLowerCase(Locale.ROOT).contains(kw)))
@@ -626,7 +656,8 @@ public class SecLogDlpKakaoApprovalService {
             sh.createRow(0).createCell(0).setCellValue("카카오톡 사용 승인 대장");
             sh.getRow(0).getCell(0).setCellStyle(title);
             StringBuilder cond = new StringBuilder("오늘(" + d.getToday() + ") 기준 · 신청 상태 '신청중'·'퇴사' · ")
-                    .append(!StringUtils.hasText(state) ? "상태 전체" : "ACTIVE".equals(state) ? "현재 사용중 (사용 중 + 7일 내 만료)" : stateLabel(state))
+                    .append(!StringUtils.hasText(state) ? "상태 전체" : "ACTIVE".equals(state) ? "현재 사용중 (사용 중 + 7일 내 만료 + 연장 등록됨)"
+                            : "EXPIRING".equals(state) ? "7일 내 만료 (연장 등록한 줄 제외)" : stateLabel(state))
                     .append(latestOnly ? " · 최신 건만" : "");
             if (!kw.isEmpty()) {
                 cond.append(" · 검색 '").append(q.trim()).append("'");
@@ -647,7 +678,7 @@ public class SecLogDlpKakaoApprovalService {
                 Row x = sh.createRow(n++);
                 String[] v = {nz(r.getDivisionName()), r.getDeptName(), r.getUserName(), String.valueOf(r.getStartDate()),
                         String.valueOf(r.getEndDate()), r.getApplyStatus(), r.getLatestYn(),
-                        r.getStateLabel(),
+                        "EXTENDED".equals(r.getState()) ? r.getStateLabel() + " (다음 " + r.getNextStartDate() + "~)" : r.getStateLabel(),
                         r.isRetired() || r.getDaysLeft() < 0 ? "-" : r.getDaysLeft() + "일", nz(r.getApprovalDocNo()), nz(r.getReason())};
                 for (int i = 0; i < v.length; i++) {
                     Cell c = x.createCell(i);
