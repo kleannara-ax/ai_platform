@@ -1122,3 +1122,7 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 
 /* 승인 대장 요약: 사용 중 칸 아래 '그중 7일 내 만료' */
 .rp-kpi .rp-kpi-sub{font-size:12px;font-weight:700;color:#c00000}
+
+/* 보고서 02 미승인 사용자: 직접 '승인'으로 바꾼 줄 (그 달 화면에만 흐리게 남김) */
+#kkUserBody tr.rp-row-approved>td{background:#f9fafb}
+#kkUserBody tr.rp-row-approved>td.rp-auto{color:#9ca3af}

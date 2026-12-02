@@ -66,9 +66,14 @@ public class DlpReportDataResponse {
         private java.time.LocalDate basisDate;
         /** 부서 인원 합계 (입력한 부서만) */
         private long headcountTotal;
-        /** 카카오톡 사용자 전체 (사전승인·사유 입력 대상) */
+        /**
+         * 미승인 사용자 목록 (사전승인·사유 입력 대상) = 승인 기간 밖에 사용한 사람(대장에 없음 / 기간 밖 사용 / 확인 필요)
+         * + 담당자가 직접 고른 사람 (직접 '승인'으로 바꾼 사람도 그 달 화면에서 되돌릴 수 있게 남김, 인원 수·PPT 에서는 제외)
+         */
         private List<PersonRow> users;
-        /** 미승인 사용자 수 (사전승인 = 승인 이 아닌 사람) */
+        /** 그 달 카카오톡 사용자 전체 수 (승인 기간 안에서만 쓴 사람 포함) */
+        private int allUserCount;
+        /** 미승인 사용자 수 (사전승인 = 승인 이 아닌 사람, PPT '미승인 사용자 현황' 과 같음) */
         private long unapprovedCount;
         private long eventCount;
     }
