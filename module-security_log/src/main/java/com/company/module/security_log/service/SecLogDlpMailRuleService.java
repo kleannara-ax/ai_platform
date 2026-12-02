@@ -6,9 +6,11 @@ import com.company.core.common.exception.ErrorCode;
 import com.company.module.security_log.dto.DlpMailRuleResponse;
 import com.company.module.security_log.dto.DlpMailRuleSaveRequest;
 import com.company.module.security_log.dto.DlpMailSendLogResponse;
+import com.company.module.security_log.entity.SecLogDlpAiMailLog;
 import com.company.module.security_log.entity.SecLogDlpKakaoApproval;
 import com.company.module.security_log.entity.SecLogDlpMailRule;
 import com.company.module.security_log.entity.SecLogDlpMailSendLog;
+import com.company.module.security_log.repository.SecLogDlpAiMailLogRepository;
 import com.company.module.security_log.repository.SecLogDlpMailRuleRepository;
 import com.company.module.security_log.repository.SecLogDlpMailSendLogRepository;
 import com.company.module.security_log.support.SecLogTime;
@@ -58,9 +60,26 @@ public class SecLogDlpMailRuleService {
     private static final Pattern EMAIL = Pattern.compile("^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$");
     private static final int MAX_ADDRS = 20;
     private static final int MAX_RULES = 20;
+    /** 생성형 AI 위험도 상 알림 규칙 (22_dlp_ai_mail.sql, 수동 전용 - 자동 실행·[지금 보내기] 없음, 보고서 06 / [메일 보내기]에서 보냄) */
+    public static final String AI_HIGH = "AI_HIGH";
 
     /** 제목·본문 자리표시 (화면 안내 순서) */
     private static final Map<String, String> PLACEHOLDERS = new LinkedHashMap<>();
+
+    /** 생성형 AI 위험도 상 알림 자리표시 (1명당 1통) */
+    static final Map<String, String> AI_PLACEHOLDERS = new LinkedHashMap<>();
+
+    static {
+        AI_PLACEHOLDERS.put("{대상월}", "대상 월 (예: 2026년 10월)");
+        AI_PLACEHOLDERS.put("{부서}", "부서");
+        AI_PLACEHOLDERS.put("{이름}", "이름");
+        AI_PLACEHOLDERS.put("{아이디}", "아이디");
+        AI_PLACEHOLDERS.put("{건수}", "생성형 AI 업로드 건 수");
+        AI_PLACEHOLDERS.put("{위험도}", "보안 위험도 (상)");
+        AI_PLACEHOLDERS.put("{판정이유}", "판정 이유 (보고서 06 과 같은 문구)");
+        AI_PLACEHOLDERS.put("{주요파일}", "주요 업로드 파일 이름 (최대 5개)");
+        AI_PLACEHOLDERS.put("{사용서비스}", "사용한 생성형 AI 서비스");
+    }
 
     static {
         PLACEHOLDERS.put("{번호}", "순번 (사람마다)");
@@ -81,6 +100,11 @@ public class SecLogDlpMailRuleService {
     /** 메일 서버 설정 (화면 값 우선, 없으면 서버 환경 변수) */
     private final SecLogDlpMailServerService mailServer;
     private final ReentrantLock runLock = new ReentrantLock();
+    private final SecLogDlpAiMailLogRepository aiLogRepository;
+
+    static boolean isAi(SecLogDlpMailRule r) {
+        return AI_HIGH.equals(r.getRuleKey());
+    }
 
     /** 회사 메일 도메인 목록 (소문자, 앞의 @ 뺌) - 화면 값, 없으면 환경 변수 SECLOG_MAIL_ALLOWED_DOMAINS */
     public List<String> allowedDomains() {
@@ -116,12 +140,24 @@ public class SecLogDlpMailRuleService {
         List<SecLogDlpKakaoApproval> latest = latestApprovals();
         List<DlpMailRuleResponse.Rule> rules = new ArrayList<>();
         for (SecLogDlpMailRule r : activeRules()) {
+            if (isAi(r)) {
+                rules.add(DlpMailRuleResponse.Rule.builder()
+                        .mailRuleId(r.getMailRuleId()).basic(true).kind(AI_HIGH).ruleName(r.getRuleName())
+                        .offsetDays(r.getOffsetDays()).offsetText("수동 (보고서 06 위험도 '상')").sendTime(r.getSendTime())
+                        .toAddrs(r.getToAddrs()).ccAddrs(r.getCcAddrs()).subjectTpl(r.getSubjectTpl()).bodyTpl(r.getBodyTpl())
+                        .useYn("N").startDate(r.getStartDate()).lastRunAt(r.getLastRunAt()).lastRunResult(r.getLastRunResult())
+                        .pendingCount(0)
+                        .sentCount(aiLogRepository.countByMailRuleIdAndSendStatusAndDeletedYn(r.getMailRuleId(), SecLogDlpAiMailLog.SENT, SecLogConstants.DELETED_N))
+                        .failCount(aiLogRepository.countByMailRuleIdAndSendStatusAndDeletedYn(r.getMailRuleId(), SecLogDlpAiMailLog.FAIL, SecLogConstants.DELETED_N))
+                        .build());
+                continue;
+            }
             Map<Long, SecLogDlpMailSendLog> logs = logsByApproval(r.getMailRuleId());
             long pending = due(r, latest, today).stream().filter(a -> !isSent(logs.get(a.getKakaoApprovalId()))).count();
             long sent = logs.values().stream().filter(this::isSent).count();
             long fail = logs.values().stream().filter(l -> SecLogDlpMailSendLog.FAIL.equals(l.getSendStatus())).count();
             rules.add(DlpMailRuleResponse.Rule.builder()
-                    .mailRuleId(r.getMailRuleId()).basic(r.getRuleKey() != null).ruleName(r.getRuleName())
+                    .mailRuleId(r.getMailRuleId()).basic(r.getRuleKey() != null).kind("KAKAO").ruleName(r.getRuleName())
                     .offsetDays(r.getOffsetDays()).offsetText(offsetText(r.getOffsetDays())).sendTime(r.getSendTime())
                     .toAddrs(r.getToAddrs()).ccAddrs(r.getCcAddrs()).subjectTpl(r.getSubjectTpl()).bodyTpl(r.getBodyTpl())
                     .useYn(r.getUseYn()).startDate(r.getStartDate()).lastRunAt(r.getLastRunAt()).lastRunResult(r.getLastRunResult())
@@ -129,8 +165,10 @@ public class SecLogDlpMailRuleService {
         }
         List<DlpMailRuleResponse.Placeholder> ph = new ArrayList<>();
         PLACEHOLDERS.forEach((k, v) -> ph.add(DlpMailRuleResponse.Placeholder.builder().key(k).desc(v).build()));
+        List<DlpMailRuleResponse.Placeholder> aiPh = new ArrayList<>();
+        AI_PLACEHOLDERS.forEach((k, v) -> aiPh.add(DlpMailRuleResponse.Placeholder.builder().key(k).desc(v).build()));
         return DlpMailRuleResponse.builder().smtpReady(smtpReady()).allowedDomains(allowedDomains())
-                .fromAddr(mailServer.fromAddr()).placeholders(ph).rules(rules).build();
+                .fromAddr(mailServer.fromAddr()).placeholders(ph).aiPlaceholders(aiPh).rules(rules).build();
     }
 
     /** 보낸 기록 (최근 300건, ruleId 가 있으면 그 규칙만) */
@@ -138,10 +176,20 @@ public class SecLogDlpMailRuleService {
     public List<DlpMailSendLogResponse> getLogs(Long ruleId) {
         Map<Long, String> names = new HashMap<>();
         ruleRepository.findAll().forEach(r -> names.put(r.getMailRuleId(), r.getRuleName()));
-        List<SecLogDlpMailSendLog> list = ruleId == null
-                ? logRepository.findTop300ByDeletedYnOrderByLastTryAtDescMailSendLogIdDesc(SecLogConstants.DELETED_N)
-                : logRepository.findTop300ByMailRuleIdAndDeletedYnOrderByLastTryAtDescMailSendLogIdDesc(ruleId, SecLogConstants.DELETED_N);
-        return list.stream().map(l -> DlpMailSendLogResponse.from(l, names.get(l.getMailRuleId()))).toList();
+        List<DlpMailSendLogResponse> out = new ArrayList<>();
+        boolean aiRule = ruleId != null && ruleRepository.findById(ruleId).map(SecLogDlpMailRule::getRuleKey).filter(AI_HIGH::equals).isPresent();
+        if (!aiRule) {
+            List<SecLogDlpMailSendLog> list = ruleId == null
+                    ? logRepository.findTop300ByDeletedYnOrderByLastTryAtDescMailSendLogIdDesc(SecLogConstants.DELETED_N)
+                    : logRepository.findTop300ByMailRuleIdAndDeletedYnOrderByLastTryAtDescMailSendLogIdDesc(ruleId, SecLogConstants.DELETED_N);
+            list.forEach(l -> out.add(DlpMailSendLogResponse.from(l, names.get(l.getMailRuleId()))));
+        }
+        if (ruleId == null || aiRule) {
+            aiLogRepository.findTop300ByDeletedYnOrderByTryAtDescAiMailLogIdDesc(SecLogConstants.DELETED_N)
+                    .forEach(l -> out.add(DlpMailSendLogResponse.fromAi(l, names.get(l.getMailRuleId()))));
+        }
+        out.sort(java.util.Comparator.comparing(DlpMailSendLogResponse::getLastTryAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        return out.size() > 300 ? out.subList(0, 300) : out;
     }
 
     static String offsetText(int d) {
@@ -166,15 +214,31 @@ public class SecLogDlpMailRuleService {
 
     @Transactional
     public void update(Long id, DlpMailRuleSaveRequest q, Long userId) {
+        SecLogDlpMailRule r = rule(id);
+        if (isAi(r)) {
+            // 수동 전용: 보내는 날·시각·받는 사람(본인)은 쓰지 않음, 늘 꺼짐
+            r.update(q.getRuleName().trim(), r.getOffsetDays(), r.getSendTime(), r.getToAddrs(), addrs(q.getCcAddrs(), "참조", false),
+                    q.getSubjectTpl().trim(), q.getBodyTpl(), "N", userId);
+            return;
+        }
         String use = "N".equals(q.getUseYn()) ? "N" : "Y";
-        rule(id).update(q.getRuleName().trim(), q.getOffsetDays(), q.getSendTime(),
+        r.update(q.getRuleName().trim(), q.getOffsetDays(), q.getSendTime(),
                 nb(addrs(q.getToAddrs(), "받는 사람", "Y".equals(use))), addrs(q.getCcAddrs(), "참조", false),
                 q.getSubjectTpl().trim(), q.getBodyTpl(), use, userId);
     }
 
     @Transactional
     public void delete(Long id, Long userId) {
-        rule(id).delete(userId);
+        SecLogDlpMailRule r = rule(id);
+        if (isAi(r)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "'" + r.getRuleName() + "' 규칙은 보고서 06 [메일 보내기]에 쓰여 삭제할 수 없습니다.");
+        }
+        r.delete(userId);
+    }
+
+    /** 생성형 AI 위험도 상 알림 규칙 (없으면 null - 22_dlp_ai_mail.sql 미적용) */
+    SecLogDlpMailRule aiRule() {
+        return activeRules().stream().filter(SecLogDlpMailRuleService::isAi).findFirst().orElse(null);
     }
 
     private SecLogDlpMailRule rule(Long id) {
@@ -351,7 +415,7 @@ public class SecLogDlpMailRuleService {
         LocalDateTime now = SecLogTime.now();
         List<Long> ids = new ArrayList<>();
         for (SecLogDlpMailRule r : activeRules()) {
-            if (!"Y".equals(r.getUseYn())) {
+            if (!"Y".equals(r.getUseYn()) || isAi(r)) {
                 continue;
             }
             LocalDateTime at = now.toLocalDate().atTime(LocalTime.parse(r.getSendTime()));
@@ -374,6 +438,9 @@ public class SecLogDlpMailRuleService {
         }
         try {
             SecLogDlpMailRule r = rule(ruleId);
+            if (isAi(r)) {
+                return "'" + r.getRuleName() + "' 규칙은 보고서 06 또는 이 화면의 [메일 보내기]에서 대상 월·대상자를 골라 보냅니다.";
+            }
             if (!manual && !"Y".equals(r.getUseYn())) {
                 return "사용 안 함 - 실행 안 함";
             }
@@ -440,7 +507,7 @@ public class SecLogDlpMailRuleService {
         }
     }
 
-    private String send(JavaMailSender sender, String to, String cc, String subject, String body) {
+    String send(JavaMailSender sender, String to, String cc, String subject, String body) {
         try {
             MimeMessage m = sender.createMimeMessage();
             MimeMessageHelper h = new MimeMessageHelper(m, false, StandardCharsets.UTF_8.name());
@@ -470,7 +537,7 @@ public class SecLogDlpMailRuleService {
         return Arrays.stream(v.split("\\s*,\\s*")).filter(StringUtils::hasText).toArray(String[]::new);
     }
 
-    private static String cut(String v, int max) {
+    static String cut(String v, int max) {
         return v == null ? "" : v.length() > max ? v.substring(0, max) : v;
     }
 }

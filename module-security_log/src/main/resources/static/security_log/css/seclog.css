@@ -1143,3 +1143,13 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 
 /* 보고서 06 보안 위험도 판정 이유 */
 #aiUserTbl td.rp-risk-why{text-align:left;min-width:220px;max-width:320px;white-space:normal;word-break:keep-all;line-height:1.4;font-size:12.5px}
+
+/* 생성형 AI 위험도 '상' 메일 보내기 창 (js/ai-mail-modal.js) · 메일 알림 관리의 수동 규칙 줄 */
+.am-top{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.am-top .lr-f input{width:170px}
+.am-info{font-size:.85rem;color:var(--text-2,#475569)}
+.am-warn{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:10px;padding:8px 12px;font-size:.82rem;margin-bottom:10px}
+.am-tbl td.am-why{max-width:260px;font-size:.78rem;white-space:normal;word-break:break-all;color:#475569}
+.am-sel{margin-right:auto;font-size:.85rem;color:#475569}
+.ma-manual{background:#eef2ff;color:#4338ca}
+.ma-ai-row{background:#fafaff}

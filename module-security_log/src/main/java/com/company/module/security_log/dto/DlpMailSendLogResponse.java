@@ -1,5 +1,6 @@
 package com.company.module.security_log.dto;
 
+import com.company.module.security_log.entity.SecLogDlpAiMailLog;
 import com.company.module.security_log.entity.SecLogDlpMailSendLog;
 import lombok.Builder;
 import lombok.Getter;
@@ -27,6 +28,9 @@ public class DlpMailSendLogResponse {
     private LocalDateTime sentAt;
     private LocalDateTime lastTryAt;
     private String errorMessage;
+    /** 규칙 종류 (KAKAO / AI_HIGH) · 생성형 AI 알림이면 대상 월 */
+    private String kind;
+    private String targetYm;
 
     public static DlpMailSendLogResponse from(SecLogDlpMailSendLog l, String ruleName) {
         return DlpMailSendLogResponse.builder()
@@ -34,6 +38,17 @@ public class DlpMailSendLogResponse {
                 .deptName(l.getDeptName()).userName(l.getUserName()).endDate(l.getEndDate())
                 .toAddrs(l.getToAddrs()).ccAddrs(l.getCcAddrs()).subject(l.getSubject()).body(l.getBody())
                 .sendStatus(l.getSendStatus()).tryCount(l.getTryCount()).sentAt(l.getSentAt()).lastTryAt(l.getLastTryAt())
-                .errorMessage(l.getErrorMessage()).build();
+                .errorMessage(l.getErrorMessage()).kind("KAKAO").build();
+    }
+
+    /** 생성형 AI 위험도 상 알림 기록 (보낼 때마다 1행, 시도 1회) */
+    public static DlpMailSendLogResponse fromAi(SecLogDlpAiMailLog l, String ruleName) {
+        return DlpMailSendLogResponse.builder()
+                .mailSendLogId(l.getAiMailLogId()).mailRuleId(l.getMailRuleId()).ruleName(ruleName)
+                .deptName(l.getDeptName()).userName(l.getUserName())
+                .toAddrs(l.getToAddr()).ccAddrs(l.getCcAddrs()).subject(l.getSubject()).body(l.getBody())
+                .sendStatus(l.getSendStatus()).tryCount(1)
+                .sentAt(SecLogDlpAiMailLog.SENT.equals(l.getSendStatus()) ? l.getTryAt() : null).lastTryAt(l.getTryAt())
+                .errorMessage(l.getErrorMessage()).kind("AI_HIGH").targetYm(l.getTargetYm()).build();
     }
 }
