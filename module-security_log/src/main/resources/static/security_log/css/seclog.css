@@ -1140,3 +1140,7 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 /* 보고서 작성: 마지막 저장 시각을 [입력 저장] 버튼 바로 아래에 */
 .rp-save-wrap{position:relative;display:flex;flex-direction:column;align-items:center}
 .rp-save-wrap .rp-save-stat{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;font-size:11px;line-height:1.2}
+
+/* 보고서 06 보안 위험도 판정 이유 */
+#aiUserBody .rp-risk-why{max-width:260px;margin:4px auto 0;white-space:normal;word-break:keep-all;line-height:1.35}
+#aiUserBody .rp-risk-why b{color:#4b5563}

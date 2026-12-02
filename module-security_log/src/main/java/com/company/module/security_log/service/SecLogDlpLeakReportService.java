@@ -345,17 +345,24 @@ public class SecLogDlpLeakReportService {
             List<String> files = u.getFiles();
             String f = files.isEmpty() ? "-" : String.join(", ", files.subList(0, Math.min(3, files.size())))
                     + (files.size() > 3 ? " 외 " + (files.size() - 3) + "건" : "");
-            rows.add(new String[]{nz(u.getDeptName()), person(u.getUserName(), null), num(u.getCount()), nz(u.getRisk()), cut(f, 140),
-                    String.join(", ", u.getServices())});
+            rows.add(new String[]{nz(u.getDeptName()), person(u.getUserName(), null), num(u.getCount()), nz(u.getRisk()),
+                    cut(riskWhy(u), 60), cut(f, 90), String.join(", ", u.getServices())});
         }
         if (rows.isEmpty()) {
-            rows.add(new String[]{"해당 없음", "", "", "", "", ""});
+            rows.add(new String[]{"해당 없음", "", "", "", "", "", ""});
         }
-        table(s, new String[]{"부서", "이름", "건 수", "보안 위험도", "주요 업로드 파일 이름", "사용 서비스"}, new int[]{110, 80, 50, 70, 450, 120},
-                rows, null, 40, 96, 9, 30, (c, v) -> c == 3 && "상".equals(v) ? RED : null);
+        table(s, new String[]{"부서", "이름", "건 수", "보안 위험도", "판정 이유", "주요 업로드 파일 이름", "사용 서비스"},
+                new int[]{100, 70, 45, 60, 200, 290, 115},
+                rows, null, 40, 96, 8.5, 30, (c, v) -> c == 3 && "상".equals(v) ? RED : null);
         text(s, "보안 위험도 기준 — 상: 회사명 등 식별정보가 포함된 업무 관련 파일 / 중: 업무 관련 파일이나 회사 식별정보가 없는 경우 / 하: 개인용 또는 회사 업무와 관련성이 낮은 파일",
                 40, 470, 880, 30, 8, false, GRAY, TextParagraph.TextAlign.LEFT);
         return s;
+    }
+
+    /** 06 판정 이유: 자동 = 제안 이유, 직접 지정 = '직접 지정 · 자동 제안 X: 이유' */
+    static String riskWhy(DlpReportDataResponse.AiUserRow u) {
+        String reason = nz(u.getRiskReason());
+        return u.isRiskManual() ? "직접 지정 · 자동 제안 " + nz(u.getRiskSuggested()) + ": " + reason : reason;
     }
 
     // ================================================================== 목록 쪽 나누기

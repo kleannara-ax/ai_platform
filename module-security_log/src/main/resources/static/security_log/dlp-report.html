@@ -156,6 +156,8 @@
         .replace('<option value="">선택</option>', `<option value="">선택</option><option value="${OFF_LEGACY}" selected>${OFF_LEGACY} (예전 값)</option>`)
       + '<div class="lr-r-sub rp-red"><i class="fas fa-exclamation-circle"></i> 휴직/퇴사 다시 선택 필요</div>'
     : sel('PI_OFFLINE', r.itemKey, ['조치완료', '휴직', '퇴사', '미조치 및 보류'], r.value1, '조치 구분');
+  // 06 보안 위험도 판정 이유 (PPT '판정 이유' 칸과 같은 문구)
+  const riskWhy = (r) => r.riskManual ? `직접 지정 · 자동 제안 ${r.riskSuggested}: ${r.riskReason || ''}` : (r.riskReason || '');
   // 카카오톡 사전승인: 첫 칸 = 승인 대장 자동 판정 (값 없음 = 저장 안 함), 승인/미승인 = 직접 선택
   const kkSel = (p) => {
     const auto = p.autoApproval || '확인 필요';
@@ -301,7 +303,8 @@
     $('aiDeptBody').innerHTML = a.depts.length ? a.depts.map(r => `<tr><td>${r.rank}</td><td>${esc(r.deptName)}</td><td>${fmtNum(r.count)}</td><td>${esc(r.mainService || '-')}</td></tr>`).join('') : empty(4);
     $('aiNote').textContent = `판정: 유출 로그 '상세 내용' 맨 앞이 'URL: 주소'인 줄만, 그 주소를 주요 생성형 AI 서비스 ${d.aiCatalogSize}종 목록과 대조해 1줄 = 1건 (ChatGPT·Gemini·Claude·Copilot·Perplexity·DeepSeek·뤼튼·CLOVA X 등)`;
     $('aiUserBody').innerHTML = a.users.length ? a.users.map(r => `<tr><td class="rp-auto">${esc(r.deptName || '-')}</td><td class="rp-auto">${person(r.userName, r.userId)}</td><td class="rp-auto">${fmtNum(r.count)}</td>
-        <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}</td>
+        <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}
+          <div class="lr-r-sub rp-risk-why" title="${esc(riskWhy(r))}"><b>${r.riskManual ? '직접 지정' : '자동 제안'}</b> · ${esc(r.riskManual ? `자동 제안 ${r.riskSuggested}: ${r.riskReason || ''}` : (r.riskReason || ''))}</div></td>
         <td class="rp-auto rp-files">${(r.files || []).length ? r.files.map(f => `<div class="rp-file-line" title="${esc(f)}">${esc(f)}</div>`).join('') : '-'}</td><td class="rp-auto">${esc((r.services || []).join(', '))}</td></tr>`).join('') : empty(6);
     if (!canWrite) document.querySelectorAll('#rpBody .rp-in').forEach(e => { e.disabled = true; });
   }
