@@ -42,6 +42,8 @@ public class DlpKakaoApprovalResponse {
         private String stateLabel;
         /** 종료일까지 남은 날 (만료면 음수) */
         private long daysLeft;
+        /** 연장 등록됨(EXTENDED)일 때 빈 날 없이 이어지는 다음 기간의 시작일 */
+        private LocalDate nextStartDate;
         private String latestYn;
         /** 신청 상태 '퇴사' 줄 */
         private boolean retired;
