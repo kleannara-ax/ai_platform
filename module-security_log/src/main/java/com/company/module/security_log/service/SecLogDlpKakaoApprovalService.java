@@ -343,6 +343,7 @@ public class SecLogDlpKakaoApprovalService {
     @Transactional
     public Long create(DlpKakaoApprovalSaveRequest r, Long userId) {
         checkPeriod(r.getStartDate(), r.getEndDate());
+        checkOpen(null, r.getDivisionName(), r.getDeptName(), r.getUserName());
         return repository.save(SecLogDlpKakaoApproval.builder()
                 .divisionName(blank(r.getDivisionName())).deptName(r.getDeptName().trim()).userName(r.getUserName().trim())
                 .startDate(r.getStartDate()).endDate(r.getEndDate())
@@ -353,6 +354,13 @@ public class SecLogDlpKakaoApprovalService {
     public void update(Long id, DlpKakaoApprovalSaveRequest r, Long userId) {
         checkPeriod(r.getStartDate(), r.getEndDate());
         SecLogDlpKakaoApproval base = find(id);
+        // 사람(사업부·부서·이름)이나 신청 기간을 바꿀 때만 검사 (사유·문서번호·신청 상태만 바꾸는 수정은 그대로 - 이미 겹쳐 있는 예전 줄도 고칠 수 있게)
+        boolean changed = !fullKey(base.getDivisionName(), base.getDeptName(), base.getUserName())
+                .equals(fullKey(r.getDivisionName(), r.getDeptName(), r.getUserName()))
+                || !base.getStartDate().equals(r.getStartDate()) || !base.getEndDate().equals(r.getEndDate());
+        if (changed) {
+            checkOpen(id, r.getDivisionName(), r.getDeptName(), r.getUserName());
+        }
         base.update(blank(r.getDivisionName()), r.getDeptName().trim(), r.getUserName().trim(), r.getStartDate(), r.getEndDate(),
                 blank(r.getApprovalDocNo()), blank(r.getReason()), userId);
         // 신청 상태를 바꾸면 같은 사람(부서+이름)의 다른 줄도 모두 같은 상태로
@@ -603,6 +611,35 @@ public class SecLogDlpKakaoApprovalService {
     private SecLogDlpKakaoApproval find(Long id) {
         return repository.findByKakaoApprovalIdAndDeletedYn(id, SecLogConstants.DELETED_N)
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    /** 같은 사람 = 사업부 + 부서 + 이름 모두 같음 (띄어쓰기·대소문자 무시) - 등록·수정 막기에 씀 */
+    static String fullKey(String div, String dept, String name) {
+        return norm(div) + "|" + norm(dept) + "|" + norm(name);
+    }
+
+    /**
+     * 같은 사람(사업부·부서·이름)의 아직 끝나지 않은 승인 건(오늘 ≤ 신청 종료일, 퇴사 줄 제외)이 있으면 등록·수정 막기
+     * - 기존 건의 종료일이 지나야(종료일 다음 날부터) 새로 등록할 수 있음
+     * - 엑셀 올리기에는 적용하지 않음 (사용자 확정)
+     * @param selfId 수정 중인 줄 ID (등록이면 null) - 자기 자신은 뺌
+     */
+    private void checkOpen(Long selfId, String div, String dept, String name) {
+        LocalDate today = SecLogTime.today();
+        String key = fullKey(div, dept, name);
+        repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N).stream()
+                .filter(a -> selfId == null || !a.getKakaoApprovalId().equals(selfId))
+                .filter(a -> !a.isRetired())
+                .filter(a -> !today.isAfter(a.getEndDate()))
+                .filter(a -> key.equals(fullKey(a.getDivisionName(), a.getDeptName(), a.getUserName())))
+                .findFirst() // 종료일이 가장 늦은 건
+                .ifPresent(a -> {
+                    throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, String.format(
+                            "'%s' (%s / %s)는 아직 끝나지 않은 승인 건(%s ~ %s)이 있어 %s할 수 없습니다. 기존 종료일(%s)이 지난 뒤 %s부터 등록해 주세요.",
+                            a.getUserName(), a.getDivisionName() == null ? "사업부 없음" : a.getDivisionName(), a.getDeptName(),
+                            a.getStartDate(), a.getEndDate(), selfId == null ? "등록" : "이 내용으로 수정",
+                            a.getEndDate(), a.getEndDate().plusDays(1)));
+                });
     }
 
     private static void checkPeriod(LocalDate s, LocalDate e) {
