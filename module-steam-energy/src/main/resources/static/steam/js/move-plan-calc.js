@@ -241,9 +241,18 @@
       let shortage = 0;
       let ext = 0;
 
+      const autoIdle = {};     // 직접 고르지 않았는데 규칙으로 들어간 운휴 (제지 3호기 운휴 → 복합보일러)
       for (const b of boilers) {
         availHours[b.code] = 24 - clampHours(row[b.stop]);
-        manualIdle[b.code] = Math.min(clampHours(row[b.idle]), availHours[b.code]);
+        let idleValue = row[b.idle];
+        autoIdle[b.code] = false;
+        // 제지 3호기가 운휴하면 보통 복합보일러도 같은 시간 세운다. 복합 칸을 직접 고르면(0 = 운휴 안 함 포함) 그 값이 먼저다.
+        if (b.code === "COMBO" && num(idleValue) === null && clampHours(row.downPm3) > 0) {
+          idleValue = row.downPm3;
+          autoIdle[b.code] = true;
+        }
+        manualIdle[b.code] = Math.min(clampHours(idleValue), availHours[b.code]);
+        if (manualIdle[b.code] <= 0) autoIdle[b.code] = false;
         runHours[b.code] = availHours[b.code] - manualIdle[b.code];
       }
 
@@ -299,7 +308,7 @@
       for (const m of machines) scaled[m.code] = machineDemand[d][m.code];
       days.push({
         day: d, isActual: actual, noPlan, demandModel: modelDemand[d], demand, machineDemand: scaled,
-        alloc, ext, total, shortage, status, idleHours, idleRecorded, availHours, manualIdle, runHours, fluidRunHours, plan,
+        alloc, ext, total, shortage, status, idleHours, idleRecorded, availHours, manualIdle, autoIdle, runHours, fluidRunHours, plan,
         lng: alloc.LNG,
         waste2BillTon: waste2Cap !== null ? Math.min(alloc.WASTE2, waste2Cap) : alloc.WASTE2,
       });

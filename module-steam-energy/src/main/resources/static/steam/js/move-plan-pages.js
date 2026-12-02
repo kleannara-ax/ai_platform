@@ -415,6 +415,25 @@
     await persist(() => Api.post("/move-plan-days", body));
   }
 
+  /**
+   * 운휴 칸을 풀 때 넣을 값. 복합보일러는 제지 3호기 운휴 날 자동으로 운휴가 들어가므로,
+   * 그 날 복합 칸을 풀면 비우지 않고 0(운휴 안 함)으로 저장해 자동 운휴를 막는다.
+   */
+  function offValue(day, field) {
+    if (field !== "idleCombo") return null;
+    const row = current.yd.days.get(iso(current.year, current.month, day)) || {};
+    return (num(row.downPm3) || 0) > 0 ? 0 : null;
+  }
+
+  /** 지금 그 칸에 운휴가 들어가 있는지 (복합 자동 운휴 포함) */
+  function isOn(day, field) {
+    const x = current.result.days[day - 1];
+    const b = BOILERS.find((k) => k.idle === field);
+    if (b && x) return x.manualIdle[b.code] > 0;
+    const saved = num(((current.yd.days.get(iso(current.year, current.month, day)) || {})[field]));
+    return saved !== null && saved > 0;
+  }
+
   async function persist(call) {
     try {
       await call();
@@ -625,11 +644,14 @@
         const value = x.alloc[b.code];
         if (cmp) { cells.push(compareCell(value, x.plan.alloc[b.code], "", b.label)); return; }
         // 자체 운휴로 고른 칸 — 시간 칸으로 보여 준다 (누르면 해제, 숫자를 치면 그 시간만)
-        const manual = num(row[b.idle]);
-        if (manual !== null && manual > 0 && status !== "maint") {
+        const manual = x.manualIdle[b.code];
+        if (manual > 0 && status !== "maint") {
           // 일부 시간만 세우면 나머지 시간에 보낸 양을 옆에 같이 보여 준다
           const ran = value > 0.05 ? ` — 나머지 ${fmt0(24 - manual)}시간에 ${fmt0(value)}톤` : "";
-          const cell = hoursCell(x.day, b.idle, manual, "idle", `${b.label} 자체 운휴 ${fmt0(manual)}시간 (고정비 발생)${ran}`);
+          const auto = x.autoIdle[b.code] ? " — 제지 3호기 운휴로 자동 (지우면 이 날은 운휴하지 않음)" : "";
+          const fee = b.idleFee ? " (고정비 발생)" : "";
+          let cell = hoursCell(x.day, b.idle, manual, "idle", `${b.label} 자체 운휴 ${fmt0(manual)}시간${fee}${auto}${ran}`);
+          if (x.autoIdle[b.code]) cell = cell.replace('class="mp-hours-cell', 'class="mp-hours-auto mp-hours-cell');
           cells.push(value > 0.05 ? cell.replace(/<\/td>$/, `<span class="mp-idle-tons">${fmt0(value)}</span></td>`) : cell);
           return;
         }
@@ -856,7 +878,7 @@
           saveMonthSetting(data.field, Api.num(value));
         } else if (kind === "day") {
           const hours = Api.num(value);
-          saveDay(Number(data.day), data.field, hours === null || hours <= 0 ? null : Math.min(24, hours), null);
+          saveDay(Number(data.day), data.field, hours === null || hours <= 0 ? offValue(Number(data.day), data.field) : Math.min(24, hours), null);
         } else if (id === "mpActualUntil") {
           saveMonthSetting("actualUntilDay", value === "" ? null : Number(value));
         }
@@ -885,9 +907,8 @@
       // 다른 칸에 치던 시간이 있으면 먼저 저장한다 (표를 다시 그리면 치던 값이 사라지므로).
       const active = document.activeElement;
       if (active instanceof HTMLInputElement && active.classList.contains("mp-hours") && active !== el) active.blur();
-      const saved = num(((current.yd.days.get(iso(current.year, current.month, day)) || {})[field]));
-      const on = saved !== null && saved > 0;
-      saveDay(day, field, on ? null : 24, on ? null : focusKey);
+      const on = isOn(day, field);
+      saveDay(day, field, on ? offValue(day, field) : 24, on ? null : focusKey);
     });
     $("mpDayTable").addEventListener("keydown", (event) => {
       const el = event.target;
@@ -896,7 +917,7 @@
       if (event.key === " ") {
         event.preventDefault();
         const on = (Api.num(el.value) || 0) > 0;
-        saveDay(Number(el.dataset.day), el.dataset.field, on ? null : 24, el.dataset.focusKey);
+        saveDay(Number(el.dataset.day), el.dataset.field, on ? offValue(Number(el.dataset.day), el.dataset.field) : 24, el.dataset.focusKey);
       }
     });
     $("mpDaily").addEventListener("keydown", (event) => {

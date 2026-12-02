@@ -297,6 +297,22 @@ test("호기 원단위와 기타 스팀량 — 생산 운휴 날은 호기 몫�
   assert.equal(none.machines[0].machineTon, 6000);
 });
 
+test("제지 3호기 운휴 → 복합보일러도 같은 시간 자동 운휴, 복합 칸을 직접 고르면 그 값이 먼저", () => {
+  const days = { 5: { downPm3: 12 }, 6: { downPm3: 24, idleCombo: 0 }, 7: { downPm3: 24, idleCombo: 6 } };
+  const r = calc.computeMonth({
+    year: 2026, month: 6,
+    machines: { "PM-3": { productionTon: 30000, unit: 2 } },
+    boilers: BOILERS, settings: SETTINGS, days, actuals: {},
+  });
+  assert.equal(r.days[4].manualIdle.COMBO, 12);
+  assert.equal(r.days[4].autoIdle.COMBO, true);
+  assert.equal(r.days[4].runHours.COMBO, 12);
+  assert.equal(r.days[5].manualIdle.COMBO, 0);      // 0 = 그 날은 운휴하지 않음
+  assert.equal(r.days[6].manualIdle.COMBO, 6);      // 직접 고른 시간
+  assert.equal(r.days[6].autoIdle.COMBO, false);
+  assert.equal(r.days[0].manualIdle.COMBO, 0);
+});
+
 test("생산계획이 없는 달 — 실적만 보여 주고 남은 날은 계산하지 않는다", () => {
   const r = calc.computeMonth({
     year: 2026, month: 6, machines: {}, boilers: BOILERS, settings: SETTINGS, days: {},
