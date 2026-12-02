@@ -436,13 +436,10 @@
   }
 
   /**
-   * 운휴 칸을 풀 때 넣을 값. 복합보일러는 제지 3호기 운휴 날 자동으로 운휴가 들어가므로,
-   * 그 날 복합 칸을 풀면 비우지 않고 0(운휴 안 함)으로 저장해 자동 운휴를 막는다.
+   * 운휴 칸을 풀 때 넣을 값.
    */
-  function offValue(day, field) {
-    if (field !== "idleCombo") return null;
-    const row = current.yd.days.get(iso(current.year, current.month, day)) || {};
-    return (num(row.downPm3) || 0) > 0 ? 0 : null;
+  function offValue() {
+    return null;   // 복합 자동 운휴(제지 3호기 운휴)는 풀어도 다시 들어간다 — 빼려면 정비를 넣는다
   }
 
   /** 지금 그 칸에 운휴가 들어가 있는지 (복합 자동 운휴 포함) */
@@ -668,7 +665,7 @@
         if (manual > 0 && status !== "maint") {
           // 일부 시간만 세우면 나머지 시간에 보낸 양을 옆에 같이 보여 준다
           const ran = value > 0.05 ? ` — 나머지 ${fmt0(24 - manual)}시간에 ${fmt0(value)}톤` : "";
-          const auto = x.autoIdle[b.code] ? " — 제지 3호기 운휴로 자동 (지우면 이 날은 운휴하지 않음)" : "";
+          const auto = x.autoIdle[b.code] ? " — 제지 3호기 운휴로 자동 (빼려면 이 날 복합 정비를 넣으세요)" : "";
           const fee = b.idleFee ? " (고정비 발생)" : "";
           let cell = hoursCell(x.day, b.idle, manual, "idle", `${b.label} 자체 운휴 ${fmt0(manual)}시간${fee}${auto}${ran}`);
           if (x.autoIdle[b.code]) cell = cell.replace('class="mp-hours-cell', 'class="mp-hours-auto mp-hours-cell');
@@ -770,24 +767,22 @@
         <td class="computed mp-num">${b.tons > 0.05 ? fmt0(b.tons) : ""}</td>
         <td class="computed mp-num">${b.billTons > 0.05 ? fmt0(b.billTons) : ""}</td>
         <td class="computed mp-num">${money(b.steamCost)}</td>
-        <td class="computed mp-num${b.idleHours > 0 ? " mp-cell-idle" : ""}">${b.idleFee && b.idleHours > 0 ? fmt0(b.idleHours) : ""}</td>
+        <td class="computed mp-num${b.idleHours > 0 ? " mp-cell-idle" : ""}"${b.idleFee ? "" : ' title="고정비 없음"'}>${b.idleHours > 0 ? fmt0(b.idleHours) : ""}</td>
         <td class="computed mp-num">${b.idleFee ? money(b.idleCost) : ""}</td>
         <td class="computed mp-num">${b.extraCost > 0 ? fmt0(b.extraCost) : ""}</td>
         <td class="computed mp-num mp-strong">${b.cost === null ? "단가 없음" : (b.cost > 0 ? fmtN(b.cost / 1e6, 1) : "")}</td>
-        <td class="computed mp-num">${b.costPerTon ? fmt0(b.costPerTon) : ""}</td>
-        <td class="computed mp-left mp-note">${esc(b.notes.join(" · "))}</td>
+        <td class="computed mp-num"${b.notes.length ? ` title="${esc(b.notes.join(" · "))}"` : ""}>${b.costPerTon ? fmt0(b.costPerTon) : ""}</td>
       </tr>`;
     });
     const sum = (pick) => result.boilers.reduce((s, b) => s + (pick(b) || 0), 0);
     rows.push(`<tr class="summary-row"><th>합계</th>
       <td>${fmt0(sum((b) => b.tons) + result.extTons)}</td><td></td><td>${fmt0(sum((b) => b.steamCost))}</td>
-      <td>${blankZero(sum((b) => (b.idleFee ? b.idleHours : 0)))}</td><td>${blankZero(sum((b) => b.idleCost))}</td>
+      <td>${blankZero(sum((b) => b.idleHours))}</td><td>${blankZero(sum((b) => b.idleCost))}</td>
       <td>${blankZero(sum((b) => b.extraCost))}</td>
-      <td>${fmtN(result.costTotal / 1e6, 1)}</td><td>${result.costPerTon ? fmt0(result.costPerTon) : ""}</td>
-      <td class="mp-left">${result.costKnown ? "" : "단가가 없는 항목은 합계에서 빠졌습니다"}</td></tr>`);
+      <td${result.costKnown ? "" : ' title="단가가 없는 항목은 합계에서 빠졌습니다"'}>${fmtN(result.costTotal / 1e6, 1)}</td><td>${result.costPerTon ? fmt0(result.costPerTon) : ""}</td></tr>`);
     $("mpCostTable").innerHTML = `<thead><tr>
       <th>보일러</th><th>스팀량(톤)</th><th>정산량(톤)</th><th>스팀비(원)</th><th>자체<br>운휴(시간)</th><th>운휴 고정비(원)</th>
-      <th>설비개선비(원)</th><th>합계(백만원)</th><th>톤당(원/톤)</th><th>비고</th>
+      <th>설비개선비(원)</th><th>합계(백만원)</th><th>톤당(원/톤)</th>
     </tr></thead><tbody>${rows.join("")}</tbody>`;
     function money(v) {
       if (v === null) return "단가 없음";

@@ -297,8 +297,13 @@ test("호기 원단위와 기타 스팀량 — 생산 운휴 날은 호기 몫�
   assert.equal(none.machines[0].machineTon, 6000);
 });
 
-test("제지 3호기 운휴 → 복합보일러도 같은 시간 자동 운휴, 복합 칸을 직접 고르면 그 값이 먼저", () => {
-  const days = { 5: { downPm3: 12 }, 6: { downPm3: 24, idleCombo: 0 }, 7: { downPm3: 24, idleCombo: 6 } };
+test("제지 3호기 운휴 → 복합보일러도 그 시간만큼 자체 운휴, 정비를 넣어야 빠진다", () => {
+  const days = {
+    5: { downPm3: 12 },
+    6: { downPm3: 24, idleCombo: 0 },          // 0 을 넣어도 자동 운휴는 그대로
+    7: { downPm3: 6, idleCombo: 18 },          // 직접 넣은 시간이 더 길면 그 값
+    8: { downPm3: 24, stopCombo: 24 },         // 정비를 넣으면 자체 운휴에서 빠진다
+  };
   const r = calc.computeMonth({
     year: 2026, month: 6,
     machines: { "PM-3": { productionTon: 30000, unit: 2 } },
@@ -307,10 +312,16 @@ test("제지 3호기 운휴 → 복합보일러도 같은 시간 자동 운휴, 
   assert.equal(r.days[4].manualIdle.COMBO, 12);
   assert.equal(r.days[4].autoIdle.COMBO, true);
   assert.equal(r.days[4].runHours.COMBO, 12);
-  assert.equal(r.days[5].manualIdle.COMBO, 0);      // 0 = 그 날은 운휴하지 않음
-  assert.equal(r.days[6].manualIdle.COMBO, 6);      // 직접 고른 시간
+  assert.equal(r.days[5].manualIdle.COMBO, 24);
+  assert.equal(r.days[6].manualIdle.COMBO, 18);
   assert.equal(r.days[6].autoIdle.COMBO, false);
+  assert.equal(r.days[7].manualIdle.COMBO, 0);
+  assert.equal(r.days[7].status.COMBO, "maint");
   assert.equal(r.days[0].manualIdle.COMBO, 0);
+  // 복합은 고정비가 없어도 자체 운휴시간은 센다 (비용 0)
+  const combo = r.boilers.find((x) => x.code === "COMBO");
+  assert.equal(combo.idleHours, 12 + 24 + 18);
+  assert.equal(combo.idleCost, 0);
 });
 
 test("생산계획이 없는 달 — 실적만 보여 주고 남은 날은 계산하지 않는다", () => {
@@ -342,7 +353,8 @@ test("우리 사정 운휴(일별 표에서 고름) — 그 보일러는 배분�
   const d3 = r.days[2];
   assert.equal(d3.alloc.COMBO, 0);
   assert.equal(d3.status.COMBO, "idle");
-  assert.equal(d3.idleHours.COMBO, 0);                   // 복합은 시간당 고정비가 없다 (보증량 BSC 로 낸다)
+  assert.equal(d3.idleHours.COMBO, 24);                  // 운휴시간은 세지만 복합은 시간당 고정비가 없다 (보증량 BSC 로 낸다)
+  assert.equal(r.boilers.find((x) => x.code === "COMBO").idleCost, 0);
   assert.equal(r.combo.maintHours, 0);                   // 우리 사정이라 보증량을 줄이지 않는다
   // 정비와 같이 고르면 정비가 먼저 — 정비 시간에는 고정비가 없다
   const m = flatMonth(2100, { days: { 1: { stopWaste2: 24, idleWaste2: 24 } } });

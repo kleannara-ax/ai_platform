@@ -246,8 +246,10 @@
         availHours[b.code] = 24 - clampHours(row[b.stop]);
         let idleValue = row[b.idle];
         autoIdle[b.code] = false;
-        // 제지 3호기가 운휴하면 보통 복합보일러도 같은 시간 세운다. 복합 칸을 직접 고르면(0 = 운휴 안 함 포함) 그 값이 먼저다.
-        if (b.code === "COMBO" && num(idleValue) === null && clampHours(row.downPm3) > 0) {
+        // 제지 3호기가 운휴하면 복합보일러도 그 시간만큼 자체 운휴한다 (직접 넣은 시간과 둘 중 큰 값).
+        // 빼려면 그 날 복합 정비를 넣는다 — 정비가 자체 운휴보다 먼저다.
+        // 실적일은 실제로 돌린 양이 있으므로 자동으로 넣지 않는다.
+        if (b.code === "COMBO" && !actual && clampHours(row.downPm3) > clampHours(idleValue)) {
           idleValue = row.downPm3;
           autoIdle[b.code] = true;
         }
@@ -282,7 +284,8 @@
         const ranHours = b.code === "FLUID" ? fluidRunHours : 0;
         // 고른 자체 운휴시간 + 스팀을 받지 않은 나머지 시간
         const auto = b.idleFee && alloc[b.code] <= EPS ? Math.max(0, runHours[b.code] - ranHours) : 0;
-        let idle = b.idleFee ? manualIdle[b.code] + auto : 0;
+        // 고정비가 없는 보일러(복합 · LNG)도 직접 고른 · 자동 자체 운휴시간은 센다 (비용은 0)
+        let idle = b.idleFee ? manualIdle[b.code] + auto : manualIdle[b.code];
         // 실적일: 도급내역에 운휴시간이 적혀 있으면 그 값이 실제 정산이다. 이 화면에서 정비로 고른 시간은 그래도 뺀다.
         const recorded = b.idleFee ? num(recordedIdle[b.code]) : null;
         idleRecorded[b.code] = recorded !== null;
