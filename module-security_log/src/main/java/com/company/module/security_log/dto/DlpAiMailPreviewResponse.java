@@ -37,6 +37,10 @@ public class DlpAiMailPreviewResponse {
         private String toAddr;
         /** 주소를 만들 수 없는 이유 */
         private String addrError;
+        /** 자동으로 만든 주소 (아이디@회사 메일 도메인, 못 만들면 null) */
+        private String autoAddr;
+        /** toAddr 가 직접 입력해 저장한 주소인지 */
+        private boolean savedAddr;
         private String subject;
         private String body;
         /** 이 달 이 사람에게 보낸(성공) 횟수 · 마지막 보낸 일시 */
