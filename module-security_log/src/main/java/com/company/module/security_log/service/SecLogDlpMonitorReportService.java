@@ -275,10 +275,13 @@ public class SecLogDlpMonitorReportService {
                     .autoApproval(m.approval()).autoReason(m.reason()).autoNote(m.note())
                     .source(manual ? "MANUAL" : m.check() ? "CHECK" : "LEDGER").needConfirm(m.confirm()).build();
         }).toList();
+        int allUsers = users.size();
+        // 목록 = 승인 기간 밖 사용(대장에 없음·기간 밖·확인 필요) + 담당자가 직접 고른 사람 (직접 '승인'으로 바꿔도 그 달 화면엔 남김)
+        users = users.stream().filter(u -> !"승인".equals(u.getAutoApproval()) || u.getManual1() != null).toList();
         long unapproved = users.stream().filter(u -> !"승인".equals(u.getValue1())).count();
         return DlpReportDataResponse.Kakao.builder()
                 .depts(depts).orderSaved(!divOrder.isEmpty() || !deptOrder.isEmpty()).userTotal(ledgerUsers).basisDate(basis).headcountTotal(headTotal)
-                .users(users).unapprovedCount(unapproved).eventCount(ev).build();
+                .users(users).allUserCount(allUsers).unapprovedCount(unapproved).eventCount(ev).build();
     }
 
     /**
