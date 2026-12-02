@@ -75,7 +75,9 @@ public class SecLogDlpMonitorReportService {
     public static final String AGENT_KEY = "FILE";
 
     public static final List<String> APPROVAL = List.of("승인", "미승인");
-    public static final List<String> OFFLINE_ACTIONS = List.of("조치완료", "휴직 및 퇴사", "미조치 및 보류");
+    public static final List<String> OFFLINE_ACTIONS = List.of("조치완료", "휴직", "퇴사", "미조치 및 보류");
+    /** 예전 조치 구분 값 (휴직·퇴사로 나누기 전) - 새로 고를 수 없음, 이미 저장된 값은 그대로 두고 '다시 선택 필요'로 셈 */
+    public static final String OFFLINE_LEGACY = "휴직 및 퇴사";
     public static final List<String> RISKS = List.of("상", "중", "하");
     private static final Set<String> SECTIONS = Set.of(S_USB, S_KAKAO, S_HEAD, S_REINSTALL, S_OFFLINE, S_AI, S_DIV_ORDER, S_DEPT_ORDER);
 
@@ -373,6 +375,8 @@ public class SecLogDlpMonitorReportService {
         long done = 0;
         long leave = 0;
         long pending = 0;
+        long quit = 0;
+        long reselect = 0;
         int rank = 0;
         for (SecLogDlpPrivacyiRow r : rows) {
             String key = "R" + r.getRowNo() + "|" + nz(r.getUserId()) + "|" + nz(r.getUserName());
@@ -388,8 +392,12 @@ public class SecLogDlpMonitorReportService {
                 }
                 if ("조치완료".equals(v1)) {
                     done++;
-                } else if ("휴직 및 퇴사".equals(v1)) {
+                } else if ("휴직".equals(v1)) {
                     leave++;
+                } else if ("퇴사".equals(v1)) {
+                    quit++;
+                } else if (OFFLINE_LEGACY.equals(v1)) {
+                    reselect++;
                 } else {
                     pending++;
                 }
@@ -398,7 +406,7 @@ public class SecLogDlpMonitorReportService {
         return DlpReportDataResponse.PrivacyiList.builder()
                 .fileName(!rows.isEmpty() ? rows.get(0).getFileName()
                         : items.containsKey(S_AGENT + "|" + AGENT_KEY) ? items.get(S_AGENT + "|" + AGENT_KEY).getValue2() : null).rows(out)
-                .longOffline(longOff).actionDone(done).leaveOrQuit(leave).pending(pending).build();
+                .longOffline(longOff).actionDone(done).leave(leave).quit(quit).reselect(reselect).pending(pending).build();
     }
 
     // ---- 7·8. 생성형 AI
@@ -560,9 +568,13 @@ public class SecLogDlpMonitorReportService {
             }
             String v1 = blank(i.getValue1());
             String v2 = blank(i.getValue2());
-            checkValue(section, v1);
             String key = i.getItemKey().trim();
             SecLogDlpReportItem it = itemRepository.findByTargetYmAndSectionAndItemKey(targetYm, section, key).orElse(null);
+            // 예전 값 '휴직 및 퇴사' 는 이미 저장된 줄을 그대로 다시 보낼 때만 허용 (다른 칸 저장 시 오류 방지, 새로 고를 수는 없음)
+            boolean keepLegacy = S_OFFLINE.equals(section) && OFFLINE_LEGACY.equals(v1) && it != null && OFFLINE_LEGACY.equals(it.getValue1());
+            if (!keepLegacy) {
+                checkValue(section, v1);
+            }
             if (it == null) {
                 if (v1 == null && v2 == null) {
                     continue;
@@ -587,7 +599,7 @@ public class SecLogDlpMonitorReportService {
             }
             case S_OFFLINE -> {
                 if (!OFFLINE_ACTIONS.contains(v1)) {
-                    throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "조치 구분은 조치완료 / 휴직 및 퇴사 / 미조치 및 보류 중 하나입니다.");
+                    throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "조치 구분은 조치완료 / 휴직 / 퇴사 / 미조치 및 보류 중 하나입니다.");
                 }
             }
             case S_AI -> {

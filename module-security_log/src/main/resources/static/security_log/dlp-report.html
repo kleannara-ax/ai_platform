@@ -146,6 +146,13 @@
   const dis = canWrite ? '' : 'disabled';
   const person = (n, id) => `${esc(n || '-')}${id ? `<div class="lr-r-sub mono">${esc(id)}</div>` : ''}`;
   const sel = (sec, key, opts, v, label) => `<select class="form-select form-select-sm rp-in" data-sec="${sec}" data-key="${esc(key)}" data-f="v1" aria-label="${label}" ${dis}><option value="">선택</option>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  // 장기 미접속 조치 구분: 예전 값 '휴직 및 퇴사' 는 그대로 보여 주고(저장해도 유지) 빨간 '다시 선택 필요'
+  const OFF_LEGACY = '휴직 및 퇴사';
+  const offSel = (r) => r.value1 === OFF_LEGACY
+    ? sel('PI_OFFLINE', r.itemKey, ['조치완료', '휴직', '퇴사', '미조치 및 보류'], r.value1, '조치 구분')
+        .replace('<option value="">선택</option>', `<option value="">선택</option><option value="${OFF_LEGACY}" selected>${OFF_LEGACY} (예전 값)</option>`)
+      + '<div class="lr-r-sub rp-red"><i class="fas fa-exclamation-circle"></i> 휴직/퇴사 다시 선택 필요</div>'
+    : sel('PI_OFFLINE', r.itemKey, ['조치완료', '휴직', '퇴사', '미조치 및 보류'], r.value1, '조치 구분');
   // 카카오톡 사전승인: 첫 칸 = 승인 대장 자동 판정 (값 없음 = 저장 안 함), 승인/미승인 = 직접 선택
   const kkSel = (p) => {
     const auto = p.autoApproval || '확인 필요';
@@ -279,10 +286,11 @@
     const off = d.offline;
     $('offFile').innerHTML = off.fileName ? `<i class="fas fa-file-excel"></i> ${esc(off.fileName)}` : '목록 파일 없음';
     $('offCnt').textContent = `(총 ${off.rows.length}명)`;
-    $('offKpi').innerHTML = kpi([['장기 미접속 (7일 이상)', off.longOffline, 'navy'], ['조치완료', off.actionDone], ['휴직 및 퇴사', off.leaveOrQuit], ['미조치 및 보류', off.pending, 'red']]);
+    $('offKpi').innerHTML = kpi([['장기 미접속 (7일 이상)', off.longOffline, 'navy'], ['조치완료', off.actionDone], ['휴직', off.leave], ['퇴사', off.quit], ['미조치 및 보류', off.pending, 'red']])
+      + (off.reselect ? `<p class="rp-reselect"><i class="fas fa-exclamation-circle"></i> 휴직/퇴사 다시 선택 필요 ${fmtNum(off.reselect)}명 — 예전 값 '휴직 및 퇴사' 로 저장된 줄, 위 숫자에 포함 안 됨 → 아래 목록에서 휴직 또는 퇴사로 다시 골라 [입력 저장]</p>` : '');
     $('offBody').innerHTML = off.rows.length ? off.rows.map(r => `<tr><td class="rp-auto">${r.rank}</td><td class="rp-auto">${esc(r.deptName || '-')}</td><td class="rp-auto">${person(r.userName, r.userId)}</td>
         <td class="rp-auto">${esc(r.eventAt || '-')}</td><td class="rp-auto">${r.offlineDays == null ? '-' : r.offlineDays + '일'}</td>
-        <td>${sel('PI_OFFLINE', r.itemKey, ['조치완료', '휴직 및 퇴사', '미조치 및 보류'], r.value1, '조치 구분')}</td><td>${inp('PI_OFFLINE', r.itemKey, r.value2, '조치 내용')}</td></tr>`).join('') : empty(7, off.fileName ? '해당 없음' : '장기 미접속 목록 파일을 올리면 표시');
+        <td>${offSel(r)}</td><td>${inp('PI_OFFLINE', r.itemKey, r.value2, '조치 내용')}</td></tr>`).join('') : empty(7, off.fileName ? '해당 없음' : '장기 미접속 목록 파일을 올리면 표시');
 
     const a = d.ai;
     $('aiCnt').textContent = `(생성형 AI 업로드 ${fmtNum(a.eventCount)}건)`;
