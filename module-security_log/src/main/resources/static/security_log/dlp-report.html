@@ -121,7 +121,7 @@
     <!-- 06 생성형 AI 업로드 파일 -->
     <section class="lr-rules rp-sec" aria-labelledby="secAiF">
       <h3 class="lr-rules-title" id="secAiF"><span class="rp-no">06</span> 생성형 AI 업로드 파일 내역 (이용 빈도 상위 10명)</h3>
-      <div class="table-responsive"><table class="table rp-tbl align-middle" id="aiUserTbl"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>보안 위험도</th><th>주요 업로드 파일 이름</th><th>사용 서비스</th></tr></thead><tbody id="aiUserBody"></tbody></table></div>
+      <div class="table-responsive"><table class="table rp-tbl align-middle" id="aiUserTbl"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>보안 위험도</th><th>판정 이유</th><th>주요 업로드 파일 이름</th><th>사용 서비스</th></tr></thead><tbody id="aiUserBody"></tbody></table></div>
       <ul class="rp-note-list">
         <li><b class="rp-red">상</b>: 회사명 등 식별정보가 포함된 업무 관련 파일</li>
         <li><b>중</b>: 업무 관련 파일이나 회사 식별정보가 없는 경우</li>
@@ -303,9 +303,9 @@
     $('aiDeptBody').innerHTML = a.depts.length ? a.depts.map(r => `<tr><td>${r.rank}</td><td>${esc(r.deptName)}</td><td>${fmtNum(r.count)}</td><td>${esc(r.mainService || '-')}</td></tr>`).join('') : empty(4);
     $('aiNote').textContent = `판정: 유출 로그 '상세 내용' 맨 앞이 'URL: 주소'인 줄만, 그 주소를 주요 생성형 AI 서비스 ${d.aiCatalogSize}종 목록과 대조해 1줄 = 1건 (ChatGPT·Gemini·Claude·Copilot·Perplexity·DeepSeek·뤼튼·CLOVA X 등)`;
     $('aiUserBody').innerHTML = a.users.length ? a.users.map(r => `<tr><td class="rp-auto">${esc(r.deptName || '-')}</td><td class="rp-auto">${person(r.userName, r.userId)}</td><td class="rp-auto">${fmtNum(r.count)}</td>
-        <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}
-          <div class="lr-r-sub rp-risk-why" title="${esc(riskWhy(r))}"><b>${r.riskManual ? '직접 지정' : '자동 제안'}</b> · ${esc(r.riskManual ? `자동 제안 ${r.riskSuggested}: ${r.riskReason || ''}` : (r.riskReason || ''))}</div></td>
-        <td class="rp-auto rp-files">${(r.files || []).length ? r.files.map(f => `<div class="rp-file-line" title="${esc(f)}">${esc(f)}</div>`).join('') : '-'}</td><td class="rp-auto">${esc((r.services || []).join(', '))}</td></tr>`).join('') : empty(6);
+        <td>${sel('AI_USER', r.itemKey, ['상', '중', '하'], r.riskManual ? r.risk : '', '보안 위험도').replace('<option value="">선택</option>', `<option value="">제안: ${r.riskSuggested}</option>`)}</td>
+        <td class="rp-auto rp-risk-why" title="${esc(riskWhy(r))}">${esc(riskWhy(r)) || '-'}</td>
+        <td class="rp-auto rp-files">${(r.files || []).length ? r.files.map(f => `<div class="rp-file-line" title="${esc(f)}">${esc(f)}</div>`).join('') : '-'}</td><td class="rp-auto">${esc((r.services || []).join(', '))}</td></tr>`).join('') : empty(7);
     if (!canWrite) document.querySelectorAll('#rpBody .rp-in').forEach(e => { e.disabled = true; });
   }
 
