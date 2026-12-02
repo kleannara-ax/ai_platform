@@ -1136,3 +1136,7 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .rp-save-stat{font-size:11.5px;color:#6b7280;white-space:nowrap}
 .rp-save-stat.is-busy{color:#6366f1}
 .rp-save-stat.is-err{color:#c00000;font-weight:700}
+
+/* 보고서 작성: 마지막 저장 시각을 [입력 저장] 버튼 바로 아래에 */
+.rp-save-wrap{position:relative;display:flex;flex-direction:column;align-items:center}
+.rp-save-wrap .rp-save-stat{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;font-size:11px;line-height:1.2}
