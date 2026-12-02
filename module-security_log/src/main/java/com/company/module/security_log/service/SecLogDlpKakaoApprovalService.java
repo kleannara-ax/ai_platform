@@ -171,13 +171,13 @@ public class SecLogDlpKakaoApprovalService {
 
     /**
      * 연장 등록 판정: 줄마다 '빈 날 없이 이어지는 다음 기간'의 시작일 (없으면 맵에 없음)
-     * - 같은 사람(부서+이름)의 퇴사 아닌 다른 줄 중 시작일 ≤ 이 줄 종료일 + 1일 이고 종료일 > 이 줄 종료일 인 줄
+     * - 같은 사람(사업부+부서+이름, 등록 막기와 같은 기준 {@link #fullKey})의 퇴사 아닌 다른 줄 중 시작일 ≤ 이 줄 종료일 + 1일 이고 종료일 > 이 줄 종료일 인 줄
      * - 그런 줄이 여러 개면 시작일이 가장 이른 줄
      */
     static Map<Long, LocalDate> nextStarts(List<SecLogDlpKakaoApproval> all) {
         Map<String, List<SecLogDlpKakaoApproval>> byPerson = new HashMap<>();
         all.stream().filter(a -> !a.isRetired())
-                .forEach(a -> byPerson.computeIfAbsent(personKey(a.getDeptName(), a.getUserName()), k -> new ArrayList<>()).add(a));
+                .forEach(a -> byPerson.computeIfAbsent(fullKey(a.getDivisionName(), a.getDeptName(), a.getUserName()), k -> new ArrayList<>()).add(a));
         Map<Long, LocalDate> out = new HashMap<>();
         for (List<SecLogDlpKakaoApproval> list : byPerson.values()) {
             for (SecLogDlpKakaoApproval a : list) {
