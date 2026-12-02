@@ -7,7 +7,9 @@ import com.company.module.security_log.dto.DlpAiMailSendRequest;
 import com.company.module.security_log.dto.DlpReportDataResponse;
 import com.company.module.security_log.entity.SecLogDlpAiMailLog;
 import com.company.module.security_log.entity.SecLogDlpMailRule;
+import com.company.module.security_log.entity.SecLogDlpUserMailAddr;
 import com.company.module.security_log.repository.SecLogDlpAiMailLogRepository;
+import com.company.module.security_log.repository.SecLogDlpUserMailAddrRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -30,7 +32,8 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>대상: 고른 달의 DLP 보고서 06 생성형 AI 업로드 파일 내역(이용 빈도 상위 10명) 중 보안 위험도 '상'
  *       (직접 지정 값 우선, 없으면 자동 제안 값 - 보고서 화면과 같은 계산)</li>
- *   <li>받는 사람: 본인 1명당 1통 - 아이디에 @ 가 있으면 그대로, 없으면 아이디@회사 메일 도메인(첫 번째)</li>
+ *   <li>받는 사람: 본인 1명당 1통 - 창에서 직접 고친 주소 → 저장된 주소(sec_log_dlp_user_mail_addr) → 아이디@회사 메일 도메인(첫 번째, 아이디에 @ 있으면 그대로)</li>
+ *   <li>직접 고친 주소는 보낼 때 사람별로 저장 (다음 달 창에 자동으로 채움), 자동 주소와 같으면 저장 안 함</li>
  *   <li>회사 밖 주소·아이디 없음은 보내지 않음 · 참조는 규칙의 참조 칸</li>
  *   <li>자동 발송 없음 · 같은 사람에게 다시 보내기 가능 (보낼 때마다 기록 1행)</li>
  * </ul>
@@ -48,6 +51,7 @@ public class SecLogDlpAiMailService {
     private final SecLogDlpMailRuleService ruleService;
     private final SecLogDlpMailServerService mailServer;
     private final SecLogDlpAiMailLogRepository logRepository;
+    private final SecLogDlpUserMailAddrRepository addrRepository;
     private final ReentrantLock sendLock = new ReentrantLock();
 
     /** 보내기 전 미리보기 (대상자·주소·채운 제목·본문·이 달 보낸 횟수) */
@@ -60,12 +64,20 @@ public class SecLogDlpAiMailService {
         logRepository.findByTargetYmAndDeletedYnOrderByTryAtAsc(targetYm, SecLogConstants.DELETED_N)
                 .forEach(l -> logs.computeIfAbsent(l.getUserKey(), k -> new ArrayList<>()).add(l));
         List<String> domains = mailServer.effectiveDomains();
+        Map<String, String> saved = new HashMap<>();
+        List<String> keys = top.stream().map(DlpReportDataResponse.AiUserRow::getItemKey).toList();
+        if (!keys.isEmpty()) {
+            addrRepository.findByUserKeyInAndDeletedYn(keys, SecLogConstants.DELETED_N).forEach(a -> saved.put(a.getUserKey(), a.getMailAddr()));
+        }
         List<DlpAiMailPreviewResponse.Target> targets = new ArrayList<>();
         for (DlpReportDataResponse.AiUserRow u : top) {
             if (!HIGH.equals(u.getRisk())) {
                 continue;
             }
-            String[] addr = address(u.getUserId(), domains);
+            String[] auto = address(u.getUserId(), domains);
+            String savedAddr = saved.get(u.getItemKey());
+            // 저장된 주소가 있으면 먼저 (그 사이 회사 도메인이 바뀌었으면 검사에 걸려 이유 표시)
+            String[] addr = savedAddr != null ? check(savedAddr, domains) : auto;
             Map<String, String> v = values(targetYm, u);
             List<SecLogDlpAiMailLog> ls = logs.getOrDefault(u.getItemKey(), List.of());
             int sent = (int) ls.stream().filter(l -> SecLogDlpAiMailLog.SENT.equals(l.getSendStatus())).count();
@@ -74,7 +86,7 @@ public class SecLogDlpAiMailService {
             targets.add(DlpAiMailPreviewResponse.Target.builder()
                     .userKey(u.getItemKey()).deptName(u.getDeptName()).userName(u.getUserName()).userId(u.getUserId())
                     .count(u.getCount()).risk(u.getRisk()).riskManual(u.isRiskManual()).riskReason(SecLogDlpLeakReportService.riskWhy(u))
-                    .toAddr(addr[0]).addrError(addr[1])
+                    .toAddr(addr[0]).addrError(addr[1]).autoAddr(auto[0]).savedAddr(savedAddr != null)
                     .subject(r == null ? null : SecLogDlpMailRuleService.cut(fill(r.getSubjectTpl(), v), 500))
                     .body(r == null ? null : SecLogDlpMailRuleService.cut(fill(r.getBodyTpl(), v), 4000))
                     .sentCount(sent).lastSentAt(lastSent)
@@ -110,6 +122,8 @@ public class SecLogDlpAiMailService {
             Map<String, DlpAiMailPreviewResponse.Target> byKey = new LinkedHashMap<>();
             p.getTargets().forEach(t -> byKey.put(t.getUserKey(), t));
             List<String> outsideCc = ruleService.outsideAddrs(r.getCcAddrs());
+            List<String> domains = mailServer.effectiveDomains();
+            Map<String, String> typed = q.getToAddrs() == null ? Map.of() : q.getToAddrs();
             int ok = 0;
             int fail = 0;
             int skip = 0;
@@ -120,18 +134,33 @@ public class SecLogDlpAiMailService {
                     skip++;
                     continue;
                 }
-                String err;
-                if (t.getToAddr() == null) {
+                String to = t.getToAddr();
+                String err = null;
+                String in = typed.get(key);
+                if (StringUtils.hasText(in)) {
+                    // 창에서 직접 입력한 주소: 형식·회사 도메인 검사 후 사람별로 저장 (자동 주소와 같으면 저장 안 함)
+                    String[] c = check(in.trim(), domains);
+                    if (c[0] == null) {
+                        to = null;
+                        err = c[1];
+                    } else {
+                        to = c[0];
+                        saveAddr(t, to, userId);
+                    }
+                } else if (to == null) {
                     err = t.getAddrError();
+                }
+                if (err != null) {
+                    // 주소 문제 - 보내지 않고 실패로 기록
                 } else if (!outsideCc.isEmpty()) {
                     err = "참조에 회사 밖 주소라 보내지 않음: " + String.join(", ", outsideCc);
                 } else {
-                    err = ruleService.send(sender, t.getToAddr(), r.getCcAddrs(), t.getSubject(), t.getBody());
+                    err = ruleService.send(sender, to, r.getCcAddrs(), t.getSubject(), t.getBody());
                 }
                 logRepository.save(SecLogDlpAiMailLog.builder()
                         .mailRuleId(r.getMailRuleId()).targetYm(q.getTargetYm()).userKey(t.getUserKey()).userId(t.getUserId())
                         .deptName(t.getDeptName()).userName(t.getUserName()).risk(t.getRisk())
-                        .toAddr(t.getToAddr() == null ? "(주소 없음)" : t.getToAddr()).ccAddrs(r.getCcAddrs())
+                        .toAddr(to == null ? (StringUtils.hasText(in) ? cutAddr(in.trim()) : "(주소 없음)") : to).ccAddrs(r.getCcAddrs())
                         .subject(t.getSubject()).body(t.getBody())
                         .error(err == null ? null : SecLogDlpMailRuleService.cut(err, 1000)).createdBy(userId).build());
                 if (err == null) {
@@ -166,13 +195,42 @@ public class SecLogDlpAiMailService {
         } else {
             a = id + "@" + domains.get(0);
         }
-        if (!EMAIL.matcher(a).matches()) {
-            return new String[]{null, "메일 주소 형식이 아님: " + a};
+        return check(a, domains);
+    }
+
+    /** 주소 검사 (형식 · 회사 메일 도메인) - [0] 주소, [1] 안 되는 이유 */
+    static String[] check(String a, List<String> domains) {
+        if (a.length() > 200 || !EMAIL.matcher(a).matches()) {
+            return new String[]{null, "메일 주소 형식이 아님: " + cutAddr(a)};
+        }
+        if (domains.isEmpty()) {
+            return new String[]{null, "회사 메일 도메인 미설정 (메일 서버 설정에서 입력)"};
         }
         if (!domains.contains(a.substring(a.lastIndexOf('@') + 1).toLowerCase(Locale.ROOT))) {
-            return new String[]{null, "회사 밖 주소라 보내지 않음: " + a};
+            return new String[]{null, "회사 밖 주소라 보내지 않음: " + a + " (회사 메일 @" + String.join(", @", domains) + " 만 가능)"};
         }
         return new String[]{a, null};
+    }
+
+    private static String cutAddr(String a) {
+        return SecLogDlpMailRuleService.cut(a, 200);
+    }
+
+    /** 직접 입력한 주소 저장 (자동 주소와 같으면 저장해 둔 값을 지워 자동으로 돌아감) */
+    private void saveAddr(DlpAiMailPreviewResponse.Target t, String to, Long userId) {
+        SecLogDlpUserMailAddr a = addrRepository.findByUserKey(t.getUserKey()).orElse(null);
+        if (to.equalsIgnoreCase(String.valueOf(t.getAutoAddr()))) {
+            if (a != null && "N".equals(a.getDeletedYn())) {
+                a.delete(userId);
+            }
+            return;
+        }
+        if (a == null) {
+            addrRepository.save(SecLogDlpUserMailAddr.builder().userKey(t.getUserKey()).userId(t.getUserId())
+                    .deptName(t.getDeptName()).userName(t.getUserName()).mailAddr(to).createdBy(userId).build());
+        } else {
+            a.change(to, t.getUserId(), t.getDeptName(), t.getUserName(), userId);
+        }
     }
 
     private static Map<String, String> values(String ym, DlpReportDataResponse.AiUserRow u) {

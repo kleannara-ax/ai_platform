@@ -1153,3 +1153,8 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .am-sel{margin-right:auto;font-size:.85rem;color:#475569}
 .ma-manual{background:#eef2ff;color:#4338ca}
 .ma-ai-row{background:#fafaff}
+#aiMailModal td.am-addr-cell{min-width:230px}
+#aiMailModal .am-addr{font-size:.82rem}
+#aiMailModal .am-addr-err{font-size:.75rem;font-weight:600;margin-top:2px}
+#aiMailModal .am-addr-err:empty{display:none}
+#aiMailModal .am-addr-note{font-size:.72rem}
