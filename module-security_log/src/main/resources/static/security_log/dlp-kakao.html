@@ -101,6 +101,27 @@
   const orgErr = (r) => `<div class="kk-org-err" title="${esc(r.orgError)}"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> 목록에 없음</div>`;
   if (canWrite) { $('lgAddBtn').classList.remove('hidden'); $('lgImportBtn').classList.remove('hidden'); }
 
+  // 사람(부서+이름, 괄호 안 표기·띄어쓰기 무시)별: cur = 오늘 쓰는 줄 중 종료일이 가장 늦은 줄, before = 시작 전 줄 있음
+  const pk = (r) => ((r.deptName || '').replace(/\(.*?\)|\[.*?\]/g, '') + '|' + (r.userName || '')).replace(/\s+/g, '').toLowerCase();
+  function peopleOf(rows) {
+    const ppl = new Map();
+    rows.forEach(r => {
+      const p = ppl.get(pk(r)) || { cur: null, before: false }; ppl.set(pk(r), p);
+      if (r.state === 'ACTIVE' || r.state === 'EXPIRING') { if (!p.cur || r.endDate > p.cur.endDate) p.cur = r; }
+      else if (r.state === 'BEFORE') p.before = true;
+    });
+    return ppl;
+  }
+  // 상태 거르기 = 위 카드와 같은 사람 기준 (현재 사용중 · 7일 내 만료 · 시작 전), 그 외 상태는 줄 기준
+  // · 최신 건만 켜짐: 현재 사용중·7일 내 만료 = 그 사람의 오늘 쓰는 줄 1줄 (다음 기간을 미리 등록해 둔 사람도 보임)
+  function stateMatch(r, stf, latest) {
+    if (!stf) return !latest || r.latestYn === 'Y';
+    const p = (lg.ppl && lg.ppl.get(pk(r))) || { cur: null, before: false };
+    if (stf === 'ACTIVE') return !!p.cur && (latest ? r === p.cur : (r.state === 'ACTIVE' || r.state === 'EXPIRING'));
+    if (stf === 'EXPIRING') return !!p.cur && p.cur.state === 'EXPIRING' && (latest ? r === p.cur : r.state === 'EXPIRING');
+    if (stf === 'BEFORE') return !p.cur && p.before && (latest ? r.latestYn === 'Y' : r.state === 'BEFORE');
+    return r.state === stf && (!latest || r.latestYn === 'Y');
+  }
   async function loadLedger() {
     loading(true);
     try {
@@ -110,13 +131,7 @@
       // · 오늘 쓰고 있는 줄(사용 중·7일 내 만료)이 하나라도 있으면 현재 사용중 (다음 기간을 미리 등록해 둔 사람 포함)
       //   그중 오늘 쓰는 줄의 종료일이 가장 늦은 줄이 7일 내 만료면 '7일 내 만료'
       // · 오늘 쓰는 줄이 없고 시작 전 줄이 있으면 시작 전
-      const pk = (r) => ((r.deptName || '').replace(/\(.*?\)|\[.*?\]/g, '') + '|' + (r.userName || '')).replace(/\s+/g, '').toLowerCase();
-      const ppl = new Map();
-      (d.rows || []).forEach(r => {
-        const p = ppl.get(pk(r)) || { cur: null, before: false }; ppl.set(pk(r), p);
-        if (r.state === 'ACTIVE' || r.state === 'EXPIRING') { if (!p.cur || r.endDate > p.cur.endDate) p.cur = r; }
-        else if (r.state === 'BEFORE') p.before = true;
-      });
+      const ppl = lg.ppl = peopleOf(d.rows || []);
       const lc = { ACTIVE: 0, EXPIRING: 0, BEFORE: 0 };
       ppl.forEach(p => { if (p.cur) lc[p.cur.state]++; else if (p.before) lc.BEFORE++; });
       $('lgKpi').innerHTML = kpi([['현재 사용중', lc.ACTIVE + lc.EXPIRING, '', lc.EXPIRING ? `7일 내 만료 ${fmtNum(lc.EXPIRING)} 포함` : ''], ['7일 내 만료', lc.EXPIRING, 'red'], ['시작 전', lc.BEFORE]].concat(d.orgErrorCount ? [['사업부·부서 목록에 없음', d.orgErrorCount, 'red']] : []));
@@ -161,7 +176,7 @@
   function renderLedger() {
     const q = $('lgQ').value.trim().toLowerCase(), stf = $('lgState').value, latest = $('lgLatest').checked;
     // 정렬: 신청 종료일 늦은 순 → 시작일 늦은 순 → 나중 등록 순
-    const list = (lg.d.rows || []).filter(r => (!stf || r.state === stf || (stf === 'ACTIVE' && r.state === 'EXPIRING')) && (!latest || r.latestYn === 'Y')
+    const list = (lg.d.rows || []).filter(r => stateMatch(r, stf, latest)
       && (!q || [r.divisionName, r.deptName, r.userName, r.approvalDocNo].some(v => (v || '').toLowerCase().includes(q))))
       .sort((a, b) => b.endDate.localeCompare(a.endDate) || b.startDate.localeCompare(a.startDate) || b.kakaoApprovalId - a.kakaoApprovalId);
     $('lgCnt').textContent = `${fmtNum(list.length)}건 / 전체 ${fmtNum((lg.d.rows || []).length)}건`;
