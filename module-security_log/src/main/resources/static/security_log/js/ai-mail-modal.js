@@ -4,6 +4,7 @@
  * - 관리자(ADMIN)만 사용, 서버도 같은 권한으로 막음
  * - 대상 = 고른 달 보고서 06 상위 10명 중 보안 위험도 '상' (직접 지정 값 우선, 없으면 자동 제안)
  * - 받는 사람 = 본인 1명당 1통 · 칸에 직접 입력 가능 (처음 값 = 저장된 주소 → 아이디@회사 메일 도메인), 보내면 사람별로 저장
+ * - 저장된 주소는 칸 아래 [저장 주소 지우기]로 지움 (그 사람 칸만 자동 주소 / 빈 칸으로, 다른 사람이 입력 중인 값은 그대로)
  * - 회사 메일 도메인 주소만 (형식·도메인을 입력할 때 바로 검사, 서버도 한 번 더 검사), 자동 발송 없음, 다시 보내기 가능
  * - 필요: bootstrap.bundle.js, js/seclog.js
  */
@@ -45,7 +46,7 @@
         <ul class="rp-note-list">
           <li>대상 = 고른 달 보고서 <b>06 생성형 AI 업로드 파일 내역(상위 10명) 중 보안 위험도 '상'</b> (직접 지정 값 우선, 없으면 자동 제안)</li>
           <li>받는 사람 = <b>본인 1명당 1통</b> · 칸에 <b>직접 입력·수정 가능</b> (처음 값 = 저장된 주소, 없으면 아이디@회사 메일 도메인) · <b>회사 메일만</b> 가능, 형식·도메인이 틀리면 빨간 글씨로 알리고 보내지 않음</li>
-          <li>직접 고친 주소는 <b>보낼 때 사람별로 저장</b> → 다음 달 창에 자동으로 채움 (자동 주소로 다시 고쳐 보내면 저장한 값은 지워짐) · 오타가 나면 다른 사람에게 갈 수 있으니 확인 창에서 주소를 꼭 확인</li>
+          <li>직접 고친 주소는 <b>보낼 때 사람별로 저장</b> → 다음 달 창에 자동으로 채움 · 지우려면 칸 아래 <b>[저장 주소 지우기]</b> (자동 주소로 다시 고쳐 보내도 지워짐) · 오타가 나면 다른 사람에게 갈 수 있으니 확인 창에서 주소를 꼭 확인</li>
           <li>자동으로 보내지 않음 · 이미 보낸 사람도 다시 보낼 수 있음 · 제목·본문·참조는 DLP 관리 &gt; 메일 알림 관리 &gt; '생성형 AI 위험도 상 알림' [수정]에서 변경</li>
         </ul>
       </div>
@@ -87,6 +88,24 @@
       alert(`받는 사람: ${to || '(주소 없음)'}${st.d.ccAddrs ? '\n참조: ' + st.d.ccAddrs : ''}\n제목: ${t.subject}\n\n${t.body}`);
     };
     $('amSend').onclick = send;
+    // 저장 주소 지우기: 확인 → 서버에서 지움 → 그 사람 칸만 자동 주소(없으면 빈 칸)로 바꾸고 다시 검사
+    $('amBody').addEventListener('click', async (e) => {
+      const b = e.target.closest('.am-addr-del'); if (!b) return;
+      const { api, toast } = SECLOG;
+      const t = st.d.targets[+b.dataset.i];
+      if (!confirm(`'${t.userName}' 의 저장된 주소(${t.toAddr || '-'})를 지울까?\n\n지우면 ${t.autoAddr ? `자동 주소 ${t.autoAddr}` : '빈 칸 (아이디가 없어 자동 주소를 만들 수 없음)'}으로 돌아감 · 보낸 기록은 그대로`)) return;
+      b.disabled = true;
+      try {
+        await api(`/dlp-leak/ai-mail/addr?userKey=${encodeURIComponent(t.userKey)}`, { method: 'DELETE' });
+        t.savedAddr = false; t.toAddr = t.autoAddr || null; t.addrError = t.autoError || null;
+        const inp = b.closest('td').querySelector('.am-addr');
+        inp.value = t.autoAddr || '';
+        b.remove();
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!inp.value) b.closest('tr')?.querySelector('.am-addr-err')?.replaceChildren();
+        toast(`'${t.userName}' 저장 주소 지움`);
+      } catch (err) { toast(err.message, 'error'); b.disabled = false; }
+    });
     st.ready = true;
   }
 
@@ -132,7 +151,7 @@
           <td class="text-center">${fmtNum(t.count)}</td>
           <td class="am-why" title="${esc(t.riskReason || '')}">${esc(t.riskReason || '')}</td>
           <td class="am-addr-cell"><input type="email" class="form-control form-control-sm am-addr ${err ? 'is-invalid' : ''}" data-i="${i}" value="${esc(v)}" maxlength="200" placeholder="이름@${esc((d.allowedDomains || [])[0] || '회사도메인')}" aria-label="${esc(t.userName)} 받는 사람 주소">
-            <div class="am-addr-err rp-red">${v ? esc(err || '') : ''}</div><div class="lr-r-sub am-addr-note">${esc(addrNote(t, v))}</div></td>
+            <div class="am-addr-err rp-red">${v ? esc(err || '') : ''}</div><div class="lr-r-sub am-addr-note">${esc(addrNote(t, v))}</div>${t.savedAddr ? `<button type="button" class="am-addr-del" data-i="${i}"><i class="fas fa-eraser"></i>저장 주소 지우기</button>` : ''}</td>
           <td class="text-center">${t.sentCount ? `<span class="badge-st kk-mail-sent">보냄 ${t.sentCount}회</span><div class="lr-r-sub">${esc(fmtDt(t.lastSentAt))}</div>`
             : t.lastStatus === 'FAIL' ? '<span class="badge-st kk-mail-fail">실패</span>' : '<span class="lr-r-sub">아직 없음</span>'}</td>
           <td>${t.subject ? `<a href="#" class="am-view" data-i="${i}">미리보기</a>` : '-'}</td></tr>`; }).join('')
