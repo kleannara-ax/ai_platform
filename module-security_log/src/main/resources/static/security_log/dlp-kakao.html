@@ -106,11 +106,21 @@
     try {
       const [d, orgs] = await Promise.all([api('/dlp-leak/kakao-approvals'), canWrite ? api('/dlp-leak/orgs') : Promise.resolve([])]);
       lg.d = d; lg.orgs = orgs;
-      // 카드 숫자 = 최신여부 Y 줄만 (같은 사람은 종료일이 가장 늦은 1줄 = 1명)
+      // 카드 숫자 = 사람 수 (부서+이름, 괄호 안 표기·띄어쓰기 무시, 퇴사 제외)
+      // · 오늘 쓰고 있는 줄(사용 중·7일 내 만료)이 하나라도 있으면 현재 사용중 (다음 기간을 미리 등록해 둔 사람 포함)
+      //   그중 오늘 쓰는 줄의 종료일이 가장 늦은 줄이 7일 내 만료면 '7일 내 만료'
+      // · 오늘 쓰는 줄이 없고 시작 전 줄이 있으면 시작 전
+      const pk = (r) => ((r.deptName || '').replace(/\(.*?\)|\[.*?\]/g, '') + '|' + (r.userName || '')).replace(/\s+/g, '').toLowerCase();
+      const ppl = new Map();
+      (d.rows || []).forEach(r => {
+        const p = ppl.get(pk(r)) || { cur: null, before: false }; ppl.set(pk(r), p);
+        if (r.state === 'ACTIVE' || r.state === 'EXPIRING') { if (!p.cur || r.endDate > p.cur.endDate) p.cur = r; }
+        else if (r.state === 'BEFORE') p.before = true;
+      });
       const lc = { ACTIVE: 0, EXPIRING: 0, BEFORE: 0 };
-      (d.rows || []).forEach(r => { if (r.latestYn === 'Y' && r.state in lc) lc[r.state]++; });
+      ppl.forEach(p => { if (p.cur) lc[p.cur.state]++; else if (p.before) lc.BEFORE++; });
       $('lgKpi').innerHTML = kpi([['현재 사용중', lc.ACTIVE + lc.EXPIRING, '', lc.EXPIRING ? `7일 내 만료 ${fmtNum(lc.EXPIRING)} 포함` : ''], ['7일 내 만료', lc.EXPIRING, 'red'], ['시작 전', lc.BEFORE]].concat(d.orgErrorCount ? [['사업부·부서 목록에 없음', d.orgErrorCount, 'red']] : []));
-      $('lgToday').textContent = `오늘(${d.today}) 기준 · 최신여부 Y 줄만 셈 (같은 사람 = 1명) · 현재 사용중 = 신청 기간 안 (사용 중 + 7일 내 만료) · 7일 내 만료 = 종료까지 7일 이하 · 시작 전 = 시작일 전 · 퇴사로 바꾼 사람은 빠짐 (만료·퇴사 건은 상태 거르기로 확인)`;
+      $('lgToday').textContent = `오늘(${d.today}) 기준 · 사람 수 (같은 사람 = 1명) · 현재 사용중 = 오늘 신청 기간 안인 줄이 하나라도 있는 사람 (사용 중 + 7일 내 만료, 다음 기간 미리 등록 포함) · 7일 내 만료 = 종료까지 7일 이하 · 시작 전 = 오늘 쓰는 줄 없이 시작 전 줄만 있는 사람 · 퇴사로 바꾼 사람은 빠짐 (만료·퇴사 건은 상태 거르기로 확인)`;
       renderLedger(); renderDept();
     } catch (e) { toast(e.message, 'error'); } finally { loading(false); }
   }
