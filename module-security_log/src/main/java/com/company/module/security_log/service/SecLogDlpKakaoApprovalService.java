@@ -591,7 +591,7 @@ public class SecLogDlpKakaoApprovalService {
 
     /**
      * 승인 대장 엑셀 내려받기 (화면과 같은 거르기·정렬)
-     * - state: ACTIVE(신청중, 7일 내 만료 포함) / EXPIRING(7일 내 만료) / EXPIRED / BEFORE / RETIRED (없으면 전체), latestOnly: 최신 건만, q: 사업부·부서·이름·문서번호 검색
+     * - state: ACTIVE(현재 사용중 = 사용 중 + 7일 내 만료) / EXPIRING(7일 내 만료) / EXPIRED / BEFORE / RETIRED (없으면 전체), latestOnly: 최신 건만, q: 사업부·부서·이름·문서번호 검색
      */
     public ExcelFile export(String state, boolean latestOnly, String q) {
         DlpKakaoApprovalResponse d = getList();
@@ -626,7 +626,7 @@ public class SecLogDlpKakaoApprovalService {
             sh.createRow(0).createCell(0).setCellValue("카카오톡 사용 승인 대장");
             sh.getRow(0).getCell(0).setCellStyle(title);
             StringBuilder cond = new StringBuilder("오늘(" + d.getToday() + ") 기준 · 신청 상태 '신청중'·'퇴사' · ")
-                    .append(!StringUtils.hasText(state) ? "상태 전체" : "ACTIVE".equals(state) ? "신청중 (7일 내 만료 포함)" : stateLabel(state))
+                    .append(!StringUtils.hasText(state) ? "상태 전체" : "ACTIVE".equals(state) ? "현재 사용중 (사용 중 + 7일 내 만료)" : stateLabel(state))
                     .append(latestOnly ? " · 최신 건만" : "");
             if (!kw.isEmpty()) {
                 cond.append(" · 검색 '").append(q.trim()).append("'");
