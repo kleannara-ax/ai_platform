@@ -255,8 +255,8 @@
       await api(id ? `/dlp-leak/kakao-approvals/${id}` : '/dlp-leak/kakao-approvals', { method: id ? 'PUT' : 'POST', body });
       toast(id ? (body.applyStatus === '퇴사' ? '수정 완료 · 같은 사람 줄 모두 퇴사' : '수정 완료') : '등록 완료'); lg.adding = false; lg.editId = null; await loadLedger(); 
     } catch (e) {
-      // 같은 사람(사업부·부서·이름)의 아직 끝나지 않은 승인 건이 있어 막힘 → 놓치지 않게 알림 창으로
-      if (/아직 끝나지 않은 승인 건/.test(e.message)) alert(e.message); else toast(e.message, 'error');
+      // 같은 사람(사업부·부서·이름)의 기존 승인 기간과 겹쳐 막힘 → 놓치지 않게 알림 창으로
+      if (/기존 승인 기간\(.*\)과 겹쳐/.test(e.message)) alert(e.message); else toast(e.message, 'error');
       tr.querySelectorAll('button').forEach(b => { b.disabled = false; });
     }
   }

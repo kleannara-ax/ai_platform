@@ -343,7 +343,7 @@ public class SecLogDlpKakaoApprovalService {
     @Transactional
     public Long create(DlpKakaoApprovalSaveRequest r, Long userId) {
         checkPeriod(r.getStartDate(), r.getEndDate());
-        checkOpen(null, r.getDivisionName(), r.getDeptName(), r.getUserName());
+        checkOverlap(null, r.getDivisionName(), r.getDeptName(), r.getUserName(), r.getStartDate(), r.getEndDate());
         return repository.save(SecLogDlpKakaoApproval.builder()
                 .divisionName(blank(r.getDivisionName())).deptName(r.getDeptName().trim()).userName(r.getUserName().trim())
                 .startDate(r.getStartDate()).endDate(r.getEndDate())
@@ -359,7 +359,7 @@ public class SecLogDlpKakaoApprovalService {
                 .equals(fullKey(r.getDivisionName(), r.getDeptName(), r.getUserName()))
                 || !base.getStartDate().equals(r.getStartDate()) || !base.getEndDate().equals(r.getEndDate());
         if (changed) {
-            checkOpen(id, r.getDivisionName(), r.getDeptName(), r.getUserName());
+            checkOverlap(id, r.getDivisionName(), r.getDeptName(), r.getUserName(), r.getStartDate(), r.getEndDate());
         }
         base.update(blank(r.getDivisionName()), r.getDeptName().trim(), r.getUserName().trim(), r.getStartDate(), r.getEndDate(),
                 blank(r.getApprovalDocNo()), blank(r.getReason()), userId);
@@ -619,26 +619,25 @@ public class SecLogDlpKakaoApprovalService {
     }
 
     /**
-     * 같은 사람(사업부·부서·이름)의 아직 끝나지 않은 승인 건(오늘 ≤ 신청 종료일, 퇴사 줄 제외)이 있으면 등록·수정 막기
-     * - 기존 건의 종료일이 지나야(종료일 다음 날부터) 새로 등록할 수 있음
+     * 같은 사람(사업부·부서·이름)의 다른 승인 건(퇴사 줄 제외)과 신청 기간이 하루라도 겹치면 등록·수정 막기
+     * - 겹침 = 기존 시작일 ≤ 새 종료일 이고 새 시작일 ≤ 기존 종료일
+     * - 기존 종료일 다음 날 이후에 시작하는 다음 기간은 미리 등록 가능 (차단 요청 메일은 종료일이 가장 늦은 줄 기준이라 미리 연장한 사람에게 안 나감)
      * - 엑셀 올리기에는 적용하지 않음 (사용자 확정)
      * @param selfId 수정 중인 줄 ID (등록이면 null) - 자기 자신은 뺌
      */
-    private void checkOpen(Long selfId, String div, String dept, String name) {
-        LocalDate today = SecLogTime.today();
+    private void checkOverlap(Long selfId, String div, String dept, String name, LocalDate start, LocalDate end) {
         String key = fullKey(div, dept, name);
         repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N).stream()
                 .filter(a -> selfId == null || !a.getKakaoApprovalId().equals(selfId))
                 .filter(a -> !a.isRetired())
-                .filter(a -> !today.isAfter(a.getEndDate()))
                 .filter(a -> key.equals(fullKey(a.getDivisionName(), a.getDeptName(), a.getUserName())))
-                .findFirst() // 종료일이 가장 늦은 건
+                .filter(a -> !a.getStartDate().isAfter(end) && !start.isAfter(a.getEndDate()))
+                .findFirst() // 겹치는 건 중 종료일이 가장 늦은 건
                 .ifPresent(a -> {
                     throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, String.format(
-                            "'%s' (%s / %s)는 아직 끝나지 않은 승인 건(%s ~ %s)이 있어 %s할 수 없습니다. 기존 종료일(%s)이 지난 뒤 %s부터 등록해 주세요.",
+                            "'%s' (%s / %s)의 기존 승인 기간(%s ~ %s)과 겹쳐 %s할 수 없습니다. 다음 기간은 기존 종료일 다음 날(%s)부터 시작하도록 등록해 주세요.",
                             a.getUserName(), a.getDivisionName() == null ? "사업부 없음" : a.getDivisionName(), a.getDeptName(),
-                            a.getStartDate(), a.getEndDate(), selfId == null ? "등록" : "이 내용으로 수정",
-                            a.getEndDate(), a.getEndDate().plusDays(1)));
+                            a.getStartDate(), a.getEndDate(), selfId == null ? "등록" : "이 내용으로 수정", a.getEndDate().plusDays(1)));
                 });
     }
 
