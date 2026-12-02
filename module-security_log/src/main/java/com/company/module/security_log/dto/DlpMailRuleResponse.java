@@ -20,6 +20,8 @@ public class DlpMailRuleResponse {
     private List<String> allowedDomains;
     /** 제목·본문에 쓸 수 있는 자리표시 (예: {부서} = 부서) */
     private List<Placeholder> placeholders;
+    /** 생성형 AI 위험도 상 알림 규칙의 자리표시 (1명당 1통) */
+    private List<Placeholder> aiPlaceholders;
     private List<Rule> rules;
 
     @Getter
@@ -35,6 +37,8 @@ public class DlpMailRuleResponse {
         private Long mailRuleId;
         /** SQL 로 넣은 기본 규칙 여부 */
         private boolean basic;
+        /** 규칙 종류 (KAKAO = 카카오톡 승인 대장 기준 자동 / AI_HIGH = 생성형 AI 위험도 상 수동) */
+        private String kind;
         private String ruleName;
         private Integer offsetDays;
         /** 예: 신청 종료일 + 1일 */

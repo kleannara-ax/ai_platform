@@ -3,6 +3,8 @@ package com.company.module.security_log.controller;
 import com.company.core.common.response.ApiResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalSaveRequest;
+import com.company.module.security_log.dto.DlpAiMailPreviewResponse;
+import com.company.module.security_log.dto.DlpAiMailSendRequest;
 import com.company.module.security_log.dto.DlpKakaoImportResponse;
 import com.company.module.security_log.dto.DlpMailRuleResponse;
 import com.company.module.security_log.dto.DlpMailRuleSaveRequest;
@@ -19,6 +21,7 @@ import com.company.module.security_log.dto.DlpReportSaveRequest;
 import com.company.module.security_log.dto.DlpUsbUnregEventResponse;
 import com.company.module.security_log.dto.OriginalFileResponse;
 import com.company.module.security_log.service.SecLogDlpKakaoApprovalService;
+import com.company.module.security_log.service.SecLogDlpAiMailService;
 import com.company.module.security_log.service.SecLogDlpMailRuleService;
 import com.company.module.security_log.service.SecLogDlpMailServerService;
 import com.company.module.security_log.service.SecLogDlpOrgService;
@@ -63,6 +66,7 @@ public class SecLogDlpLeakController {
     private final SecLogDlpMonitorReportService monitorReportService;
     private final SecLogDlpKakaoApprovalService kakaoApprovalService;
     private final SecLogDlpMailRuleService mailRuleService;
+    private final SecLogDlpAiMailService aiMailService;
     private final SecLogDlpMailServerService mailServerService;
     private final SecLogDlpOrgService orgService;
 
@@ -176,6 +180,23 @@ public class SecLogDlpLeakController {
             @PathVariable Long id, @AuthenticationPrincipal(expression = "userId") Long userId) {
         String result = mailRuleService.run(id, true, userId);
         return ResponseEntity.ok(ApiResponse.success(Map.of("result", result)));
+    }
+
+    /** 생성형 AI 위험도 상 알림 - 보내기 전 미리보기 (고른 달 보고서 06 상위 10명 중 '상', 본인 주소·채운 제목·본문·이 달 보낸 횟수) */
+    @GetMapping("/ai-mail/preview")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<DlpAiMailPreviewResponse>> previewAiMail(@RequestParam String targetYm) {
+        // 대상 월 형식 검사는 보고서 데이터 조회(validateYm)에서 함 (YYYYMM 아니면 400)
+        return ResponseEntity.ok(ApiResponse.success(aiMailService.preview(targetYm)));
+    }
+
+    /** 생성형 AI 위험도 상 알림 - 고른 사람 본인에게 1명당 1통 보내기 (수동 전용, 다시 보내기 가능) */
+    @PostMapping("/ai-mail/send")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendAiMail(
+            @Valid @RequestBody DlpAiMailSendRequest request,
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
+        return ResponseEntity.ok(ApiResponse.success(Map.of("result", aiMailService.send(request, userId))));
     }
 
     /** 메일 알림 보낸 기록 (최근 300건, ruleId 로 거르기) */

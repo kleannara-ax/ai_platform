@@ -99,6 +99,7 @@
         <tbody id="maRuleBody"></tbody>
       </table></div>
       <ul class="rp-note-list">
+        <li><b>'생성형 AI 위험도 상 알림'(수동)</b> = 보고서 06 상위 10명 중 위험도 '상'인 사람 본인에게 1명당 1통 · [메일 보내기]에서 대상 월·대상자를 고르고 미리보기 후 보냄 · 자동으로 보내지 않고, 같은 사람에게 다시 보낼 수 있음 · 삭제 불가</li>
         <li>대상 = 카카오톡 사용자 현황(승인 대장)의 '신청중' 건 (<b>퇴사 처리한 사람은 제외</b>) · 같은 사람(부서+이름)은 신청 종료일이 가장 늦은 건 기준</li>
         <li>보내는 날이 되면 매일 정한 시각에 자동으로 보냄 · <b>신청 종료일이 같은 사람은 메일 1통에 모두 담아 보냄</b> (사람마다 규칙당 1번, 보낸 건은 다시 안 보냄, 실패한 건은 다음 날 다시 보냄)</li>
         <li>활성화 토글 = 켜면 정한 시각에 자동으로 보냄, 끄면 자동으로 보내지 않음 (규칙은 그대로 남고 [지금 보내기]는 가능) · 새 규칙은 켜진 상태로 만들어짐</li>
@@ -112,19 +113,20 @@
       <h3 class="lr-rules-title" id="maFormTitle">규칙 추가</h3>
       <form id="maFormEl" class="ma-form" novalidate>
         <label class="ma-f ma-f-wide">규칙 이름 <input class="form-control form-control-sm" id="fName" maxlength="100" placeholder="예: 카카오톡 승인 기한 경과 차단 요청" required></label>
-        <label class="ma-f">보내는 날
+        <label class="ma-f ma-kakao-only">보내는 날
           <span class="ma-inline">신청 종료일
             <select class="form-select form-select-sm" id="fDir" aria-label="전·후"><option value="1">+ (후)</option><option value="-1">- (전)</option></select>
             <input type="number" class="form-control form-control-sm ma-num" id="fDays" min="0" max="90" value="1" aria-label="일수"> 일</span>
           <small class="lr-r-sub" id="fDaysHint"></small></label>
-        <label class="ma-f">보내는 시각 (매일) <input type="time" class="form-control form-control-sm" id="fTime" value="11:00" required></label>
-        <label class="ma-f ma-f-wide">받는 사람 <input class="form-control form-control-sm" id="fTo" maxlength="1000" placeholder="a@회사.co.kr, b@회사.co.kr (쉼표로 여러 명)">
+        <label class="ma-f ma-kakao-only">보내는 시각 (매일) <input type="time" class="form-control form-control-sm" id="fTime" value="11:00" required></label>
+        <label class="ma-f ma-f-wide ma-kakao-only">받는 사람 <input class="form-control form-control-sm" id="fTo" maxlength="1000" placeholder="a@회사.co.kr, b@회사.co.kr (쉼표로 여러 명)">
           <small class="lr-r-sub ma-dom-hint" id="fToHint"></small></label>
+        <div class="ma-f ma-f-full ma-ai-only hidden lr-r-sub" id="fAiNote">수동 전용 규칙 · 대상 = 보고서 06 상위 10명 중 위험도 '상' · 받는 사람 = 본인 (아이디@회사 메일) · 자동으로 보내지 않음 (보고서 06 또는 목록의 [메일 보내기])</div>
         <label class="ma-f ma-f-wide">참조 <input class="form-control form-control-sm" id="fCc" maxlength="1000" placeholder="없으면 비움"></label>
         <label class="ma-f ma-f-full">메일 제목 <input class="form-control form-control-sm" id="fSubject" maxlength="300" required></label>
         <label class="ma-f ma-f-full">메일 본문 <textarea class="form-control form-control-sm" id="fBody" rows="8" maxlength="2000" required></textarea></label>
         <div class="ma-f ma-f-full">
-          <span class="lr-r-sub">자리표시 (누르면 커서 위치에 넣음 · 보낼 때 실제 값으로 바뀜) · <b>'사람마다' 자리표시가 들어간 줄은 인원 수만큼 반복</b> (예: 3명이면 3줄) · 제목의 {이름} 은 여러 명이면 '김철수 외 2명'</span>
+          <span class="lr-r-sub" id="fPhHint"></span>
           <div class="ma-ph" id="fPh"></div>
         </div>
         <div class="ma-f ma-f-full ma-actions">
@@ -138,7 +140,7 @@
       <h3 class="lr-rules-title" id="maLogTitle">보낸 기록 <span class="dm-sub" id="maLogCnt"></span>
         <select class="form-select form-select-sm ms-auto ma-log-sel" id="maLogRule" aria-label="규칙 거르기"><option value="">규칙 전체</option></select></h3>
       <div class="table-responsive"><table class="table rp-tbl align-middle">
-        <thead><tr><th>시도 일시</th><th>규칙</th><th>부서</th><th>이름</th><th>신청 종료일</th><th>받는 사람</th><th>결과</th><th>제목</th></tr></thead>
+        <thead><tr><th>시도 일시</th><th>규칙</th><th>부서</th><th>이름</th><th>신청 종료일 / 대상 월</th><th>받는 사람</th><th>결과</th><th>제목</th></tr></thead>
         <tbody id="maLogBody"></tbody>
       </table></div>
       <p class="rp-note">최근 300건 · 제목을 누르면 보낸 본문 보기</p>
@@ -150,6 +152,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="js/seclog.js"></script>
+<script src="js/ai-mail-modal.js"></script>
 <script>
 (() => {
   if (!SECLOG.requireAuth()) return;
@@ -159,7 +162,7 @@
   const isAdmin = SECLOG.isAdmin();
   const dash = '<span class="lr-r-zero">-</span>';
   const fmtDt = (v) => v ? String(v).replace('T', ' ').slice(0, 16) : '';
-  const st = { d: null, editId: null, logs: [] };
+  const st = { d: null, editId: null, editAi: false, logs: [] };
   if (isAdmin) $('maAddBtn').classList.remove('hidden');
 
   // ---------------- 메일 서버 설정 (관리자만)
@@ -234,8 +237,8 @@
         <span class="lr-r-sub">${esc(domTxt)}</span><span class="ma-server-gap"></span>
         <span class="badge-st ${d.smtpReady ? 'kk-mail-sent' : 'kk-mail-fail'}">${d.smtpReady ? '메일 서버 연결 설정됨' : '메일 서버 미설정'}</span>
         <span class="lr-r-sub">${d.smtpReady ? `보내는 주소 ${esc(d.fromAddr || '-')}` : '관리자가 아래 메일 서버 설정에 입력·저장하면 그때부터 보냄 · 그 전에는 규칙을 만들어 두면 대기 건으로 쌓임'}</span>`;
-      $('maRuleCnt').textContent = `· ${d.rules.length}개 · 활성 ${d.rules.filter(r => r.useYn === 'Y').length}개`;
-      $('maRuleBody').innerHTML = d.rules.length ? d.rules.map(r => `<tr class="${r.useYn === 'Y' ? '' : 'kk-row-off'}">
+      $('maRuleCnt').textContent = `· ${d.rules.length}개 · 활성 ${d.rules.filter(r => r.useYn === 'Y').length}개${d.rules.some(r => r.kind === 'AI_HIGH') ? ' · 수동 1개' : ''}`;
+      $('maRuleBody').innerHTML = d.rules.length ? d.rules.map(r => r.kind === 'AI_HIGH' ? aiRow(r) : `<tr class="${r.useYn === 'Y' ? '' : 'kk-row-off'}">
           <td class="text-center"><div class="form-check form-switch ma-switch"><input class="form-check-input use-toggle ma-toggle" type="checkbox" role="switch" data-id="${r.mailRuleId}" ${r.useYn === 'Y' ? 'checked' : ''} ${isAdmin ? '' : 'disabled'} aria-label="${esc(r.ruleName)} 활성화"></div>
             <div class="lr-r-sub ma-switch-txt">${r.useYn === 'Y' ? '켜짐' : '꺼짐'}</div></td>
           <td><b>${esc(r.ruleName)}</b>${r.basic ? '<div class="lr-r-sub">기본 규칙</div>' : ''}</td>
@@ -252,9 +255,28 @@
       const sel = $('maLogRule'), cur = sel.value;
       sel.innerHTML = '<option value="">규칙 전체</option>' + d.rules.map(r => `<option value="${r.mailRuleId}">${esc(r.ruleName)}</option>`).join('');
       sel.value = d.rules.some(r => String(r.mailRuleId) === cur) ? cur : '';
-      $('fPh').innerHTML = d.placeholders.map(p => `<button type="button" class="ma-ph-btn" data-k="${esc(p.key)}" title="${esc(p.desc)}">${esc(p.key)} <small>${esc(p.desc)}</small></button>`).join('');
+      renderPh(false);
     } catch (e) { toast(e.message, 'error'); }
   }
+
+  // 생성형 AI 위험도 상 알림 (수동 전용): 토글 대신 '수동', 보내는 날·시각 = 보고서 06 위험도 '상', 받는 사람 = 본인
+  const aiRow = (r) => `<tr class="ma-ai-row">
+      <td class="text-center"><span class="badge-st ma-manual">수동</span><div class="lr-r-sub ma-switch-txt">자동 안 보냄</div></td>
+      <td><b>${esc(r.ruleName)}</b><div class="lr-r-sub">기본 규칙 · 보고서 06 [메일 보내기]와 같음</div></td>
+      <td>보고서 06 상위 10명 중<br>위험도 <b class="rp-red">상</b></td><td class="text-center">누를 때</td>
+      <td>본인 (아이디@회사 메일)${r.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(r.ccAddrs)}</div>` : ''}</td>
+      <td class="text-center">${dash}</td>
+      <td class="text-center">${r.sentCount ? fmtNum(r.sentCount) + '건' : dash}</td>
+      <td class="text-center">${r.failCount ? `<span class="rp-red">${fmtNum(r.failCount)}건</span>` : dash}</td>
+      <td>${r.lastRunAt ? `${esc(fmtDt(r.lastRunAt))}<div class="lr-r-sub">${esc(r.lastRunResult || '')}</div>` : '<span class="lr-r-sub">아직 없음</span>'}</td>
+      <td class="text-nowrap">${isAdmin ? `<button class="btn-m btn-outline-m btn-xs ma-edit" data-id="${r.mailRuleId}">수정</button>
+        <button class="btn-m btn-primary-m btn-xs ma-ai-send"><i class="fas fa-envelope"></i>메일 보내기</button>` : ''}</td></tr>`;
+  const renderPh = (ai) => {
+    const list = (ai ? st.d.aiPlaceholders : st.d.placeholders) || [];
+    $('fPh').innerHTML = list.map(p => `<button type="button" class="ma-ph-btn" data-k="${esc(p.key)}" title="${esc(p.desc)}">${esc(p.key)} <small>${esc(p.desc)}</small></button>`).join('');
+    $('fPhHint').innerHTML = ai ? '자리표시 (누르면 커서 위치에 넣음 · 보낼 때 그 사람 값으로 바뀜) · <b>1명당 1통</b>이라 줄 반복 없음'
+      : "자리표시 (누르면 커서 위치에 넣음 · 보낼 때 실제 값으로 바뀜) · <b>'사람마다' 자리표시가 들어간 줄은 인원 수만큼 반복</b> (예: 3명이면 3줄) · 제목의 {이름} 은 여러 명이면 '김철수 외 2명'";
+  };
 
   // ---------------- 보낸 기록
   async function loadLogs() {
@@ -264,7 +286,7 @@
       $('maLogCnt').textContent = `· ${fmtNum(list.length)}건`;
       $('maLogBody').innerHTML = list.length ? list.map((l, i) => `<tr>
           <td class="text-nowrap">${esc(fmtDt(l.lastTryAt))}</td><td>${esc(l.ruleName || '-')}</td><td>${esc(l.deptName)}</td><td><b>${esc(l.userName)}</b></td>
-          <td class="text-center">${esc(l.endDate)}</td><td>${esc(l.toAddrs)}${l.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(l.ccAddrs)}</div>` : ''}</td>
+          <td class="text-center">${l.kind === 'AI_HIGH' ? `<span class="lr-r-sub">대상 월</span><br>${esc(SECLOG.fmtYm(l.targetYm))}` : esc(l.endDate)}</td><td>${esc(l.toAddrs)}${l.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(l.ccAddrs)}</div>` : ''}</td>
           <td class="text-center">${l.sendStatus === 'SENT' ? `<span class="badge-st kk-mail-sent">보냄</span>` : `<span class="badge-st kk-mail-fail">실패</span><div class="lr-r-sub">${esc((l.errorMessage || '').slice(0, 40))}</div>`}${l.tryCount > 1 ? `<div class="lr-r-sub">시도 ${l.tryCount}회</div>` : ''}</td>
           <td><a href="#" class="ma-log-view" data-i="${i}">${esc(l.subject)}</a></td></tr>`).join('')
         : '<tr><td colspan="8" class="lr-r-empty">보낸 기록 없음</td></tr>';
@@ -288,6 +310,10 @@
   ['fDays', 'fDir'].forEach(k => { $(k).oninput = daysHint; $(k).onchange = daysHint; });
   function openForm(r) {
     st.editId = r ? r.mailRuleId : null;
+    st.editAi = !!(r && r.kind === 'AI_HIGH');
+    document.querySelectorAll('#maForm .ma-kakao-only').forEach(e => e.classList.toggle('hidden', st.editAi));
+    document.querySelectorAll('#maForm .ma-ai-only').forEach(e => e.classList.toggle('hidden', !st.editAi));
+    renderPh(st.editAi);
     $('maFormTitle').textContent = r ? `규칙 수정 - ${r.ruleName}` : '규칙 추가';
     $('fName').value = r ? r.ruleName : '';
     const off = r ? r.offsetDays : 1;
@@ -315,8 +341,8 @@
       toast('규칙 이름·보내는 날·보내는 시각·제목·본문을 입력', 'error'); return;
     }
     // 받는 사람이 없으면 꺼진 상태로만 저장 (나중에 받는 사람을 넣고 켬)
-    const noTo = !$('fTo').value.trim();
-    const curUse = st.editId ? (st.d.rules.find(x => x.mailRuleId === st.editId)?.useYn || 'Y') : 'Y';
+    const noTo = !st.editAi && !$('fTo').value.trim();
+    const curUse = st.editAi ? 'N' : st.editId ? (st.d.rules.find(x => x.mailRuleId === st.editId)?.useYn || 'Y') : 'Y';
     const n = parseInt(days, 10);
     if (isNaN(n) || n < 0 || n > 90) { toast('일수는 0~90', 'error'); $('fDays').focus(); return; }
     const body = { ruleName: $('fName').value.trim(), offsetDays: n * +$('fDir').value, sendTime: $('fTime').value.slice(0, 5),
@@ -343,6 +369,7 @@
     } catch (err) { toast(err.message, 'error'); t.checked = !on; t.disabled = false; }
   };
   $('maRuleBody').onclick = async (e) => {
+    if (e.target.closest('.ma-ai-send')) { SECLOG_AI_MAIL.open({ ym: sessionStorage.getItem('seclog_dlp_ym') || SECLOG.reviewYm(), onDone: () => { loadRules(); loadLogs(); } }); return; }
     const ed = e.target.closest('.ma-edit');
     if (ed) { openForm(st.d.rules.find(r => r.mailRuleId === +ed.dataset.id)); return; }
     const run = e.target.closest('.ma-run');

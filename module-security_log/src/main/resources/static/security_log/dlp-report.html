@@ -120,7 +120,8 @@
 
     <!-- 06 생성형 AI 업로드 파일 -->
     <section class="lr-rules rp-sec" aria-labelledby="secAiF">
-      <h3 class="lr-rules-title" id="secAiF"><span class="rp-no">06</span> 생성형 AI 업로드 파일 내역 (이용 빈도 상위 10명)</h3>
+      <h3 class="lr-rules-title" id="secAiF"><span class="rp-no">06</span> 생성형 AI 업로드 파일 내역 (이용 빈도 상위 10명)
+        <button type="button" class="btn-m btn-outline-m btn-xs hidden ms-auto" id="btnAiMail" title="위험도 '상'인 사람 본인에게 메일 보내기 (관리자만)"><i class="fas fa-envelope"></i>메일 보내기</button></h3>
       <div class="table-responsive"><table class="table rp-tbl align-middle" id="aiUserTbl"><thead><tr><th>부서</th><th>이름</th><th>건 수</th><th>보안 위험도</th><th>판정 이유</th><th>주요 업로드 파일 이름</th><th>사용 서비스</th></tr></thead><tbody id="aiUserBody"></tbody></table></div>
       <ul class="rp-note-list">
         <li><b class="rp-red">상</b>: 회사명 등 식별정보가 포함된 업무 관련 파일</li>
@@ -137,6 +138,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="js/seclog.js"></script>
+<script src="js/ai-mail-modal.js"></script>
 <script>
 (() => {
   if (!SECLOG.requireAuth()) return;
@@ -209,6 +211,12 @@
 
   if (canWrite) { $('btnSave').classList.remove('hidden'); }
   else { document.querySelectorAll('#rpBody .rp-in').forEach(e => { e.disabled = true; }); $('rpGuide').insertAdjacentHTML('beforeend', '<li>조회 전용 · 입력은 담당자만 가능</li>'); }
+  // 06 위험도 '상' 메일 보내기 (관리자만, 수동 전용) - 저장 안 한 입력이 있으면 먼저 저장 (메일 대상은 저장된 위험도 기준)
+  if (SECLOG.isAdmin()) $('btnAiMail').classList.remove('hidden');
+  $('btnAiMail').onclick = async () => {
+    if (st.dirty && !(await save(true))) return;
+    SECLOG_AI_MAIL.open({ ym: st.ym });
+  };
 
   async function load() {
     loading(true);
