@@ -1142,5 +1142,4 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .rp-save-wrap .rp-save-stat{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;font-size:11px;line-height:1.2}
 
 /* 보고서 06 보안 위험도 판정 이유 */
-#aiUserBody .rp-risk-why{max-width:260px;margin:4px auto 0;white-space:normal;word-break:keep-all;line-height:1.35}
-#aiUserBody .rp-risk-why b{color:#4b5563}
+#aiUserTbl td.rp-risk-why{text-align:left;min-width:220px;max-width:320px;white-space:normal;word-break:keep-all;line-height:1.4;font-size:12.5px}
