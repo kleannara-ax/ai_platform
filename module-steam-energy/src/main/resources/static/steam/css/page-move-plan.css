@@ -142,3 +142,8 @@ body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody t
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody tr > td.mp-cmp-same .mp-cmp-gap { color:#94a3b0; }
 /* 비교 보기 — 합계·평균 줄도 실적일만 모아 비교 */
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody tr.mp-cmp-summary > th .mp-cmp-note { display:block; font-size:10.5px; font-weight:500; color:#5b6b78; }
+/* 운휴·정비 칸 드래그 — 끄는 동안 고른 칸 표시 (넣기: 파랑, 해제: 회색 빗금) */
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-drag-sel { box-shadow:inset 0 0 0 2px #2f6fb5 !important; background:#dbe9f8 !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-drag-sel.mp-drag-off { box-shadow:inset 0 0 0 2px #7d8c99 !important; background:repeating-linear-gradient(45deg, #eef1f4, #eef1f4 4px, #dde3e8 4px, #dde3e8 8px) !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table { user-select:none; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table input.mp-hours:focus { user-select:text; }

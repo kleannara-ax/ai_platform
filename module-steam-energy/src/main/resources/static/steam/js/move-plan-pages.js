@@ -415,6 +415,26 @@
     await persist(() => Api.post("/move-plan-days", body));
   }
 
+  /** 여러 날을 한 번에 (드래그) — 화면을 한 번만 다시 그리고 날짜별로 저장한다 */
+  async function saveDays(updates) {
+    if (!updates.length) return;
+    const { year, month, yd } = current;
+    const rows = new Map();
+    updates.forEach(({ day, field, hours }) => {
+      const date = iso(year, month, day);
+      const row = rows.get(date) || Object.assign({ planDate: date }, yd.days.get(date) || {});
+      row[field] = hours;
+      rows.set(date, row);
+      yd.days.set(date, row);
+    });
+    refresh();
+    await persist(() => Promise.all(Array.from(rows.values()).map((row) => {
+      const body = { planDate: row.planDate, note: row.note || null };
+      DAY_FIELDS.forEach((f) => { body[f] = num(row[f]); });
+      return Api.post("/move-plan-days", body);
+    })));
+  }
+
   /**
    * 운휴 칸을 풀 때 넣을 값. 복합보일러는 제지 3호기 운휴 날 자동으로 운휴가 들어가므로,
    * 그 날 복합 칸을 풀면 비우지 않고 0(운휴 안 함)으로 저장해 자동 운휴를 막는다.
@@ -884,31 +904,68 @@
         }
       }, 0);
     });
-    // 운휴 칸: 누르면 24시간 ↔ 해제. 눌러서 24 가 된 칸은 글자가 선택돼 있어 숫자를 치면 그 시간으로 바뀐다.
-    $("mpDayTable").addEventListener("mousedown", (event) => {
-      // 보일러 T/D 칸: 누르면 자체 운휴 24시간
-      const pick = event.target instanceof Element ? event.target.closest(".mp-idle-pick") : null;
-      if (pick) {
-        event.preventDefault();
-        const active = document.activeElement;
-        if (active instanceof HTMLInputElement && active.classList.contains("mp-hours")) active.blur();
-        const day = Number(pick.dataset.day);
-        saveDay(day, pick.dataset.field, 24, `${day}-${pick.dataset.field}`);
-        return;
+    // 운휴·정비 칸: 누르면 24시간 ↔ 해제, 같은 열을 위아래로 끌면 여러 날을 한 번에.
+    //   정비 열을 끌면 보일러 정비, 보일러 T/D 열을 끌면 자체 운휴, 설비 열을 끌면 설비 운휴.
+    //   처음 누른 칸이 이미 들어가 있으면 끈 칸 전부 해제.
+    //   한 칸만 누르고 놓으면 지금처럼 24시간이 되고 글자가 선택돼 숫자를 치면 그 시간으로 바뀐다.
+    let drag = null;
+    const dayTable = $("mpDayTable");
+    const dragTarget = (target) => {
+      if (!(target instanceof Element)) return null;
+      const pick = target.closest(".mp-idle-pick");
+      if (pick) return { td: pick, day: Number(pick.dataset.day), field: pick.dataset.field };
+      const cell = target.closest(".mp-hours-cell");
+      const el = cell ? cell.querySelector(".mp-hours") : null;
+      return el ? { td: cell, day: Number(el.dataset.day), field: el.dataset.field, focusKey: el.dataset.focusKey } : null;
+    };
+    const cellOf = (day, field) => {
+      const el = dayTable.querySelector(`[data-day="${day}"][data-field="${field}"]`);
+      return el ? el.closest("td") : null;
+    };
+    const paintDrag = () => {
+      dayTable.querySelectorAll(".mp-drag-sel").forEach((td) => td.classList.remove("mp-drag-sel", "mp-drag-off"));
+      if (!drag) return;
+      const lo = Math.min(drag.from, drag.to);
+      const hi = Math.max(drag.from, drag.to);
+      for (let d = lo; d <= hi; d += 1) {
+        const td = cellOf(d, drag.field);
+        if (td) td.classList.add("mp-drag-sel", ...(drag.on ? [] : ["mp-drag-off"]));
       }
-      const cell = event.target instanceof Element ? event.target.closest(".mp-hours-cell") : null;
-      if (!cell) return;
-      const el = cell.querySelector(".mp-hours");
-      if (!el) return;
+    };
+    dayTable.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) return;
+      const t = dragTarget(event.target);
+      if (!t) return;
       event.preventDefault();
-      const day = Number(el.dataset.day);
-      const field = el.dataset.field;
-      const focusKey = el.dataset.focusKey;
       // 다른 칸에 치던 시간이 있으면 먼저 저장한다 (표를 다시 그리면 치던 값이 사라지므로).
       const active = document.activeElement;
-      if (active instanceof HTMLInputElement && active.classList.contains("mp-hours") && active !== el) active.blur();
-      const on = isOn(day, field);
-      saveDay(day, field, on ? offValue(day, field) : 24, on ? null : focusKey);
+      if (active instanceof HTMLInputElement && active.classList.contains("mp-hours")) active.blur();
+      drag = { field: t.field, from: t.day, to: t.day, on: !isOn(t.day, t.field), focusKey: t.focusKey || `${t.day}-${t.field}` };
+      paintDrag();
+    });
+    dayTable.addEventListener("mouseover", (event) => {
+      if (!drag) return;
+      const t = dragTarget(event.target);
+      if (!t || t.field !== drag.field || t.day === drag.to) return;
+      drag.to = t.day;
+      paintDrag();
+    });
+    document.addEventListener("mouseup", () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      paintDrag();
+      const lo = Math.min(d.from, d.to);
+      const hi = Math.max(d.from, d.to);
+      if (lo === hi) {
+        saveDay(lo, d.field, d.on ? 24 : offValue(lo, d.field), d.on ? `${lo}-${d.field}` : null);
+        return;
+      }
+      const updates = [];
+      for (let day = lo; day <= hi; day += 1) {
+        if (cellOf(day, d.field)) updates.push({ day, field: d.field, hours: d.on ? 24 : offValue(day, d.field) });
+      }
+      saveDays(updates);
     });
     $("mpDayTable").addEventListener("keydown", (event) => {
       const el = event.target;
