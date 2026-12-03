@@ -8,6 +8,7 @@
        폐합성 2호기 실 스팀량  /incinerator-contract-dailies    (스팀생산실적의 2호 칸이 비어 있을 때)
        유동상 도급 스팀량      /fluidized-contract-dailies      (정산 톤/시간 기본값)
        LNG 사용량              /lng-daily-usages                (스팀 톤당 LNG 사용량 기본값)
+       유동상 설비개선비       /fluidized-months                (월별 운영내역 › 도급비 원단위: 설비개선비용 − 차감비 + 추가 지급분, 천원)
        단가                    /prices/year/{연도}              (단가 입력)
    · 계산은 move-plan-calc.js 가 한다. 필요 스팀량·배분량·비용은 저장하지 않는다.
    ============================================================ */
@@ -38,12 +39,13 @@
   const IDLE_PRICE_CODE = { WASTE1: "waste1_fixed_hr", WASTE2: "waste2_fixed_hr", FLUID: "fluid_fixed_hr" };
   /** 일별 계획 표에 보이는 보일러 — 폐합성 1호기는 쓰지 않아 숨긴다 (계산·보일러 기준값·비용 표에는 남는다) */
   const SHOWN_BOILERS = BOILERS.filter((b) => b.code !== "WASTE1");
-  const DAY_FIELDS = MACHINES.map((m) => m.down).concat(BOILERS.map((b) => b.stop), BOILERS.map((b) => b.idle));
+  const DAY_FIELDS = MACHINES.map((m) => m.down).concat(BOILERS.map((b) => b.stop), BOILERS.map((b) => b.idle), BOILERS.map((b) => b.plan));
   const MONTH_FIELDS = ["actualUntilDay", "waste2BillCapTon", "comboGuaranteeTon", "comboBscPrice", "comboAscPrice",
     "fluidBillTonHour", "fluidImprovementCost", "lngM3PerTon", "lngUnitPrice", "note"];
 
   let activeTab = "daily";
   let compareMode = false;   // 일별 표 '비교' — 실적일에 계획값·실적값·차이를 같이 보여 준다
+  let planEditMode = false;  // 일별 표 '계획값 입력' — 계획일 보일러 T/D 칸에 톤을 직접 넣는다
   let current = null;   // { year, month, yd, prev, resolved, result }
   const yearCache = new Map();
 
@@ -83,7 +85,7 @@
       failed.push(path);
       return [];
     });
-    const [machines, boilers, months, days, production, contract, fluidContract, lng, prices, units] = await Promise.all([
+    const [machines, boilers, months, days, production, contract, fluidContract, lng, prices, units, fluidMonths] = await Promise.all([
       get(`/move-plan-machines?year=${year}`),
       get(`/move-plan-boilers?year=${year}`),
       get(`/move-plan-months?year=${year}`),
@@ -94,6 +96,7 @@
       get(`/lng-daily-usages?year=${year}`),
       get(`/prices/year/${year}`),
       get(`/energy-ratio-steam-units?year=${year}`),
+      get(`/fluidized-months?year=${year}`),
     ]);
     const byDate = (rows, field) => {
       const map = new Map();
@@ -114,6 +117,7 @@
       lng: byDate(lng),
       prices: priceMap,
       units: new Map((units || []).map((r) => [r.monthNo, r])),
+      fluidMonths: new Map((fluidMonths || []).map((r) => [r.monthNo, r])),
     };
   }
 
@@ -207,6 +211,29 @@
       if (m < 1) { m = 12; y -= 1; }
     }
     return { value: null, exact: false, ym: null };
+  }
+
+  /**
+   * 유동상 설비개선비(원/월) 기본값 — 월별 운영내역 › 도급비 원단위의 설비개선비용 − 차감비 + 추가 지급분 (천원 → 원).
+   * 그 달에 세 칸이 모두 비어 있으면 가장 가까운 앞 달 (최대 12개월).
+   */
+  function fluidImprovementOf(year, month, yd, prev) {
+    let y = year;
+    let m = month;
+    for (let i = 0; i < 13; i += 1) {
+      const source = y === yd.year ? yd : (prev && y === prev.year ? prev : null);
+      const row = source && source.fluidMonths ? source.fluidMonths.get(m) : null;
+      if (row) {
+        const imp = num(row.improvementCost), ded = num(row.deductionCost), extra = num(row.extraPayment);
+        if (imp !== null || ded !== null || extra !== null) {
+          return { value: ((imp || 0) - (ded || 0) + (extra || 0)) * 1000, exact: i === 0, ym: `${y}-${String(m).padStart(2, "0")}`,
+            parts: { imp, ded, extra } };
+        }
+      }
+      m -= 1;
+      if (m < 1) { m = 12; y -= 1; }
+    }
+    return { value: null, exact: false, ym: null, parts: null };
   }
 
   /** 계획 달 직전 12개월의 실적 요약 — 참고 열(실적)과 정산 기준 기본값의 근거 */
@@ -319,6 +346,7 @@
     const bscFactor = priceOf("comb_bsc_factor", year, month, yd, prev).value;
     const asc = priceOf("comb_asc", year, month, yd, prev).value;
     const ascFactor = priceOf("comb_asc_factor", year, month, yd, prev).value;
+    const improvement = fluidImprovementOf(year, month, yd, prev);
     const settingDefaults = {
       waste2BillCapTon: FALLBACK.waste2BillCapTon,
       comboGuaranteeTon: priceOf("comb_bsc_guarantee", year, month, yd, prev).value,
@@ -326,7 +354,8 @@
       comboAscPrice: asc === null ? null : Math.round(asc * (ascFactor === null ? 1 : ascFactor)),
       fluidBillTonHour: stats.fluidBillTonHour !== null ? Number(stats.fluidBillTonHour.toFixed(1)) : FALLBACK.fluidBillTonHour,
       fluidBillFromActual: stats.fluidBillTonHour !== null,
-      fluidImprovementCost: 0,
+      fluidImprovementCost: improvement.value !== null ? Math.max(0, Math.round(improvement.value)) : 0,
+      fluidImprovementSource: improvement,
       lngM3PerTon: stats.lngM3PerTon !== null ? Number(stats.lngM3PerTon.toFixed(1)) : FALLBACK.lngM3PerTon,
       lngFromActual: stats.lngM3PerTon !== null,
       lngUnitPrice: priceOf("lng_unit", year, month, yd, prev).value,
@@ -605,6 +634,13 @@
     </tr></thead><tbody>${rows.join("")}</tbody>`;
   }
 
+  function improvementTitle(src) {
+    if (!src || src.value === null) return "월별 운영내역 › 도급비 원단위에 값이 없어 0 을 씁니다 (설비개선비용 − 차감비 + 추가 지급분)";
+    const p = src.parts;
+    const k = (v) => fmtN(v || 0, 3);
+    return `월별 운영내역 › 도급비 원단위 ${src.ym}${src.exact ? "" : " (그 달 값이 없어 앞 달)"}: 설비개선비용 ${k(p.imp)} − 차감비 ${k(p.ded)} + 추가 지급분 ${k(p.extra)} 천원`;
+  }
+
   function renderSettings() {
     const s = current.resolved.settings;
     const d = s.defaults;
@@ -616,7 +652,7 @@
       <tr>${cell("복합 BSC 적용단가(원/톤)", "comboBscPrice", fmt0(d.comboBscPrice), "단가 입력의 BSC 단가 × FACTOR")}
           ${cell("복합 ASC 적용단가(원/톤)", "comboAscPrice", fmt0(d.comboAscPrice), "보증량을 넘는 양에 쓰는 단가 (ASC 단가 × FACTOR)")}</tr>
       <tr>${cell("유동상 정산 스팀량(톤/시간)", "fluidBillTonHour", fmtN(d.fluidBillTonHour, 1), d.fluidBillFromActual ? "직전 12개월 도급 스팀량 ÷ 가동시간" : "실적이 없어 기본값을 씁니다")}
-          ${cell("유동상 설비개선비(원/월)", "fluidImprovementCost", "0", "")}</tr>
+          ${cell("유동상 설비개선비(원/월)", "fluidImprovementCost", fmt0(d.fluidImprovementCost), improvementTitle(d.fluidImprovementSource))}</tr>
       <tr>${cell("LNG 스팀 톤당 사용량(N㎥/톤)", "lngM3PerTon", fmtN(d.lngM3PerTon, 1), d.lngFromActual ? "직전 12개월 LNG 사용량 ÷ LNG 보일러 스팀량" : "실적이 없어 기본값을 씁니다")}
           ${cell("LNG 단가(원/N㎥)", "lngUnitPrice", fmtN(d.lngUnitPrice, 2), "단가 입력의 LNG 단가")}</tr>
     </tbody>`;
@@ -660,6 +696,16 @@
         const status = x.status[b.code];
         const value = x.alloc[b.code];
         if (cmp) { cells.push(compareCell(value, x.plan.alloc[b.code], "", b.label)); return; }
+        const fixed = x.fixed[b.code] !== undefined;
+        // 계획값 입력: 계획일의 돌릴 수 있는 보일러 칸에 톤을 직접 넣는다 (비우면 자동 배분, 회색 글자 = 자동 값)
+        if (planEditMode && !x.isActual && !x.noPlan && x.runHours[b.code] > 0) {
+          const saved = num(row[b.plan]);
+          cells.push(`<td class="mp-plan-cell${fixed ? " is-fixed" : ""}"><input type="text" inputmode="decimal" class="mp-plan-input"`
+            + ` data-kind="day-plan" data-day="${x.day}" data-field="${b.plan}" data-focus-key="${x.day}-${b.plan}"`
+            + ` value="${saved !== null ? plain(saved, 1) : ""}" placeholder="${fixed ? "" : fmt0(value)}"`
+            + ` aria-label="${x.day}일 ${esc(b.label)} 계획 스팀량" title="${x.day}일 ${esc(b.label)} 계획 스팀량(톤) — 비우면 자동 배분" /></td>`);
+          return;
+        }
         // 자체 운휴로 고른 칸 — 시간 칸으로 보여 준다 (누르면 해제, 숫자를 치면 그 시간만)
         const manual = x.manualIdle[b.code];
         if (manual > 0 && status !== "maint") {
@@ -680,7 +726,12 @@
         else if (status === "idle") { text = "운휴"; cls += " mp-cell-idle"; title = `자체 운휴 ${fmt0(x.idleHours[b.code])}시간 — 고정비 발생${recorded}`; }
         else if (status === "unused") { text = "미가동"; cls += " mp-cell-unused"; title = `배분하지 않는 보일러 — 운휴 ${fmt0(x.idleHours[b.code])}시간 고정비 발생${recorded}`; }
         else if (b.lng && value > 0.05) { cls += " mp-cell-lng"; title = "LNG 보일러 가동"; }
-        else if (b.code === "COMBO" && status === "off" && !x.isActual && !x.noPlan) { text = "정지"; cls += " mp-cell-unused"; title = "폐합성·유동상으로 감당되는 날이라 복합보일러를 먼저 세웠습니다"; }
+        else if (b.code === "COMBO" && status === "off" && !x.isActual && !x.noPlan && !fixed) { text = "정지"; cls += " mp-cell-unused"; title = "폐합성·유동상으로 감당되는 날이라 복합보일러를 먼저 세웠습니다"; }
+        if (fixed) {
+          text = fmt0(value);
+          cls += " mp-cell-fixed";
+          title = `직접 넣은 계획값 ${fmt0(value)}톤 — '계획값 입력'을 눌러 고치거나 비웁니다`;
+        }
         // 정비가 아닌 칸은 누르면 자체 운휴(24시간)로 바뀐다
         if (status !== "maint" && !x.noPlan) {
           cls += " mp-idle-pick";
@@ -693,7 +744,8 @@
       if (showExt) cells.push(`<td class="computed mp-num">${x.ext > 0.05 ? fmt0(x.ext) : ""}</td>`);
       cells.push(cmp ? compareCell(x.total, x.plan.total, "mp-strong", "합계")
         : `<td class="computed mp-num mp-strong">${x.noPlan ? "" : fmt0(x.total)}</td>`);
-      cells.push(`<td class="computed mp-num${x.shortage > 0.5 ? " mp-cell-short" : ""}">${x.shortage > 0.5 ? fmt0(x.shortage) : ""}</td>`);
+      if (x.surplus > 0.5) cells.push(`<td class="computed mp-num mp-cell-surplus" title="직접 넣은 계획값 합이 필요량보다 ${fmt0(x.surplus)}톤 많습니다">+${fmt0(x.surplus)}</td>`);
+      else cells.push(`<td class="computed mp-num${x.shortage > 0.5 ? " mp-cell-short" : ""}">${x.shortage > 0.5 ? fmt0(x.shortage) : ""}</td>`);
       return `<tr class="${x.isActual ? "mp-row-actual" : "mp-row-plan"}">${cells.join("")}</tr>`;
     });
 
@@ -866,6 +918,11 @@
       $("mpCompareLegend").hidden = !compareMode;
       renderDays();
     });
+    $("mpPlanEdit").addEventListener("click", () => {
+      planEditMode = !planEditMode;
+      $("mpPlanEdit").setAttribute("aria-pressed", String(planEditMode));
+      renderDays();
+    });
     document.querySelectorAll("[data-mp-tab]").forEach((button) => {
       button.addEventListener("click", () => setTab(button.dataset.mpTab));
     });
@@ -891,6 +948,9 @@
           saveBoiler(data.code, "useYn", checked ? "Y" : "N");
         } else if (kind === "setting") {
           saveMonthSetting(data.field, Api.num(value));
+        } else if (kind === "day-plan") {
+          const tons = Api.num(value);
+          saveDay(Number(data.day), data.field, tons === null ? null : Math.max(0, tons), null);
         } else if (kind === "day") {
           const hours = Api.num(value);
           saveDay(Number(data.day), data.field, hours === null || hours <= 0 ? offValue(Number(data.day), data.field) : Math.min(24, hours), null);
@@ -973,7 +1033,8 @@
       }
     });
     $("mpDaily").addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.classList.contains("mp-input")) event.target.blur();
+      if (event.key === "Enter" && event.target instanceof HTMLInputElement
+        && (event.target.classList.contains("mp-input") || event.target.classList.contains("mp-plan-input"))) event.target.blur();
     });
     $("mpMonthlyTable").addEventListener("click", (event) => {
       const row = event.target instanceof Element ? event.target.closest(".mp-month-row") : null;

@@ -26,16 +26,16 @@
 
   /**
    * 보일러 — 배열 순서가 배분 순서다 (앞에서부터 채운다).
-   * stop: 일자별 보일러 정비 운휴시간 필드, idle: 일자별 자체 운휴시간 필드(수동), actual: 스팀생산실적(combo-daily-productions) 필드,
+   * plan: 일자별 계획 스팀량(톤/일) 직접 입력 필드(비우면 자동 배분), stop: 일자별 보일러 정비 운휴시간 필드, idle: 일자별 자체 운휴시간 필드(수동), actual: 스팀생산실적(combo-daily-productions) 필드,
    * idleFee: 자체 운휴로 세우면 운휴시간당 고정비가 나가는 보일러
    */
   const BOILERS = [
-    { code: "WASTE1", label: "폐합성 1호기", short: "폐합성1", stop: "stopWaste1", idle: "idleWaste1", actual: "wasteSteam1", idleFee: true },
-    { code: "WASTE2", label: "폐합성 2호기", short: "폐합성2", stop: "stopWaste2", idle: "idleWaste2", actual: "wasteSteam2", idleFee: true },
-    { code: "COMBO", label: "복합보일러", short: "복합", stop: "stopCombo", idle: "idleCombo", actual: "comboSteam", idleFee: false },
-    { code: "FLUID", label: "유동상", short: "유동상", stop: "stopFluid", idle: "idleFluid", actual: "fluidizedSteam", idleFee: true },
+    { code: "WASTE1", plan: "planWaste1", label: "폐합성 1호기", short: "폐합성1", stop: "stopWaste1", idle: "idleWaste1", actual: "wasteSteam1", idleFee: true },
+    { code: "WASTE2", plan: "planWaste2", label: "폐합성 2호기", short: "폐합성2", stop: "stopWaste2", idle: "idleWaste2", actual: "wasteSteam2", idleFee: true },
+    { code: "COMBO", plan: "planCombo", label: "복합보일러", short: "복합", stop: "stopCombo", idle: "idleCombo", actual: "comboSteam", idleFee: false },
+    { code: "FLUID", plan: "planFluid", label: "유동상", short: "유동상", stop: "stopFluid", idle: "idleFluid", actual: "fluidizedSteam", idleFee: true },
     // LNG 는 20톤·50톤(시간당 최대) 두 대를 하나로 본다 — 단가가 같고 하루 최대 (20 + 50) × 24 = 1,680톤
-    { code: "LNG", label: "LNG 보일러", short: "LNG", stop: "stopLng", idle: "idleLng", actual: "kn20+kn50", idleFee: false, lng: true },
+    { code: "LNG", plan: "planLng", label: "LNG 보일러", short: "LNG", stop: "stopLng", idle: "idleLng", actual: "kn20+kn50", idleFee: false, lng: true },
   ];
 
   const EPS = 1e-6;
@@ -179,11 +179,19 @@
     const fluidBillTonHour = num(settings.fluidBillTonHour);
 
     /** 하루 필요량을 보일러에 나눈다 (계획일 배분 — 실적일 비교에도 쓴다) */
-    function allocate(demand, runHours) {
+    function allocate(demand, runHours, fixed) {
       const alloc = {};
       const on = [];
+      // 직접 넣은 계획값이 있는 보일러는 그 값을 먼저 쓰고, 나머지 필요량만 다른 보일러에 나눈다.
+      let fixedSum = 0;
+      for (const b of boilers) {
+        if (fixed && fixed[b.code] !== undefined) fixedSum += fixed[b.code];
+      }
+      const demandBefore = demand;
+      demand = Math.max(0, demand - fixedSum);
       for (const b of boilers) {
         alloc[b.code] = 0;
+        if (fixed && fixed[b.code] !== undefined) { alloc[b.code] = fixed[b.code]; continue; }
         if (!b.use || runHours[b.code] <= 0) continue;
         const frac = runHours[b.code] / 24;
         const cap = b.maxTonDay * frac;
@@ -223,7 +231,7 @@
         rest -= add;
       }
       const total = Object.keys(alloc).reduce((s, k) => s + alloc[k], 0);
-      return { alloc, total, shortage: rest > EPS ? rest : 0 };
+      return { alloc, total, shortage: rest > EPS ? rest : 0, surplus: Math.max(0, fixedSum - demandBefore) };
     }
 
     // ── 5. 날짜별 배분 ──
@@ -239,8 +247,10 @@
       const runHours = {};     // 정비·자체 운휴를 뺀, 배분에 쓰는 시간
       let demand;
       let shortage = 0;
+      let surplus = 0;          // 직접 넣은 계획값 합이 필요량보다 많은 양
       let ext = 0;
 
+      const fixed = {};        // 직접 넣은 보일러 계획 스팀량(톤/일)
       const autoIdle = {};     // 직접 고르지 않았는데 규칙으로 들어간 운휴 (제지 3호기 운휴 → 복합보일러)
       for (const b of boilers) {
         availHours[b.code] = 24 - clampHours(row[b.stop]);
@@ -256,6 +266,9 @@
         manualIdle[b.code] = Math.min(clampHours(idleValue), availHours[b.code]);
         if (manualIdle[b.code] <= 0) autoIdle[b.code] = false;
         runHours[b.code] = availHours[b.code] - manualIdle[b.code];
+        // 직접 넣은 계획 스팀량 — 돌릴 시간이 남아 있을 때만 쓴다 (정비·자체 운휴로 하루 종일 세운 날은 무시)
+        const planValue = num(row[b.plan]);
+        if (planValue !== null && planValue >= 0 && runHours[b.code] > EPS) fixed[b.code] = planValue;
       }
 
       if (actual) {
@@ -265,12 +278,13 @@
         demand = actualTotals[d];
       } else {
         demand = modelDemand[d];
-        const planned = allocate(demand, runHours);
+        const planned = allocate(demand, runHours, fixed);
         Object.assign(alloc, planned.alloc);
         shortage = planned.shortage;
+        surplus = planned.surplus;
       }
       // 실적일에도 계획이었다면 어땠을지 — 일별 표 '비교' 에 쓴다
-      const plan = actual ? Object.assign({ demand: modelDemand[d] }, allocate(modelDemand[d], runHours)) : null;
+      const plan = actual ? Object.assign({ demand: modelDemand[d] }, allocate(modelDemand[d], runHours, fixed)) : null;
 
       // 유동상 정산 가동시간: 실적일에 가동시간 실적이 있으면 그 값, 아니면 돌린 날의 가용시간
       const actualFluidHours = actual ? num((actualInput[d] || {}).fluidRunHours) : null;
@@ -311,7 +325,7 @@
       for (const m of machines) scaled[m.code] = machineDemand[d][m.code];
       days.push({
         day: d, isActual: actual, noPlan, demandModel: modelDemand[d], demand, machineDemand: scaled,
-        alloc, ext, total, shortage, status, idleHours, idleRecorded, availHours, manualIdle, autoIdle, runHours, fluidRunHours, plan,
+        alloc, ext, total, shortage, surplus, fixed: actual ? {} : fixed, status, idleHours, idleRecorded, availHours, manualIdle, autoIdle, runHours, fluidRunHours, plan,
         lng: alloc.LNG,
         waste2BillTon: waste2Cap !== null ? Math.min(alloc.WASTE2, waste2Cap) : alloc.WASTE2,
       });

@@ -114,6 +114,11 @@ CREATE TABLE IF NOT EXISTS steam_move_plan_day (
     IDLE_COMBO                DECIMAL(6,2)  NULL COMMENT '복합보일러 우리 사정 운휴시간(0~24)',
     IDLE_FLUID                DECIMAL(6,2)  NULL COMMENT '유동상 우리 사정 운휴시간(0~24)',
     IDLE_LNG                 DECIMAL(6,2)  NULL COMMENT 'LNG 보일러(20톤 + 50톤 합침) 우리 사정 운휴시간(0~24)',
+    PLAN_WASTE1              DECIMAL(10,2) NULL COMMENT '폐합성 1호기 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
+    PLAN_WASTE2              DECIMAL(10,2) NULL COMMENT '폐합성 2호기 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
+    PLAN_COMBO               DECIMAL(10,2) NULL COMMENT '복합보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
+    PLAN_FLUID               DECIMAL(10,2) NULL COMMENT '유동상 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
+    PLAN_LNG                 DECIMAL(10,2) NULL COMMENT 'LNG 보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
     NOTE                     VARCHAR(500)  NULL COMMENT '비고',
     CREATED_AT               DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY               BIGINT        NULL COMMENT '생성자 사용자 ID',
@@ -137,6 +142,13 @@ ALTER TABLE steam_move_plan_day
     ADD COLUMN IF NOT EXISTS STOP_LNG DECIMAL(6,2) NULL COMMENT 'LNG 보일러(20톤 + 50톤 합침) 정비 운휴시간(0~24)' AFTER STOP_FLUID;
 -- 2026-11-25 LNG 20톤·50톤을 하나(STOP_LNG · IDLE_LNG)로 합쳤다. 그 전에 만든 표에 남은 STOP_LNG20 · STOP_LNG50 ·
 -- IDLE_LNG20 · IDLE_LNG50 은 쓰지 않는다 (지우지 않음 — 값이 들어간 적 없음).
+-- 2026-12-03 보일러별 계획 스팀량(톤/일) 직접 입력 컬럼 추가 — 위 CREATE 전에 만든 표에도 붙인다 (재실행 안전)
+ALTER TABLE steam_move_plan_day
+    ADD COLUMN IF NOT EXISTS PLAN_WASTE1 DECIMAL(10,2) NULL COMMENT '폐합성 1호기 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER IDLE_LNG,
+    ADD COLUMN IF NOT EXISTS PLAN_WASTE2 DECIMAL(10,2) NULL COMMENT '폐합성 2호기 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_WASTE1,
+    ADD COLUMN IF NOT EXISTS PLAN_COMBO DECIMAL(10,2) NULL COMMENT '복합보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_WASTE2,
+    ADD COLUMN IF NOT EXISTS PLAN_FLUID DECIMAL(10,2) NULL COMMENT '유동상 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_COMBO,
+    ADD COLUMN IF NOT EXISTS PLAN_LNG DECIMAL(10,2) NULL COMMENT 'LNG 보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_FLUID;
 
 -- ────────────────────────────────────────────────
 -- 메뉴: 스팀에너지관리 바로 아래, 그룹 6개 뒤 (정렬 7)

@@ -65,6 +65,21 @@ public class SteamMovePlanDaySaveRequest {
     @DecimalMin(value = "0", message = "idleLng 은(는) 0 이상이어야 합니다.")
     @DecimalMax(value = "24", message = "idleLng 은(는) 24 이하여야 합니다.")
     private BigDecimal idleLng;
+    @DecimalMin(value = "0", message = "planWaste1 은(는) 0 이상이어야 합니다.")
+    @DecimalMax(value = "99999", message = "planWaste1 은(는) 99999 이하여야 합니다.")
+    private BigDecimal planWaste1;
+    @DecimalMin(value = "0", message = "planWaste2 은(는) 0 이상이어야 합니다.")
+    @DecimalMax(value = "99999", message = "planWaste2 은(는) 99999 이하여야 합니다.")
+    private BigDecimal planWaste2;
+    @DecimalMin(value = "0", message = "planCombo 은(는) 0 이상이어야 합니다.")
+    @DecimalMax(value = "99999", message = "planCombo 은(는) 99999 이하여야 합니다.")
+    private BigDecimal planCombo;
+    @DecimalMin(value = "0", message = "planFluid 은(는) 0 이상이어야 합니다.")
+    @DecimalMax(value = "99999", message = "planFluid 은(는) 99999 이하여야 합니다.")
+    private BigDecimal planFluid;
+    @DecimalMin(value = "0", message = "planLng 은(는) 0 이상이어야 합니다.")
+    @DecimalMax(value = "99999", message = "planLng 은(는) 99999 이하여야 합니다.")
+    private BigDecimal planLng;
     @Size(max = 500)
     private String note;
 }

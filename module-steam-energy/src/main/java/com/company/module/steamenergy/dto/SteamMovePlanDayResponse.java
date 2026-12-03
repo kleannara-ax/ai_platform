@@ -33,6 +33,11 @@ public class SteamMovePlanDayResponse {
     private BigDecimal idleCombo;
     private BigDecimal idleFluid;
     private BigDecimal idleLng;
+    private BigDecimal planWaste1;
+    private BigDecimal planWaste2;
+    private BigDecimal planCombo;
+    private BigDecimal planFluid;
+    private BigDecimal planLng;
     private String note;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -61,6 +66,11 @@ public class SteamMovePlanDayResponse {
                 .idleCombo(e.getIdleCombo())
                 .idleFluid(e.getIdleFluid())
                 .idleLng(e.getIdleLng())
+                .planWaste1(e.getPlanWaste1())
+                .planWaste2(e.getPlanWaste2())
+                .planCombo(e.getPlanCombo())
+                .planFluid(e.getPlanFluid())
+                .planLng(e.getPlanLng())
                 .note(e.getNote())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())

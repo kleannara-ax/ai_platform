@@ -84,6 +84,26 @@ public class SteamMovePlanDay {
     @Column(name = "IDLE_LNG", precision = 6, scale = 2)
     private BigDecimal idleLng;
 
+    /** 폐합성 1호기 계획 스팀량(톤/일) — 직접 넣은 값. 비우면 자동 배분 */
+    @Column(name = "PLAN_WASTE1", precision = 10, scale = 2)
+    private BigDecimal planWaste1;
+
+    /** 폐합성 2호기 계획 스팀량(톤/일) — 직접 넣은 값. 비우면 자동 배분 */
+    @Column(name = "PLAN_WASTE2", precision = 10, scale = 2)
+    private BigDecimal planWaste2;
+
+    /** 복합보일러 계획 스팀량(톤/일) — 직접 넣은 값. 비우면 자동 배분 */
+    @Column(name = "PLAN_COMBO", precision = 10, scale = 2)
+    private BigDecimal planCombo;
+
+    /** 유동상 계획 스팀량(톤/일) — 직접 넣은 값. 비우면 자동 배분 */
+    @Column(name = "PLAN_FLUID", precision = 10, scale = 2)
+    private BigDecimal planFluid;
+
+    /** LNG 보일러 계획 스팀량(톤/일) — 직접 넣은 값. 비우면 자동 배분 */
+    @Column(name = "PLAN_LNG", precision = 10, scale = 2)
+    private BigDecimal planLng;
+
     @Column(name = "NOTE", length = 500)
     private String note;
 
@@ -122,7 +142,7 @@ public class SteamMovePlanDay {
     }
 
     /** 행 전체 값 갱신. null 은 빈 값으로 저장한다. */
-    public void update(BigDecimal downPm2, BigDecimal downPm3, BigDecimal downTm3, BigDecimal downTm4, BigDecimal downTm5, BigDecimal stopWaste1, BigDecimal stopWaste2, BigDecimal stopCombo, BigDecimal stopFluid, BigDecimal stopLng, BigDecimal idleWaste1, BigDecimal idleWaste2, BigDecimal idleCombo, BigDecimal idleFluid, BigDecimal idleLng, String note, Long updatedBy) {
+    public void update(BigDecimal downPm2, BigDecimal downPm3, BigDecimal downTm3, BigDecimal downTm4, BigDecimal downTm5, BigDecimal stopWaste1, BigDecimal stopWaste2, BigDecimal stopCombo, BigDecimal stopFluid, BigDecimal stopLng, BigDecimal idleWaste1, BigDecimal idleWaste2, BigDecimal idleCombo, BigDecimal idleFluid, BigDecimal idleLng, BigDecimal planWaste1, BigDecimal planWaste2, BigDecimal planCombo, BigDecimal planFluid, BigDecimal planLng, String note, Long updatedBy) {
         this.downPm2 = downPm2;
         this.downPm3 = downPm3;
         this.downTm3 = downTm3;
@@ -138,13 +158,18 @@ public class SteamMovePlanDay {
         this.idleCombo = idleCombo;
         this.idleFluid = idleFluid;
         this.idleLng = idleLng;
+        this.planWaste1 = planWaste1;
+        this.planWaste2 = planWaste2;
+        this.planCombo = planCombo;
+        this.planFluid = planFluid;
+        this.planLng = planLng;
         this.note = note;
         this.updatedBy = updatedBy;
     }
 
     /** 값만 비운다 — 일괄 저장에서 목록에 없는 행. */
     public void clearValues(Long updatedBy) {
-        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
+        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
     }
 
     public void delete(Long deletedBy) {

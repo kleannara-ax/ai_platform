@@ -362,6 +362,30 @@ test("우리 사정 운휴(일별 표에서 고름) — 그 보일러는 배분�
   assert.equal(m.days[0].idleHours.WASTE2, 0);
 });
 
+test("보일러 계획값 직접 입력 — 그 값을 먼저 쓰고 나머지만 다른 보일러에 나눈다", () => {
+  // 하루 2,100톤: 1일 유동상 300톤, 2일 LNG 500톤, 3일 폐합성2 0톤, 4일 합이 필요량보다 많게
+  const r = flatMonth(2100, { days: { 1: { planFluid: 300 }, 2: { planLng: 500 }, 3: { planWaste2: 0 }, 4: { planCombo: 2000, planFluid: 400 } } });
+  const d1 = r.days[0];
+  assert.equal(d1.alloc.FLUID, 300);
+  assert.equal(d1.fixed.FLUID, 300);
+  near(d1.total, 2100, 0.01, "합계는 그대로 필요량");
+  const d2 = r.days[1];
+  assert.equal(d2.alloc.LNG, 500);
+  near(d2.total, 2100, 0.01, "LNG 를 정하면 나머지 1,600톤을 앞 순서 보일러가 받는다");
+  const d3 = r.days[2];
+  assert.equal(d3.alloc.WASTE2, 0);
+  assert.equal(d3.status.WASTE2, "idle");                // 0 을 넣으면 그 날 돌리지 않는다 — 고정비 발생
+  assert.equal(d3.idleHours.WASTE2, 24);
+  const d4 = r.days[3];
+  assert.equal(d4.total, 2400);
+  assert.equal(d4.surplus, 300);                          // 필요량보다 많은 양
+  assert.equal(d4.alloc.WASTE2, 0);
+  // 정비로 하루 종일 세운 보일러에 넣은 값은 쓰지 않는다
+  const m = flatMonth(2100, { days: { 1: { stopFluid: 24, planFluid: 300 } } });
+  assert.equal(m.days[0].alloc.FLUID, 0);
+  assert.equal(m.days[0].fixed.FLUID, undefined);
+});
+
 test("하루 최대 기본값 — 0 보다 큰 실적의 상위 10% 평균", () => {
   const values = [];
   for (let i = 1; i <= 100; i += 1) values.push(i);
