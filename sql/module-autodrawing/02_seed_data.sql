@@ -7,9 +7,10 @@
 --
 --  등록 내용
 --    1) AUTODRAWING_MGMT    : 최상위 독립 그룹 (URL 없음, PARENT_ID = NULL)
---    2) AUTODRAWING_DRAWING : 페이지 메뉴 1개  MENU_URL = /autodrawing/index.html
---       (도면 작성 / 도면 DB 화면은 이 페이지 안의 자체 메뉴로 전환된다)
---    3) core_role_menu      : ROLE_ADMIN / ROLE_MANAGER / ROLE_USER 노출
+--    2) AUTODRAWING_DRAWING : 도면 제작  MENU_URL = /autodrawing/index.html
+--    3) AUTODRAWING_DB      : 도면 DB    MENU_URL = /autodrawing/index.html?mode=db
+--       (같은 화면을 열고, mode=db 이면 저장된 도면 목록 화면으로 바로 전환된다)
+--    4) core_role_menu      : ROLE_ADMIN / ROLE_MANAGER / ROLE_USER 노출
 --
 --  API 권한
 --    /autodrawing-api/** 의 모든 Controller 는
@@ -44,9 +45,9 @@ ON DUPLICATE KEY UPDATE
 -- 2) 페이지 메뉴 (parent = AUTODRAWING_MGMT)
 --    같은 테이블을 참조하므로 파생 테이블로 한 번 감싼다 (MariaDB 제약).
 INSERT INTO core_menu (MENU_CODE, MENU_NAME, PARENT_ID, MENU_URL, ICON, MENU_TYPE, SORT_ORDER, IS_VISIBLE, IS_ACTIVE, DESCRIPTION, CREATED_AT)
-VALUES ('AUTODRAWING_DRAWING', 'Autodrawing',
+VALUES ('AUTODRAWING_DRAWING', '도면 제작',
         (SELECT MENU_ID FROM (SELECT MENU_ID FROM core_menu WHERE MENU_CODE = 'AUTODRAWING_MGMT') AS g),
-        '/autodrawing/index.html', 'drafting-compass', 'MENU', 1, 1, 1, '도면 작성 / 도면 DB', NOW())
+        '/autodrawing/index.html', 'drafting-compass', 'MENU', 1, 1, 1, '손도면 업로드 / 입력값으로 도면 생성', NOW())
 ON DUPLICATE KEY UPDATE
     MENU_NAME   = VALUES(MENU_NAME),
     PARENT_ID   = VALUES(PARENT_ID),
@@ -57,13 +58,28 @@ ON DUPLICATE KEY UPDATE
     IS_ACTIVE   = VALUES(IS_ACTIVE),
     DESCRIPTION = VALUES(DESCRIPTION);
 
--- 3) 역할별 메뉴 노출 + API 접근 권한 (ROLE, MENU_ID UNIQUE 이므로 중복 삽입은 무시된다)
+-- 3) 도면 DB 메뉴 (parent = AUTODRAWING_MGMT) — 저장된 도면 목록
+INSERT INTO core_menu (MENU_CODE, MENU_NAME, PARENT_ID, MENU_URL, ICON, MENU_TYPE, SORT_ORDER, IS_VISIBLE, IS_ACTIVE, DESCRIPTION, CREATED_AT)
+VALUES ('AUTODRAWING_DB', '도면 DB',
+        (SELECT MENU_ID FROM (SELECT MENU_ID FROM core_menu WHERE MENU_CODE = 'AUTODRAWING_MGMT') AS g),
+        '/autodrawing/index.html?mode=db', 'database', 'MENU', 2, 1, 1, '저장된 도면 목록 / 열기 / 수정 / 삭제', NOW())
+ON DUPLICATE KEY UPDATE
+    MENU_NAME   = VALUES(MENU_NAME),
+    PARENT_ID   = VALUES(PARENT_ID),
+    MENU_URL    = VALUES(MENU_URL),
+    ICON        = VALUES(ICON),
+    MENU_TYPE   = VALUES(MENU_TYPE),
+    IS_VISIBLE  = VALUES(IS_VISIBLE),
+    IS_ACTIVE   = VALUES(IS_ACTIVE),
+    DESCRIPTION = VALUES(DESCRIPTION);
+
+-- 4) 역할별 메뉴 노출 + API 접근 권한 (ROLE, MENU_ID UNIQUE 이므로 중복 삽입은 무시된다)
 INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID)
-SELECT 'ROLE_ADMIN', MENU_ID FROM core_menu WHERE MENU_CODE IN ('AUTODRAWING_MGMT', 'AUTODRAWING_DRAWING');
+SELECT 'ROLE_ADMIN', MENU_ID FROM core_menu WHERE MENU_CODE IN ('AUTODRAWING_MGMT', 'AUTODRAWING_DRAWING', 'AUTODRAWING_DB');
 INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID)
-SELECT 'ROLE_MANAGER', MENU_ID FROM core_menu WHERE MENU_CODE IN ('AUTODRAWING_MGMT', 'AUTODRAWING_DRAWING');
+SELECT 'ROLE_MANAGER', MENU_ID FROM core_menu WHERE MENU_CODE IN ('AUTODRAWING_MGMT', 'AUTODRAWING_DRAWING', 'AUTODRAWING_DB');
 INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID)
-SELECT 'ROLE_USER', MENU_ID FROM core_menu WHERE MENU_CODE IN ('AUTODRAWING_MGMT', 'AUTODRAWING_DRAWING');
+SELECT 'ROLE_USER', MENU_ID FROM core_menu WHERE MENU_CODE IN ('AUTODRAWING_MGMT', 'AUTODRAWING_DRAWING', 'AUTODRAWING_DB');
 
 -- 확인
 SELECT MENU_ID, MENU_CODE, MENU_NAME, PARENT_ID, MENU_URL, SORT_ORDER, IS_VISIBLE, IS_ACTIVE

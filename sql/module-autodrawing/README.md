@@ -222,15 +222,15 @@ Entity `@Column(name=...)` 과 221개 컬럼 모두 일치함을 확인했다.
 
 | 항목 | 값 |
 |------|----|
-| 메뉴명 | Autodrawing |
-| 메뉴 위치 | 최상위 독립 그룹 `AUTODRAWING_MGMT` > 페이지 `AUTODRAWING_DRAWING` |
-| 메뉴 URL | `/autodrawing/index.html` (그룹 메뉴는 URL 없음) |
+| 메뉴명 | Autodrawing (그룹) > 도면 제작, 도면 DB |
+| 메뉴 위치 | 최상위 독립 그룹 `AUTODRAWING_MGMT` > `AUTODRAWING_DRAWING`(도면 제작), `AUTODRAWING_DB`(도면 DB) |
+| 메뉴 URL | 도면 제작 `/autodrawing/index.html`, 도면 DB `/autodrawing/index.html?mode=db` (그룹 메뉴는 URL 없음) |
 | API Prefix | `/autodrawing-api` |
 | 정렬 순서 | 90 (최초 등록 시에만, 이후 운영자 조정값 유지) |
 | 아이콘 | `drafting-compass` |
 
 `02_seed_data.sql` 이 위 내용을 `core_menu` / `core_role_menu` 에 등록한다 (재실행 안전).
-화면 안의 "도면 작성 / 도면 DB" 전환은 모듈 페이지 자체 메뉴가 담당하므로 core 메뉴는 1개만 둔다.
+두 메뉴는 같은 화면을 열며, `mode=db` 이면 저장된 도면 목록으로 바로 전환된다. 화면 상단의 DB 버튼으로도 오갈 수 있다.
 
 ## 7. 권한 코드 목록
 
@@ -254,7 +254,7 @@ Entity `@Column(name=...)` 과 221개 컬럼 모두 일치함을 확인했다.
 | 순서 | 파일 | 설명 | 재실행 |
 |------|------|------|--------|
 | 1 | `01_schema.sql` | 업무 테이블 11개 생성 (`CREATE TABLE IF NOT EXISTS`) | 안전 |
-| 2 | `02_seed_data.sql` | 메뉴 2개 + 역할 매핑 6행 (`ON DUPLICATE KEY UPDATE` / `INSERT IGNORE`) | 안전 |
+| 2 | `02_seed_data.sql` | 메뉴 3개 + 역할 매핑 9행 (`ON DUPLICATE KEY UPDATE` / `INSERT IGNORE`) | 안전 |
 | 3 | `03_migrate_legacy_projects.sql` | 기존 22개 프로젝트 이전 (`INSERT IGNORE` + `NOT EXISTS`, `LEGACY_MIGRATED_YN='Y'`) | 안전 |
 
 ```bash

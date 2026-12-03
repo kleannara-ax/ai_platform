@@ -6,7 +6,7 @@
   <title>AutoDrawing — AI 도면 생성 + 편집 시스템</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=175">
+  <link rel="stylesheet" href="css/style.css?v=176">
 </head>
 <body>
   <div id="app">
@@ -977,10 +977,10 @@
 
   <!-- Three.js (3D 미리보기용) -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-  <script src="js/three-csg.js?v=175"></script>
+  <script src="js/three-csg.js?v=176"></script>
 
   <!-- Auth -->
-  <script src="js/auth.js?v=175"></script>
+  <script src="js/auth.js?v=176"></script>
 
   <!-- 인증 체크: 플랫폼 iframe 내부에서 실행 — 로그인 정보는 플랫폼(fireweb_user)에서 읽는다 -->
   <script>
@@ -1002,27 +1002,24 @@
       // 로그아웃은 플랫폼에서 처리 — 모듈 안의 로그아웃 버튼은 숨긴다
       const logoutBtn = document.getElementById('btnAuthLogout');
       if (logoutBtn) logoutBtn.style.display = 'none';
-      // 플랫폼 iframe 모드: 모듈 자체 헤더 숨김 (플랫폼 헤더 사용)
-      const appHeader = document.querySelector('.app-header');
-      if (appHeader) appHeader.style.display = 'none';
-      const appMain = document.querySelector('.app-main');
-      if (appMain) appMain.style.top = '0';
+      // 플랫폼 iframe 모드에서도 모듈 헤더는 유지한다.
+      //   (DB / 임시저장 / 새 프로젝트 / 내보내기 버튼과 단계 표시가 헤더에 있음)
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get('mode') === 'db') window.__AD_INIT_MODE = 'db';
     })();
   </script>
 
   <!-- Scripts (v16: DB tab + temp save) -->
-  <script src="js/drawing-model.js?v=175"></script>
-  <script src="js/renderer.js?v=175"></script>
-  <script src="js/editor.js?v=175"></script>
-  <script src="js/history.js?v=175"></script>
-  <script src="js/export.js?v=175"></script>
-  <script src="js/ai-engine.js?v=175"></script>
-  <script src="js/image-analyzer.js?v=175"></script>
-  <script src="js/preview3d.js?v=175"></script>
-  <script src="js/project-mapper.js?v=175"></script>
-  <script src="js/app.js?v=175"></script>
+  <script src="js/drawing-model.js?v=176"></script>
+  <script src="js/renderer.js?v=176"></script>
+  <script src="js/editor.js?v=176"></script>
+  <script src="js/history.js?v=176"></script>
+  <script src="js/export.js?v=176"></script>
+  <script src="js/ai-engine.js?v=176"></script>
+  <script src="js/image-analyzer.js?v=176"></script>
+  <script src="js/preview3d.js?v=176"></script>
+  <script src="js/project-mapper.js?v=176"></script>
+  <script src="js/app.js?v=176"></script>
 
   <!-- ★ 캐시 진단: 실제 로드된 코드 버전(build-id)을 배지에 표시 + 콘솔 로그 -->
   <script>
