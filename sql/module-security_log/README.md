@@ -570,9 +570,9 @@ DLP 룰셋(`/security_log-api/dlp-rules` 6개)은 삭제했습니다. 보고서�
 | **관리** (탐지 룰셋 편집) | 정보보안 > 보안로그 관리 > 관리 | `/security_log/rules.html` | `/security_log-api/rules/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
 | 관리 › 내부 IP 설정 | (관리 페이지 하위 메뉴, 메뉴 등록 선택) | `/security_log/internal-ip.html` | `/security_log-api/internal-ips/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
 | **DLP 모니터링 (상위, ISMS 로그 점검과 별도 그룹)** | 최상위 그룹 (ISMS 로그 점검 아래 순서) | (그룹, URL 없음) | - | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| └ DLP 모니터링 | DLP 모니터링 > DLP 모니터링 | `/security_log/dlp.html` | `/security_log-api/dlp-leak/monthly`, `/uploads/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER ([올리기]는 ROLE_ADMIN·ROLE_MANAGER, 파일 삭제는 ROLE_ADMIN) |
+| └ DLP 모니터링 | DLP > DLP 모니터링 | `/security_log/dlp.html` | `/security_log-api/dlp-leak/monthly`, `/uploads/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER ([올리기]는 ROLE_ADMIN·ROLE_MANAGER, 파일 삭제는 ROLE_ADMIN) |
 | ~~└ DLP 보고서 작성~~ (**메뉴 삭제** — DLP 모니터링 메뉴와 겹침. 화면은 DLP 모니터링 위쪽 탭 '보고서 작성'으로 열림) | - | `/security_log/dlp-report.html` (02장 사용 부서 현황 = 카카오톡 사용자 현황 최신 기준, 기준일 표시) | `/security_log-api/dlp-leak/report-data`, `/privacyi`, `/report` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (입력·목록 올리기는 ROLE_ADMIN·ROLE_MANAGER) |
-| └ **DLP 관리** (관리 기능 모음 — 화면 안 탭: **메일 알림 관리** / **사업부·부서 관리**) | DLP 모니터링 > DLP 관리 | `/security_log/dlp-admin.html` | `/security_log-api/dlp-leak/mail-rules/**`, `/mail-logs`, `/orgs/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (규칙 추가·수정·삭제·[지금 보내기], 사업부·부서 추가·이름 바꾸기·사용 켜기/끄기는 ROLE_ADMIN, 나머지는 보기만) |
+| └ **DLP 관리** (관리 기능 모음 — 화면 안 탭: **메일 알림 관리** / **사업부·부서 관리**) | DLP > DLP 관리 | `/security_log/dlp-admin.html` | `/security_log-api/dlp-leak/mail-rules/**`, `/mail-logs`, `/orgs/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (규칙 추가·수정·삭제·[지금 보내기], 사업부·부서 추가·이름 바꾸기·사용 켜기/끄기는 ROLE_ADMIN, 나머지는 보기만) |
 | └ 카카오톡 사용자 현황 (**메뉴 등록 안 함** — DLP 모니터링·보고서 작성 화면 위쪽 탭 '카카오톡 사용자 현황'으로 열림. 승인 대장 화면만 표시) | - | `/security_log/dlp-kakao.html` | `/security_log-api/dlp-leak/kakao-approvals/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (대장 등록·수정·엑셀 올리기는 ROLE_ADMIN·ROLE_MANAGER, 삭제는 ROLE_ADMIN) |
 | ~~└ DLP 룰셋~~ (**삭제** — 화면·API 없음) | - | - | - | - |
 
@@ -632,7 +632,7 @@ module-safety 와 같은 방식으로 플랫폼 SPA 안에서 iframe 으로 열�
 | `SECLOG_STATUS` | ISMS 로그 점검 현황 | SECLOG_MGMT | **`/security_log/dashboard.html`** (대시보드가 첫 화면) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
 | ~~`SECLOG_UPLOAD`~~ | ~~로그 업로드 목록~~ — **등록 불필요(화면 삭제)**. 이미 등록했다면 메뉴를 숨기거나 URL 을 `/security_log/detail.html` 로 바꿔 주세요 | SECLOG_MGMT | (`/security_log/index.html` → 분석 결과로 이동) | - |
 | `SECLOG_ADMIN` | 관리 (탐지 룰셋 편집 · 내부 IP 설정) | SECLOG_MGMT | `/security_log/rules.html` (관리 페이지 첫 화면) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| `DLP_MON_MGMT` | **DLP 모니터링** (최상위 그룹, ISMS 로그 점검과 별도) | (최상위 그룹) | (없음) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
+| `DLP_MON_MGMT` | **DLP** (최상위 그룹, ISMS 로그 점검과 별도 · 예전 이름 'DLP 모니터링'으로 등록했다면 메뉴관리에서 이름만 'DLP'로 변경) | (최상위 그룹) | (없음) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
 | `SECLOG_DLP` | DLP 모니터링 (SORT_ORDER 1) | **DLP_MON_MGMT** (이미 SECLOG_MGMT 아래 등록했다면 상위를 DLP_MON_MGMT 로 변경) | `/security_log/dlp.html` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
 | ~~`SECLOG_DLP_REPORT`~~ | ~~DLP 보고서 작성~~ — **등록 불필요 (메뉴 삭제, DLP 모니터링 화면 탭으로 열림)**. 이미 등록했다면 메뉴관리에서 숨김(비표시) 처리 | - | - | - |
 | `SECLOG_DLP_ADMIN` | **DLP 관리** (SORT_ORDER 2) | DLP_MON_MGMT | `/security_log/dlp-admin.html` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
@@ -1030,6 +1030,7 @@ sql/module-security_log/
 - (추가분) DLP 화면 5개(승인 대장·보고서·DLP 관리·메일 보내기 창·DLP 모니터링)의 알림(하단 알림·알림 창·확인 창)을 모두 존댓말로 변경 (~했습니다. / ~해 주세요. / ~할까요?). 이름·날짜 뒤 조사를 받침에 맞게 자동 선택하는 josa() 추가 (화면 seclog.js, 서버 SecLogDlpKakaoApprovalService). 예: "'홍길동'은 … 시작일을 2026-12-06으로 바꿔 등록할 수 있습니다.", 사유 "~2026-12-05와 겹쳐 2026-12-06으로 맞춤". DB·API 변경 없음 (엔드포인트 78개 그대로)
 - (추가분) 카카오톡 승인 대장 요약 카드에서 '시작 전' 카드와 그 설명 문구 삭제 (카드는 '현재 사용중'·'7일 내 만료'만 표시). 상태 거르기의 '시작 전' 선택지와 표의 상태 표시는 그대로. DB·API 변경 없음 (엔드포인트 78개 그대로)
 - (추가분) 카카오톡 승인 대장 화면에서 '신청 상태' 열과 [수정] 입력 줄의 '신청 상태' 선택칸 삭제 (퇴사는 '상태' 열에 '퇴사'로 표시, 퇴사 처리·취소는 상태 배지의 [퇴사로 변경]/[퇴사 취소]로만). [수정] 저장 시 신청 상태 값을 보내지 않아 기존 퇴사 여부 유지 (서버 기존 동작). [설명 보기] 문구 2곳 정리. 엑셀 내려받기·올리기의 '신청 상태' 열은 그대로. DB·API 변경 없음 (엔드포인트 78개 그대로)
+- (추가분) 최상위 메뉴 이름 변경: 'DLP 모니터링' → **'DLP'** (MENU_CODE DLP_MON_MGMT, 위·아래 메뉴 이름이 같아 헷갈리는 문제). 하위 메뉴 'DLP 모니터링'·'DLP 관리'와 화면 안 탭 이름은 그대로. 메뉴는 플랫폼 공통 테이블(core_menu)이라 SQL 없이 운영자가 메뉴관리 화면에서 이름만 변경. 코드·DB·API 변경 없음 (엔드포인트 78개 그대로)
 
 | 번호 | 검수 항목 | 결과 | 비고 |
 |---|---|---|---|
