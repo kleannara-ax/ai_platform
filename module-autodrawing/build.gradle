@@ -1,0 +1,29 @@
+// module-autodrawing: AI 기반 자동 도면 생성 모듈
+//
+// [의존 구조] (모듈 생성 프롬프트 v5 - 3. build.gradle 템플릿)
+//   compileOnly project(':core')  → ApiResponse, BusinessException, CustomUserDetails 등 컴파일 참조만
+//   security 는 @AuthenticationPrincipal 참조용 compileOnly (SecurityConfig/JWT 구현 없음)
+
+dependencies {
+    // core 공통 클래스 참조
+    compileOnly project(':core')
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    // SecurityConfig/JWT 구현 금지 — 기존 core 인증 정보 참조를 위한 컴파일 참조만 허용
+    compileOnly 'org.springframework.boot:spring-boot-starter-security'
+
+    // 손도면 이미지 분석 (OpenAI Vision API 호출)
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    // JSON 처리 (Vision API 요청/응답)
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+}
+
+// spring-boot 플러그인 미적용 서브모듈
+// 업무 모듈은 독립 실행 애플리케이션이 아니므로 plain jar만 생성
+jar {
+    enabled = true
+}
