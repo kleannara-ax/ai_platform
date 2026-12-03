@@ -1162,3 +1162,8 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 #aiMailModal .am-addr-del i{margin-right:3px}
 #aiMailModal .am-addr-del:disabled{opacity:.5;cursor:default}
 .badge-st.kk-st-extended{background:#f1f5f9;color:#475569;border:1px dashed #94a3b8}
+/* 카카오톡 승인 대장 설명 펼치기 */
+.kk-help-toggle{display:inline-flex;align-items:center;gap:6px;margin-top:8px;border:1px solid #e5e7eb;background:#fff;border-radius:999px;padding:3px 12px;font-size:12px;font-weight:700;color:#4f46e5;cursor:pointer}
+.kk-help-toggle:hover{background:#eef2ff}
+.kk-help-toggle:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
+.kk-help-toggle + .rp-note-list{margin-top:8px}
