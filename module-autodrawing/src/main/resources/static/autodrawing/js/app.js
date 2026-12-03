@@ -47,6 +47,8 @@ const App = (() => {
 
   // ========== Init ==========
   function init() {
+    // 인증 실패로 화면이 '인증 정보가 없습니다' 안내로 바뀐 경우에는 초기화하지 않는다
+    if (!document.querySelector('.app-logo')) return;
     bindTabEvents();
     bindUploadEvents();
     bindHeaderEvents();
