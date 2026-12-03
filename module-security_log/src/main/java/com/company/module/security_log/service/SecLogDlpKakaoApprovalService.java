@@ -350,10 +350,10 @@ public class SecLogDlpKakaoApprovalService {
         if (adjusted != null) {
             if (!Boolean.TRUE.equals(r.getAdjustStart())) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, String.format(
-                        "'%s'는 기존 승인이 %s까지라 신청서 시작일(%s)과 겹칩니다. 시작일을 %s로 바꿔 등록할 수 있습니다.",
-                        r.getUserName().trim(), adjusted.minusDays(1), start, adjusted));
+                        "'%s'%s 기존 승인이 %s까지라 신청서 시작일(%s)과 겹칩니다. 시작일을 %s%s 바꿔 등록할 수 있습니다.",
+                        r.getUserName().trim(), josa(r.getUserName(), "은는"), adjusted.minusDays(1), start, adjusted, josa(adjusted.toString(), "으로")));
             }
-            String note = "신청서 시작일 " + start + " (기존 승인 ~" + adjusted.minusDays(1) + "과 겹쳐 " + adjusted + "로 맞춤)";
+            String note = "신청서 시작일 " + start + " (기존 승인 ~" + adjusted.minusDays(1) + josa(adjusted.minusDays(1).toString(), "과와") + " 겹쳐 " + adjusted + josa(adjusted.toString(), "으로") + " 맞춤)";
             reason = cutText(reason == null ? note : note + " · " + reason, 500);
             start = adjusted;
         }
@@ -678,6 +678,20 @@ public class SecLogDlpKakaoApprovalService {
         }
         boolean clash = same.stream().anyMatch(a -> !a.getStartDate().isAfter(end) && !s.isAfter(a.getEndDate()));
         return clash ? null : s;
+    }
+
+    /** 조사: 마지막 글자 받침 기준(숫자는 읽는 소리 기준). type: 은는·이가·을를·과와·으로 → 조사만 돌려줌 */
+    static String josa(String word, String type) {
+        String s = word == null ? "" : word.trim();
+        int jong = 0;
+        if (!s.isEmpty()) {
+            char c = s.charAt(s.length() - 1);
+            if (c >= 0xAC00 && c <= 0xD7A3) jong = (c - 0xAC00) % 28;
+            else if (c >= '0' && c <= '9') jong = new int[]{21, 8, 0, 16, 0, 0, 1, 8, 8, 0}[c - '0'];
+        }
+        if ("으로".equals(type)) return jong == 0 || jong == 8 ? "로" : "으로";
+        if (type == null || type.length() != 2) return "";
+        return String.valueOf(type.charAt(jong == 0 ? 1 : 0));
     }
 
     private static String cutText(String v, int max) {

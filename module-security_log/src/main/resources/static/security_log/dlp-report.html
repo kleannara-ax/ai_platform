@@ -368,7 +368,7 @@
     if (st.saving) { st.again = true; return st.saving; }
     const body = collect();
     const bad = body.items.find(i => i.section === 'DEPT_HEADCOUNT' && i.value1 && !/^\d{1,6}$/.test(i.value1));
-    if (bad) { toast(`부서 인원은 숫자로 입력 (${bad.itemKey})`, 'error'); setStat('저장 실패 · 부서 인원은 숫자', 'is-err'); return false; }
+    if (bad) { toast(`부서 인원은 숫자로 입력해 주세요. (${bad.itemKey})`, 'error'); setStat('저장 실패 · 부서 인원은 숫자', 'is-err'); return false; }
     st.dirty = false;
     if (!silent) loading(true);
     setStat('저장 중…', 'is-busy');
@@ -379,7 +379,7 @@
         // 저장하는 동안 다른 칸을 또 고쳤으면 그 입력을 덮지 않도록 다시 그리지 않고 한 번 더 저장
         if (!st.dirty && !st.again) renderKeep(d);
         showSaved(d.lastSavedAt);
-        if (!silent) toast('입력 저장 완료');
+        if (!silent) toast('입력한 내용을 저장했습니다.');
         return true;
       } catch (e) { st.dirty = true; toast(e.message, 'error'); setStat('저장 실패 · 입력값은 그대로', 'is-err'); return false; }
       finally { if (!silent) loading(false); }
@@ -458,7 +458,7 @@
   colTables().forEach(colInit);
   $('btnColReset').onclick = () => {
     colTables().forEach(t => { try { localStorage.removeItem(COLW_KEY + t.id); } catch (e) { /* 무시 */ } colApply(t, null); });
-    toast('표 칸 너비를 처음 상태로 되돌림');
+    toast('표 칸 너비를 처음 상태로 되돌렸습니다.');
   };
 
   $('btnSave').onclick = () => save(false);
@@ -466,7 +466,7 @@
   $('btnPpt').onclick = async () => {
     if (canWrite && st.dirty && !(await save(true))) return;
     loading(true);
-    try { saveBase64(await api(`/dlp-leak/report?targetYm=${st.ym}`)); toast('보고서 내려받기 완료'); }
+    try { saveBase64(await api(`/dlp-leak/report?targetYm=${st.ym}`)); toast('보고서를 내려받았습니다.'); }
     catch (e) { toast(e.message, 'error'); } finally { loading(false); }
   };
   $('rpBody').addEventListener('input', (e) => { st.dirty = true; if (e.target.dataset && e.target.dataset.sec === 'DEPT_HEADCOUNT') kkTotal(); });
@@ -487,7 +487,7 @@
   $('rpYm').onchange = async () => {
     const v = ($('rpYm').value || '').replace('-', '');
     if (!/^\d{6}$/.test(v)) return;
-    if (st.dirty && canWrite && confirm('저장하지 않은 입력이 있음. 저장 후 이동할까?')) await save(true);
+    if (st.dirty && canWrite && confirm('저장하지 않은 입력이 있습니다. 저장한 뒤 이동할까요?')) await save(true);
     st.ym = v; load();
   };
   load();

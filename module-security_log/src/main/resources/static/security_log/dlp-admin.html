@@ -156,7 +156,7 @@
 <script>
 (() => {
   if (!SECLOG.requireAuth()) return;
-  const { api, esc, fmtNum, toast } = SECLOG;
+  const { api, esc, fmtNum, toast, josa } = SECLOG;
   const $ = (id) => document.getElementById(id);
   const loading = (on) => $('loading').classList.toggle('show', on);
   const isAdmin = SECLOG.isAdmin();
@@ -199,22 +199,22 @@
     fromAddr: $('msFrom').value.trim(), fromName: $('msFromName').value.trim(), timeoutSec: parseInt($('msTimeout').value, 10) || null,
     allowedDomains: $('msDomains').value.trim(), testTo: $('msTestTo').value.trim() });
   function msCheck(b) {
-    if (!b.smtpHost || !b.smtpPort || !b.fromAddr || !b.timeoutSec) { toast('메일 서버 주소·포트·보내는 주소·연결 제한 시간을 입력', 'error'); return false; }
-    if (b.authYn === 'Y' && !b.smtpUsername) { toast('로그인을 쓰면 로그인 계정을 입력', 'error'); $('msUser').focus(); return false; }
+    if (!b.smtpHost || !b.smtpPort || !b.fromAddr || !b.timeoutSec) { toast('메일 서버 주소·포트·보내는 주소·연결 제한 시간을 입력해 주세요.', 'error'); return false; }
+    if (b.authYn === 'Y' && !b.smtpUsername) { toast('로그인을 쓰면 로그인 계정을 입력해 주세요.', 'error'); $('msUser').focus(); return false; }
     return true;
   }
-  async function msRun(btn, path, okMsg) {
+  async function msRun(btn, path, okMsg, failMsg) {
     const b = msBody(); if (!msCheck(b)) return;
     btn.disabled = true; msShow('확인 중… (최대 연결 제한 시간만큼 걸릴 수 있음)', true);
     try {
       const r = await api(path, { method: 'POST', body: b });
-      msShow(r.result, r.ok); toast(r.result, r.ok ? undefined : 'error');
+      msShow(r.result, r.ok); toast(`${r.ok ? okMsg : failMsg} (${r.result})`, r.ok ? undefined : 'error');
     } catch (e) { msShow(e.message, false); toast(e.message, 'error'); } finally { btn.disabled = false; }
   }
-  $('msTestConn').onclick = () => msRun($('msTestConn'), '/dlp-leak/mail-server/test-connection');
+  $('msTestConn').onclick = () => msRun($('msTestConn'), '/dlp-leak/mail-server/test-connection', '메일 서버 연결을 확인했습니다.', '메일 서버에 연결하지 못했습니다.');
   $('msTestMail').onclick = () => {
-    if (!$('msTestTo').value.trim()) { toast('테스트 메일 받을 회사 메일 주소를 입력', 'error'); $('msTestTo').focus(); return; }
-    msRun($('msTestMail'), '/dlp-leak/mail-server/test-mail');
+    if (!$('msTestTo').value.trim()) { toast('테스트 메일을 받을 회사 메일 주소를 입력해 주세요.', 'error'); $('msTestTo').focus(); return; }
+    msRun($('msTestMail'), '/dlp-leak/mail-server/test-mail', '테스트 메일을 보냈습니다.', '테스트 메일을 보내지 못했습니다.');
   };
   $('msForm').onsubmit = async (e) => {
     e.preventDefault(); if (!isAdmin) return;
@@ -222,7 +222,7 @@
     $('msSave').disabled = true;
     try {
       await api('/dlp-leak/mail-server', { method: 'PUT', body: b });
-      toast('메일 서버 설정 저장 완료 · 지금부터 이 정보로 보냄'); await loadServer(); await loadRules();
+      toast('메일 서버 설정을 저장했습니다. 지금부터 이 정보로 보냅니다.'); await loadServer(); await loadRules();
     } catch (err) { toast(err.message, 'error'); } finally { $('msSave').disabled = false; }
   };
 
@@ -338,19 +338,19 @@
     e.preventDefault(); if (!isAdmin) return;
     const days = $('fDays').value.trim();
     if (!$('fName').value.trim() || !$('fSubject').value.trim() || !$('fBody').value.trim() || days === '' || !$('fTime').value) {
-      toast('규칙 이름·보내는 날·보내는 시각·제목·본문을 입력', 'error'); return;
+      toast('규칙 이름·보내는 날·보내는 시각·제목·본문을 입력해 주세요.', 'error'); return;
     }
     // 받는 사람이 없으면 꺼진 상태로만 저장 (나중에 받는 사람을 넣고 켬)
     const noTo = !st.editAi && !$('fTo').value.trim();
     const curUse = st.editAi ? 'N' : st.editId ? (st.d.rules.find(x => x.mailRuleId === st.editId)?.useYn || 'Y') : 'Y';
     const n = parseInt(days, 10);
-    if (isNaN(n) || n < 0 || n > 90) { toast('일수는 0~90', 'error'); $('fDays').focus(); return; }
+    if (isNaN(n) || n < 0 || n > 90) { toast('일수는 0~90 사이로 입력해 주세요.', 'error'); $('fDays').focus(); return; }
     const body = { ruleName: $('fName').value.trim(), offsetDays: n * +$('fDir').value, sendTime: $('fTime').value.slice(0, 5),
       toAddrs: $('fTo').value.trim(), ccAddrs: $('fCc').value.trim(), subjectTpl: $('fSubject').value.trim(), bodyTpl: $('fBody').value, useYn: noTo ? 'N' : curUse };
     $('fSave').disabled = true;
     try {
       await api(st.editId ? `/dlp-leak/mail-rules/${st.editId}` : '/dlp-leak/mail-rules', { method: st.editId ? 'PUT' : 'POST', body });
-      toast((st.editId ? '규칙 수정 완료' : '규칙 추가 완료') + (noTo && curUse === 'Y' ? ' · 받는 사람이 없어 꺼진 상태로 저장' : '')); closeForm(); await loadRules();
+      toast((st.editId ? '규칙을 수정했습니다.' : '규칙을 추가했습니다.') + (noTo && curUse === 'Y' ? ' 받는 사람이 없어 꺼진 상태로 저장했습니다.' : '')); closeForm(); await loadRules();
     } catch (err) { toast(err.message, 'error'); } finally { $('fSave').disabled = false; }
   };
 
@@ -359,12 +359,12 @@
     const t = e.target.closest('.ma-toggle'); if (!t || !isAdmin) return;
     const r = st.d.rules.find(x => x.mailRuleId === +t.dataset.id); if (!r) return;
     const on = t.checked;
-    if (on && !r.toAddrs) { toast('받는 사람이 없어 켤 수 없음 → [수정]에서 받는 사람을 넣은 뒤 켜기', 'error'); t.checked = false; return; }
+    if (on && !r.toAddrs) { toast('받는 사람이 없어 켤 수 없습니다. [수정]에서 받는 사람을 넣은 뒤 켜 주세요.', 'error'); t.checked = false; return; }
     t.disabled = true;
     try {
       await api(`/dlp-leak/mail-rules/${r.mailRuleId}`, { method: 'PUT', body: { ruleName: r.ruleName, offsetDays: r.offsetDays, sendTime: r.sendTime,
         toAddrs: r.toAddrs, ccAddrs: r.ccAddrs || '', subjectTpl: r.subjectTpl, bodyTpl: r.bodyTpl, useYn: on ? 'Y' : 'N' } });
-      toast(`'${r.ruleName}' ${on ? '활성화 (자동으로 보냄)' : '비활성화 (자동으로 보내지 않음)'}`);
+      toast(`'${r.ruleName}' 규칙을 ${on ? '활성화했습니다. (자동으로 보냅니다)' : '비활성화했습니다. (자동으로 보내지 않습니다)'}`);
       await loadRules();
     } catch (err) { toast(err.message, 'error'); t.checked = !on; t.disabled = false; }
   };
@@ -374,15 +374,15 @@
     if (ed) { openForm(st.d.rules.find(r => r.mailRuleId === +ed.dataset.id)); return; }
     const run = e.target.closest('.ma-run');
     if (run) {
-      if (!confirm(`'${run.dataset.name}' 규칙으로 지금 보낼까? (보내는 날이 된 사람 중 아직 안 보낸 사람만)`)) return;
+      if (!confirm(`'${run.dataset.name}' 규칙으로 지금 보낼까요? (보내는 날이 된 사람 중 아직 안 보낸 사람에게만 보냅니다)`)) return;
       loading(true);
-      try { const r = await api(`/dlp-leak/mail-rules/${run.dataset.id}/run`, { method: 'POST' }); toast(r.result); await loadRules(); await loadLogs(); }
+      try { const r = await api(`/dlp-leak/mail-rules/${run.dataset.id}/run`, { method: 'POST' }); toast(`지금 보내기를 실행했습니다. (${r.result})`); await loadRules(); await loadLogs(); }
       catch (err) { toast(err.message, 'error'); } finally { loading(false); }
       return;
     }
     const del = e.target.closest('.ma-del');
-    if (del && confirm(`'${del.dataset.name}' 규칙을 삭제할까? (보낸 기록은 남음)`)) {
-      try { await api(`/dlp-leak/mail-rules/${del.dataset.id}`, { method: 'DELETE' }); toast('규칙 삭제 완료'); if (st.editId === +del.dataset.id) closeForm(); await loadRules(); await loadLogs(); }
+    if (del && confirm(`'${del.dataset.name}' 규칙을 삭제할까요? (보낸 기록은 남습니다)`)) {
+      try { await api(`/dlp-leak/mail-rules/${del.dataset.id}`, { method: 'DELETE' }); toast('규칙을 삭제했습니다.'); if (st.editId === +del.dataset.id) closeForm(); await loadRules(); await loadLogs(); }
       catch (err) { toast(err.message, 'error'); }
     }
   };
@@ -422,14 +422,14 @@
     } catch (e) { toast(e.message, 'error'); return false; }
   }
   $('ogDivBtn').onclick = async () => {
-    const n = $('ogDivName').value.trim(); if (!n) { toast('사업부 이름을 입력', 'error'); $('ogDivName').focus(); return; }
-    if (await saveOrg(null, { orgName: n }, `사업부 '${n}' 추가 완료`)) $('ogDivName').value = '';
+    const n = $('ogDivName').value.trim(); if (!n) { toast('사업부 이름을 입력해 주세요.', 'error'); $('ogDivName').focus(); return; }
+    if (await saveOrg(null, { orgName: n }, `사업부 '${n}'${josa(n, '을를')} 추가했습니다.`)) $('ogDivName').value = '';
   };
   $('ogDeptBtn').onclick = async () => {
     const div = $('ogDeptDiv').value, n = $('ogDeptName').value.trim();
-    if (!div) { toast('부서를 넣을 사업부를 선택', 'error'); $('ogDeptDiv').focus(); return; }
-    if (!n) { toast('부서 이름을 입력', 'error'); $('ogDeptName').focus(); return; }
-    if (await saveOrg(null, { parentOrgId: +div, orgName: n }, `부서 '${n}' 추가 완료`)) { $('ogDeptName').value = ''; $('ogDeptName').focus(); }
+    if (!div) { toast('부서를 넣을 사업부를 선택해 주세요.', 'error'); $('ogDeptDiv').focus(); return; }
+    if (!n) { toast('부서 이름을 입력해 주세요.', 'error'); $('ogDeptName').focus(); return; }
+    if (await saveOrg(null, { parentOrgId: +div, orgName: n }, `부서 '${n}'${josa(n, '을를')} 추가했습니다.`)) { $('ogDeptName').value = ''; $('ogDeptName').focus(); }
   };
   $('ogDivName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('ogDivBtn').click(); } };
   $('ogDeptName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('ogDeptBtn').click(); } };
@@ -440,12 +440,12 @@
     else if (b.classList.contains('og-cancel')) { og.edit = null; renderOrgs(); }
     else if (b.classList.contains('og-name-save')) {
       const o = findOrg(id), n = $('ogBody').querySelector('.og-name-in').value.trim();
-      if (!n) { toast('이름을 입력', 'error'); return; }
+      if (!n) { toast('이름을 입력해 주세요.', 'error'); return; }
       if (n === o.orgName) { og.edit = null; renderOrgs(); return; }
       // 이름을 바꾸면 승인 대장(기간 끝난 줄 포함)의 같은 이름도 함께 바뀜 → 먼저 확인
       const used = o.usedCount || 0;
       if (used && !confirm(`'${o.orgName}' → '${n}'\n\n카카오톡 승인 대장 ${fmtNum(used)}건의 이름도 함께 바뀝니다. (기간 끝난 줄 포함)\n카카오톡 사용자 현황·보고서에 바로 반영됩니다.\n\n바꿀까요?`)) return;
-      saveOrg(id, { orgName: n, useYn: o.useYn }, (cnt) => cnt ? `이름 변경 완료 · 승인 대장 ${fmtNum(cnt)}건도 함께 변경` : '이름 변경 완료');
+      saveOrg(id, { orgName: n, useYn: o.useYn }, (cnt) => cnt ? `이름을 바꿨습니다. 승인 대장 ${fmtNum(cnt)}건도 함께 바꿨습니다.` : '이름을 바꿨습니다.');
     }
   };
   $('ogBody').onkeydown = (e) => {
@@ -457,7 +457,7 @@
   $('ogBody').onchange = async (e) => {
     const t = e.target.closest('.og-use'); if (!t || !isAdmin) return;
     const o = findOrg(+t.dataset.id); t.disabled = true;
-    if (!(await saveOrg(o.orgId, { orgName: o.orgName, useYn: t.checked ? 'Y' : 'N' }, `'${o.orgName}' ${t.checked ? '사용 (드롭다운에 표시)' : '사용 안 함 (드롭다운에서 빠짐)'}`))) { t.checked = !t.checked; t.disabled = false; }
+    if (!(await saveOrg(o.orgId, { orgName: o.orgName, useYn: t.checked ? 'Y' : 'N' }, `'${o.orgName}'${josa(o.orgName, '을를')} ${t.checked ? '사용합니다. (드롭다운에 표시됩니다)' : '사용하지 않습니다. (드롭다운에서 빠집니다)'}`))) { t.checked = !t.checked; t.disabled = false; }
   };
 
   // ---------------- 탭 (주소 #mail / #org)

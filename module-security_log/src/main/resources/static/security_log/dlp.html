@@ -187,13 +187,13 @@
   $('upForm').onsubmit = async (ev) => {
     ev.preventDefault();
     const f = $('upFile').files[0]; const ym = ($('upYm').value || '').replace('-', '');
-    if (!f || !/^\d{6}$/.test(ym)) { toast('모니터링 월과 파일을 선택', 'error'); return; }
+    if (!f || !/^\d{6}$/.test(ym)) { toast('모니터링 월과 파일을 선택해 주세요.', 'error'); return; }
     const fd = new FormData(); fd.append('file', f); fd.append('targetYm', ym);
     $('upSubmit').disabled = true; loading(true);
     try {
       const r = await SECLOG.upload('/dlp-leak/uploads', fd);
       upModal.hide();
-      toast(`올리기 완료 · 유출 로그 ${fmtNum(r.eventCount)}건`);
+      toast(`파일을 올렸습니다. (유출 로그 ${fmtNum(r.eventCount)}건)`);
       st.ym = r.targetYm; $('dmYm').value = toInput(st.ym);
       await load();
     } catch (e) { toast(e.message, 'error'); }
@@ -205,13 +205,13 @@
   $('agForm').onsubmit = async (ev) => {
     ev.preventDefault();
     const f = $('agFile').files[0]; const ym = ($('agYm').value || '').replace('-', '');
-    if (!f || !/^\d{6}$/.test(ym)) { toast('모니터링 월과 파일을 선택', 'error'); return; }
+    if (!f || !/^\d{6}$/.test(ym)) { toast('모니터링 월과 파일을 선택해 주세요.', 'error'); return; }
     const fd = new FormData(); fd.append('file', f);
     $('agSubmit').disabled = true; loading(true);
     try {
       const r = await SECLOG.upload(`/dlp-leak/privacyi?targetYm=${ym}&kind=AGENT`, fd);
       agModal.hide();
-      toast(`올리기 완료 · 전체 ${fmtNum(r.totalCount)}명 중 재설치 ${fmtNum(r.reinstallCount)}명 · 장기 미접속 ${fmtNum(r.offlineCount)}명`);
+      toast(`파일을 올렸습니다. (전체 ${fmtNum(r.totalCount)}명 중 재설치 ${fmtNum(r.reinstallCount)}명 · 장기 미접속 ${fmtNum(r.offlineCount)}명)`);
       st.ym = ym; $('dmYm').value = toInput(st.ym);
       await load();
     } catch (e) { toast(e.message, 'error'); }
@@ -229,9 +229,9 @@
       return;
     }
     const del = e.target.closest('.dm-del');
-    if (del && confirm(`'${del.dataset.name}' 파일을 삭제할까?`)) {
+    if (del && confirm(`'${del.dataset.name}' 파일을 삭제할까요?`)) {
       loading(true);
-      try { await api(`/dlp-leak/uploads/${del.dataset.id}`, { method: 'DELETE' }); toast('삭제 완료'); await load(); }
+      try { await api(`/dlp-leak/uploads/${del.dataset.id}`, { method: 'DELETE' }); toast('삭제했습니다.'); await load(); }
       catch (err) { toast(err.message, 'error'); } finally { loading(false); }
     }
   };

@@ -91,9 +91,9 @@
     // 저장 주소 지우기: 확인 → 서버에서 지움 → 그 사람 칸만 자동 주소(없으면 빈 칸)로 바꾸고 다시 검사
     $('amBody').addEventListener('click', async (e) => {
       const b = e.target.closest('.am-addr-del'); if (!b) return;
-      const { api, toast } = SECLOG;
+      const { api, toast, josa } = SECLOG;
       const t = st.d.targets[+b.dataset.i];
-      if (!confirm(`'${t.userName}' 의 저장된 주소(${t.toAddr || '-'})를 지울까?\n\n지우면 ${t.autoAddr ? `자동 주소 ${t.autoAddr}` : '빈 칸 (아이디가 없어 자동 주소를 만들 수 없음)'}으로 돌아감 · 보낸 기록은 그대로`)) return;
+      if (!confirm(`'${t.userName}'의 저장된 주소(${t.toAddr || '-'})를 지울까요?\n\n지우면 ${t.autoAddr ? `자동 주소(${t.autoAddr})로 돌아갑니다.` : '빈 칸이 됩니다. (아이디가 없어 자동 주소를 만들 수 없습니다)'}\n보낸 기록은 그대로 남습니다.`)) return;
       b.disabled = true;
       try {
         await api(`/dlp-leak/ai-mail/addr?userKey=${encodeURIComponent(t.userKey)}`, { method: 'DELETE' });
@@ -103,7 +103,7 @@
         b.remove();
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         if (!inp.value) b.closest('tr')?.querySelector('.am-addr-err')?.replaceChildren();
-        toast(`'${t.userName}' 저장 주소 지움`);
+        toast(`'${t.userName}'의 저장된 주소를 지웠습니다.`);
       } catch (err) { toast(err.message, 'error'); b.disabled = false; }
     });
     st.ready = true;
@@ -170,18 +170,18 @@
     if (!keys.length || st.busy) return;
     const addrs = typedAddrs();
     const bad = keys.filter(k => addrErr(addrs[k]));
-    if (bad.length) { toast('받는 사람 주소를 확인하세요', 'error'); return; }
+    if (bad.length) { toast('받는 사람 주소를 확인해 주세요.', 'error'); return; }
     const names = st.d.targets.filter(t => keys.includes(t.userKey));
     const changed = names.filter(t => addrs[t.userKey] !== (t.toAddr || '') || (!t.savedAddr && addrs[t.userKey].toLowerCase() !== (t.autoAddr || '').toLowerCase())).length;
     const again = names.filter(t => t.sentCount > 0).length;
-    if (!confirm(`${fmtYm(st.ym)} 위험도 '상' ${keys.length}명에게 본인 메일을 1통씩 보낼까?\n\n${names.map(t => `- ${t.deptName || '-'} ${t.userName} → ${addrs[t.userKey]}`).join('\n')}`
-      + (changed ? `\n\n※ 직접 입력한 주소 ${changed}명은 사람별로 저장되어 다음에도 쓰임 (오타가 없는지 확인)` : '')
-      + (again ? `\n\n※ 이 중 ${again}명은 이 달에 이미 보낸 적 있음 (다시 보냄)` : ''))) return;
+    if (!confirm(`${fmtYm(st.ym)} 위험도 '상' ${keys.length}명에게 본인 메일을 1통씩 보낼까요?\n\n${names.map(t => `- ${t.deptName || '-'} ${t.userName} → ${addrs[t.userKey]}`).join('\n')}`
+      + (changed ? `\n\n※ 직접 입력한 주소 ${changed}명은 사람별로 저장되어 다음에도 쓰입니다. (오타가 없는지 확인해 주세요)` : '')
+      + (again ? `\n\n※ 이 중 ${again}명은 이 달에 이미 보낸 적이 있습니다. (다시 보냅니다)` : ''))) return;
     st.busy = true; selInfo();
     $('amSend').innerHTML = '<i class="fas fa-spinner fa-spin"></i>보내는 중...';
     try {
       const r = await api('/dlp-leak/ai-mail/send', { method: 'POST', body: { targetYm: st.ym, userKeys: keys, toAddrs: Object.fromEntries(keys.map(k => [k, addrs[k]])) } });
-      toast(r.result, /실패/.test(r.result) ? 'error' : 'success');
+      toast(`메일 보내기를 마쳤습니다. (${r.result})`, /실패/.test(r.result) ? 'error' : 'success');
       if (st.onDone) st.onDone(r.result);
     } catch (e) { toast(e.message, 'error'); }
     finally {

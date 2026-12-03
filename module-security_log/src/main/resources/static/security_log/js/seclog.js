@@ -368,8 +368,19 @@ const SECLOG = (() => {
   window.addEventListener('scroll', (e) => { if (sp.target && !inPop(e.target)) hideSevPop(); }, true);
   window.addEventListener('resize', () => { if (sp.target) hideSevPop(); });
 
+  // 조사: 마지막 글자 받침 기준 (숫자는 읽는 소리 기준). type: '은는','이가','을를','과와','으로' → 조사만 돌려줌
+  function josa(word, type) {
+    const s = String(word == null ? '' : word).trim(); const c = s.charCodeAt(s.length - 1);
+    let jong = 0;
+    if (c >= 0xAC00 && c <= 0xD7A3) jong = (c - 0xAC00) % 28;
+    else if (c >= 48 && c <= 57) jong = [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][c - 48];
+    if (type === '으로') return jong === 0 || jong === 8 ? '로' : '으로';
+    const p = { '은는': ['은', '는'], '이가': ['이', '가'], '을를': ['을', '를'], '과와': ['과', '와'] }[type] || ['', ''];
+    return jong ? p[0] : p[1];
+  }
+
   return {
-    kstTime, kstToday,
+    kstTime, kstToday, josa,
     api, upload, requireAuth, isAdmin, canWrite, getRoles, session,
     esc, fmtDt, fmtNum, fmtSize, fmtYm, currentYm, reviewYm, reviewDue, monthOf, reviewNotice,
     SEVERITY, REVIEW, STATUS, LOG_TYPES, sevBadge, sevHelp, reviewBadge, statusBadge,
