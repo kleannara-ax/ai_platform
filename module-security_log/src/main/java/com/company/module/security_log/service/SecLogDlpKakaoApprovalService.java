@@ -343,11 +343,25 @@ public class SecLogDlpKakaoApprovalService {
     @Transactional
     public Long create(DlpKakaoApprovalSaveRequest r, Long userId) {
         checkPeriod(r.getStartDate(), r.getEndDate());
-        checkOverlap(null, r.getDivisionName(), r.getDeptName(), r.getUserName(), r.getStartDate(), r.getEndDate());
+        LocalDate start = r.getStartDate();
+        String reason = blank(r.getReason());
+        // 신청서가 기존 종료일 전에 들어와 기간이 겹치면: 시작일을 기존 종료일 다음 날로 맞출 수 있는지 확인
+        LocalDate adjusted = adjustableStart(r.getDivisionName(), r.getDeptName(), r.getUserName(), start, r.getEndDate());
+        if (adjusted != null) {
+            if (!Boolean.TRUE.equals(r.getAdjustStart())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, String.format(
+                        "'%s'는 기존 승인이 %s까지라 신청서 시작일(%s)과 겹칩니다. 시작일을 %s로 바꿔 등록할 수 있습니다.",
+                        r.getUserName().trim(), adjusted.minusDays(1), start, adjusted));
+            }
+            String note = "신청서 시작일 " + start + " (기존 승인 ~" + adjusted.minusDays(1) + "과 겹쳐 " + adjusted + "로 맞춤)";
+            reason = cutText(reason == null ? note : note + " · " + reason, 500);
+            start = adjusted;
+        }
+        checkOverlap(null, r.getDivisionName(), r.getDeptName(), r.getUserName(), start, r.getEndDate());
         return repository.save(SecLogDlpKakaoApproval.builder()
                 .divisionName(blank(r.getDivisionName())).deptName(r.getDeptName().trim()).userName(r.getUserName().trim())
-                .startDate(r.getStartDate()).endDate(r.getEndDate())
-                .approvalDocNo(blank(r.getApprovalDocNo())).reason(blank(r.getReason())).createdBy(userId).build()).getKakaoApprovalId();
+                .startDate(start).endDate(r.getEndDate())
+                .approvalDocNo(blank(r.getApprovalDocNo())).reason(reason).createdBy(userId).build()).getKakaoApprovalId();
     }
 
     @Transactional
@@ -639,6 +653,35 @@ public class SecLogDlpKakaoApprovalService {
                             a.getUserName(), a.getDivisionName() == null ? "사업부 없음" : a.getDivisionName(), a.getDeptName(),
                             a.getStartDate(), a.getEndDate(), selfId == null ? "등록" : "이 내용으로 수정", a.getEndDate().plusDays(1)));
                 });
+    }
+
+    /**
+     * [등록] 시작일 자동 맞춤: 새 기간이 같은 사람(사업부·부서·이름, 퇴사 줄 제외)의 기존 기간과 겹칠 때
+     * 겹치는 줄들의 가장 늦은 종료일 다음 날로 옮겨도 새 종료일을 넘지 않고, 그 뒤 다른 줄과도 겹치지 않으면 그 날짜
+     * @return 맞춘 시작일 (겹치지 않거나 맞출 수 없으면 null → 그대로 / checkOverlap 이 막음)
+     */
+    private LocalDate adjustableStart(String div, String dept, String name, LocalDate start, LocalDate end) {
+        String key = fullKey(div, dept, name);
+        List<SecLogDlpKakaoApproval> same = repository.findByDeletedYnOrderByEndDateDescKakaoApprovalIdDesc(SecLogConstants.DELETED_N).stream()
+                .filter(a -> !a.isRetired())
+                .filter(a -> key.equals(fullKey(a.getDivisionName(), a.getDeptName(), a.getUserName())))
+                .toList();
+        LocalDate lastEnd = same.stream()
+                .filter(a -> !a.getStartDate().isAfter(end) && !start.isAfter(a.getEndDate()))
+                .map(SecLogDlpKakaoApproval::getEndDate).max(Comparator.naturalOrder()).orElse(null);
+        if (lastEnd == null) {
+            return null;
+        }
+        LocalDate s = lastEnd.plusDays(1);
+        if (s.isAfter(end)) {
+            return null; // 새 기간이 기존 기간 안에 다 들어감 → 맞출 수 없음 (중복 신청)
+        }
+        boolean clash = same.stream().anyMatch(a -> !a.getStartDate().isAfter(end) && !s.isAfter(a.getEndDate()));
+        return clash ? null : s;
+    }
+
+    private static String cutText(String v, int max) {
+        return v.length() > max ? v.substring(0, max) : v;
     }
 
     private static void checkPeriod(LocalDate s, LocalDate e) {
