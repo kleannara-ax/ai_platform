@@ -19,47 +19,34 @@ const App = (() => {
   let _currentProjectId = null;       // DB에서 열린 프로젝트의 ID (null = 신규)
   let _previousStep = 1;              // DB 화면에서 돌아갈 때 사용
 
-  // ========== LocalStorage Key (팀별 분리) ==========
-  // 계정(팀)마다 독립된 DB를 갖도록 localStorage 키를 팀 ID로 분리한다.
-  // 예) 공무팀 → autodrawing_projects_gongmu, 패드팀 → autodrawing_projects_pad
-  const DB_KEY_PREFIX = 'autodrawing_projects';
+  // ========== 서버 저장소 (/autodrawing-api) ==========
+  // 프로젝트는 서버 테이블(autodrawing_*)에만 저장한다. 브라우저 localStorage 에는 저장하지 않는다.
+  // 저장하는 것은 STEP 2 입력값 + 편집기 노트/주석뿐이고, 도면 요소는 열 때마다 다시 생성한다.
+  // _projects: 화면 목록 캐시 [{ id, name, createdAt, updatedAt, legacyMigrated, raw(ProjectResponse) }]
+  const API_BASE = '/autodrawing-api/projects';
+  let _projects = [];
   function getCurrentTeamId() {
     return (typeof window !== 'undefined' && window.__AD_TEAM_ID) ? window.__AD_TEAM_ID : 'default';
   }
-  function getDBKey() {
-    return `${DB_KEY_PREFIX}_${getCurrentTeamId()}`;
+  function apiFetch(url, options) {
+    return Auth.authFetch(url, options || {});
   }
-  // 과거 공용 키(autodrawing_projects)에 남아있을 수 있는 오염 데이터를 정리
-  function purgeLegacyDBKey() {
-    try { localStorage.removeItem(DB_KEY_PREFIX); } catch(e) {}
+  function projectUrl(id) {
+    return `${API_BASE}/${encodeURIComponent(id)}?teamId=${encodeURIComponent(getCurrentTeamId())}`;
+  }
+  function newProjectId() {
+    return 'proj_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+  }
+  async function readApiResponse(res) {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      throw new Error(data.message || `HTTP ${res.status}`);
+    }
+    return data.data;
   }
 
   // ========== Init ==========
   function init() {
-    // ★ 과거 공용 키(autodrawing_projects)에 팀이 섞여 저장된 오염 데이터 제거
-    // → 이게 다른 팀 계정에 22개가 흘러들어가던 원인. 팀별 키로 전환하며 정리.
-    purgeLegacyDBKey();
-
-    // ★ v43-fix: 테스트 더미 데이터 일회성 정리 (현재 팀 키 기준)
-    try {
-      const _raw = localStorage.getItem(getDBKey());
-      if (_raw) {
-        const _arr = JSON.parse(_raw);
-        const _dummyIds = ['tp1','tp2','tp3','tp4','tp5','tp6'];
-        const _hasDummy = _arr.some(p => _dummyIds.includes(p.id));
-        if (_hasDummy) {
-          // 더미가 아닌 진짜 프로젝트만 남기기
-          const _real = _arr.filter(p => !_dummyIds.includes(p.id));
-          if (_real.length > 0) {
-            localStorage.setItem(getDBKey(), JSON.stringify(_real));
-          } else {
-            localStorage.removeItem(getDBKey()); // 전부 더미면 비워서 서버 복구 유도
-          }
-          console.log('[DB] 테스트 더미 데이터 정리 완료');
-        }
-      }
-    } catch(e) { /* ignore */ }
-
     bindTabEvents();
     bindUploadEvents();
     bindHeaderEvents();
@@ -71,8 +58,8 @@ const App = (() => {
     goToStep(1);
     showToast('AutoDrawing에 오신 것을 환영합니다! 도면 유형을 선택하세요.', 'info');
 
-    // 서버에서 프로젝트 복구 시도 (localStorage가 비어있을 경우)
-    restoreFromServer();
+    // 서버에서 프로젝트 목록 조회
+    refreshProjects();
 
     // ★ 플랫폼 iframe 모드: mode=db 파라미터이면 DB 화면으로 자동 전환
     //   (인증 IIFE는 async라 __AD_INIT_MODE 설정이 init()보다 늦을 수 있으므로 URL을 직접 확인)
@@ -943,72 +930,63 @@ const App = (() => {
     });
   }
 
-  function saveDraftProject(name) {
+  async function saveDraftProject(name) {
     const doc = Editor.getDocument ? Editor.getDocument() : _document;
     if (!doc) return;
-
-    const projects = loadProjects();
-    const now = new Date().toISOString();
-
-    // SVG 미리보기 생성
-    const svgPreview = generateSVGPreview(doc);
-
-    if (_currentProjectId) {
-      // 기존 프로젝트 덮어쓰기
-      const idx = projects.findIndex(p => p.id === _currentProjectId);
-      if (idx >= 0) {
-        projects[idx].name = name;
-        projects[idx].document = JSON.parse(JSON.stringify(doc));
-        projects[idx].svgPreview = svgPreview;
-        projects[idx].updatedAt = now;
-        projects[idx].elementCount = doc.elements ? doc.elements.length : 0;
-      }
-    } else {
-      // 신규 프로젝트
-      const id = 'proj_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
-      projects.push({
-        id,
-        name,
-        document: JSON.parse(JSON.stringify(doc)),
-        svgPreview,
-        createdAt: now,
-        updatedAt: now,
-        elementCount: doc.elements ? doc.elements.length : 0,
-      });
+    const id = _currentProjectId || newProjectId();
+    try {
+      await saveProjectToServer(id, name, doc);
       _currentProjectId = id;
+      showToast(`"${name}" 프로젝트가 저장되었습니다`, 'success');
+    } catch (e) {
+      console.error('[DB] 저장 실패', e);
+      showToast(`저장하지 못했습니다: ${e.message}`, 'error');
     }
-
-    saveProjects(projects);
-    updateDBBadge();
-    showToast(`"${name}" 프로젝트가 저장되었습니다`, 'success');
   }
 
-  // 메모리 캐시: 한 번 생성한 미리보기를 재사용 (id → svg 문자열)
-  const _previewCache = {};
+  /** 도면 문서 → 입력값(ProjectSaveRequest) 변환 후 서버 저장 (없으면 생성, 있으면 덮어쓰기) */
+  async function saveProjectToServer(id, name, doc) {
+    const body = ProjectMapper.docToSaveRequest(doc, name, _currentDrawingType || 'shaft');
+    const res = await apiFetch(projectUrl(id), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const saved = await readApiResponse(res);
+    upsertProjectCache(normalizeProject(saved));
+    updateDBBadge();
+    return saved;
+  }
 
-  /**
-   * 프로젝트 카드 미리보기 보장.
-   * 1) proj.svgPreview 가 있으면 그대로 사용
-   * 2) 없으면 proj.document.elements 로부터 실시간 SVG 재생성
-   * 3) 생성 결과는 메모리 캐시에 보관 (localStorage엔 저장하지 않아 용량 영향 없음)
-   */
+  // 메모리 캐시: 입력값으로 다시 생성한 도면/미리보기 재사용 (id → { key, doc, svg })
+  //   key = 마지막 저장 시각 — 다시 저장되면 새로 생성한다.
+  const _docCache = {};
+
+  /** 서버 입력값 → 도면 문서 (캐시). 실패하면 예외를 던진다. */
+  function getProjectDoc(proj) {
+    const key = proj.updatedAt || proj.createdAt || '';
+    const hit = _docCache[proj.id];
+    if (hit && hit.key === key && hit.doc) return hit.doc;
+    const doc = ProjectMapper.buildDocument(proj.raw);
+    _docCache[proj.id] = { key, doc, svg: null };
+    return doc;
+  }
+
+  function projectElementCount(proj) {
+    try { return getProjectDoc(proj).elements.length; } catch (e) { return 0; }
+  }
+
   function ensurePreview(proj) {
     if (!proj) return '';
-    if (proj.svgPreview) return proj.svgPreview;
-    if (_previewCache[proj.id]) return _previewCache[proj.id];
     try {
-      const doc = proj.document;
-      if (doc && Array.isArray(doc.elements) && doc.elements.length > 0) {
-        const svg = generateSVGPreview(doc);
-        if (svg) {
-          _previewCache[proj.id] = svg;
-          return svg;
-        }
-      }
-    } catch(e) {
-      console.warn('[DB] 미리보기 재생성 실패:', proj.id, e.message);
+      const doc = getProjectDoc(proj);
+      const hit = _docCache[proj.id];
+      if (!hit.svg) hit.svg = generateSVGPreview(doc) || '';
+      return hit.svg;
+    } catch (e) {
+      console.warn('[DB] 미리보기 생성 실패:', proj.id, e.message);
+      return '';
     }
-    return '';
   }
 
   function generateSVGPreview(doc) {
@@ -1235,13 +1213,13 @@ const App = (() => {
       const proj = item.proj;
       const date = new Date(proj.updatedAt);
       const dateStr = `${date.getFullYear()}.${String(date.getMonth()+1).padStart(2,'0')}.${String(date.getDate()).padStart(2,'0')} ${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`;
-      const elCount = proj.elementCount || 0;
+      const elCount = projectElementCount(proj);
 
       // 검색어가 있을 때 이름에 하이라이트 + 1등 카드 강조
       const nameHtml = query ? _highlightMatch(proj.name, query) : escapeHtml(proj.name);
       const topClass = (query && idx === 0 && topScore > 0) ? ' search-top-match' : '';
 
-      // 미리보기: svgPreview가 없으면 document로부터 실시간 재생성
+      // 미리보기: 서버 입력값으로 도면을 다시 생성해서 그린다 (메모리 캐시)
       const previewHtml = ensurePreview(proj);
 
       return `
@@ -1315,74 +1293,42 @@ const App = (() => {
   }
 
   function openProject(id) {
-    const projects = loadProjects();
-    const proj = projects.find(p => p.id === id);
-    if (!proj || !proj.document) {
-      showToast('프로젝트를 열 수 없습니다', 'error');
-      return;
-    }
-
-    _currentProjectId = id;
-    _document = JSON.parse(JSON.stringify(proj.document));
-
-    // ★ v169: 저장된 도면이 _spec(파라미터)을 가지고 있으면, 저장 당시의
-    //   (구버전) 렌더 요소를 그대로 복원하지 않고 현재 최신 생성기로 재생성한다.
-    //   → 예전 버전에서 저장한 베어링(간략 기호: 줄3개+원)이 최신 단면도로
-    //     자동 업그레이드된다. (openProject 는 지금까지 elements 를 그대로
-    //     되살리기만 해서, 옛 코드로 저장된 도면은 영원히 옛 모습으로 보였음)
-    let regenerated = false;
-    try {
-      const savedSpec = _document && _document._spec;
-      if (savedSpec && AIEngine && typeof AIEngine.generateFromCustomSpec === 'function') {
-        const fresh = AIEngine.generateFromCustomSpec(
-          JSON.parse(JSON.stringify(savedSpec))
-        );
-        if (fresh && Array.isArray(fresh.elements) && fresh.elements.length > 0) {
-          // 사용자가 편집기에서 추가한 주석(다듬질/기하공차/데이텀/텍스트)은
-          // _spec 에 없으므로, 재생성 도면에 그대로 이어붙여 보존한다.
-          const annTypes = new Set(['surfacefinish', 'geotolerance', 'datum']);
-          const userAnnots = (_document.elements || []).filter(
-            el => el && (annTypes.has(el.type) || el._userAdded)
-          );
-          if (userAnnots.length) {
-            fresh.elements = fresh.elements.concat(
-              JSON.parse(JSON.stringify(userAnnots))
-            );
-          }
-          fresh._projectName = _document._projectName;
-          _document = fresh;
-          regenerated = true;
-          console.log('[App:openProject] _spec 기반 최신 생성기로 도면 재생성 완료');
-        }
-      }
-    } catch (e) {
-      console.error('[App:openProject] 재생성 실패 → 저장된 요소 그대로 사용', e);
-    }
-
-    // DB 화면 닫고 편집기로
-    // ★ classList만 사용 — inline style.display 설정 금지
-    //   inline style은 CSS class보다 우선하므로, 한번 display:none을 설정하면
-    //   이후 openDBScreen()에서 .active 클래스를 추가해도 표시되지 않음
-    document.getElementById('screenDB').classList.remove('active');
-
-    enterEditor(_document);
-    showToast(
-      regenerated
-        ? `"${proj.name}" 프로젝트를 불러왔습니다 (최신 도면으로 재생성)`
-        : `"${proj.name}" 프로젝트를 불러왔습니다`,
-      'success'
-    );
-  }
-
-  function exportProject(id) {
-    const projects = loadProjects();
-    const proj = projects.find(p => p.id === id);
-    if (!proj || !proj.document) {
+    const proj = findProject(id);
+    if (!proj) {
       showToast('프로젝트를 찾을 수 없습니다', 'error');
       return;
     }
-    // 내보내기 모달 열기 (기존 exportModal 재사용)
-    _exportTargetDoc = proj.document;
+    let doc;
+    try {
+      // 저장된 입력값으로 최신 생성기를 이용해 도면을 다시 생성 (+ 노트/주석 복원)
+      doc = JSON.parse(JSON.stringify(getProjectDoc(proj)));
+    } catch (e) {
+      console.error('[App:openProject] 도면 재생성 실패', e);
+      showToast(`도면을 다시 생성하지 못했습니다: ${e.message}`, 'error');
+      return;
+    }
+    doc._projectName = proj.name;
+    _currentProjectId = id;
+    _document = doc;
+
+    // DB 화면 닫고 편집기로 (classList만 사용 — inline style.display 금지)
+    document.getElementById('screenDB').classList.remove('active');
+    enterEditor(_document);
+    showToast(`"${proj.name}" 프로젝트를 불러왔습니다`, 'success');
+  }
+
+  function exportProject(id) {
+    const proj = findProject(id);
+    if (!proj) {
+      showToast('프로젝트를 찾을 수 없습니다', 'error');
+      return;
+    }
+    try {
+      _exportTargetDoc = JSON.parse(JSON.stringify(getProjectDoc(proj)));
+    } catch (e) {
+      showToast(`도면을 다시 생성하지 못했습니다: ${e.message}`, 'error');
+      return;
+    }
     _exportTargetDoc._projectName = proj.name; // 파일명용
     const modal = document.getElementById('exportModal');
     if (modal) modal.classList.add('active');
@@ -1394,14 +1340,19 @@ const App = (() => {
    * — 재생성 후 기존 프로젝트를 자동 덮어쓰기
    */
   async function editProjectParams(id) {
-    const projects = loadProjects();
-    const proj = projects.find(p => p.id === id);
-    if (!proj || !proj.document) {
+    const proj = findProject(id);
+    if (!proj) {
       showToast('프로젝트를 열 수 없습니다', 'error');
       return;
     }
 
-    const doc = proj.document;
+    let doc;
+    try {
+      doc = getProjectDoc(proj);
+    } catch (e) {
+      showToast(`도면을 다시 생성하지 못했습니다: ${e.message}`, 'error');
+      return;
+    }
     const spec = doc._spec;
     if (!spec) {
       showToast('이 도면에는 파라미터 데이터가 없습니다.\n(이전 버전에서 생성된 도면)', 'error');
@@ -1414,10 +1365,10 @@ const App = (() => {
 
       // 재생성
       _currentProjectId = id;
-      const newDoc = await regenerateFromSignals(signals);
+      const newDoc = await regenerateFromSignals(signals, doc);
 
-      // ★ 자동 덮어쓰기: 기존 프로젝트에 새 도면을 즉시 저장
-      autoOverwriteProject(id, proj.name, newDoc);
+      // ★ 자동 덮어쓰기: 기존 프로젝트에 새 입력값을 즉시 저장
+      await autoOverwriteProject(id, proj.name, newDoc);
 
       // DB 화면 닫고 편집기로
       document.getElementById('screenDB').classList.remove('active');
@@ -1449,14 +1400,13 @@ const App = (() => {
 
     try {
       const signals = await ImageAnalyzer.showEditParameterDialog(spec);
-      const newDoc = await regenerateFromSignals(signals);
+      const newDoc = await regenerateFromSignals(signals, doc);
 
       // ★ 현재 프로젝트가 DB에 저장된 상태라면 자동 덮어쓰기
       if (_currentProjectId) {
-        const projects = loadProjects();
-        const proj = projects.find(p => p.id === _currentProjectId);
+        const proj = findProject(_currentProjectId);
         if (proj) {
-          autoOverwriteProject(_currentProjectId, proj.name, newDoc);
+          await autoOverwriteProject(_currentProjectId, proj.name, newDoc);
         }
       }
       showToast('파라미터 수정 → 도면 재생성 완료!', 'success');
@@ -1474,10 +1424,12 @@ const App = (() => {
    * signals → candidates → spec → doc 파이프라인으로 도면 재생성
    * @returns {object} 생성된 document (자동 저장용)
    */
-  async function regenerateFromSignals(signals) {
+  async function regenerateFromSignals(signals, prevDoc) {
     const candidates = AIEngine.buildShaftCandidates(signals);
     const spec = AIEngine.resolveSpecFromCandidates(candidates, signals);
     const newDoc = AIEngine.generateFromCustomSpec(spec);
+    // 파라미터만 바꾼 것이므로 편집기에서 입력한 노트/수량/비고/표면거칠기는 이어받는다
+    if (prevDoc) ProjectMapper.carryOverUserInputs(newDoc, prevDoc);
     enterEditor(newDoc);
     return newDoc;
   }
@@ -1486,34 +1438,30 @@ const App = (() => {
    * 기존 프로젝트를 새 도면으로 자동 덮어쓰기
    * (파라미터 수정 후 재생성 시 사용)
    */
-  function autoOverwriteProject(id, name, doc) {
-    const projects = loadProjects();
-    const idx = projects.findIndex(p => p.id === id);
-    if (idx < 0) return;
-
-    const now = new Date().toISOString();
-    const svgPreview = generateSVGPreview(doc);
-
-    projects[idx].name = name;
-    projects[idx].document = JSON.parse(JSON.stringify(doc));
-    projects[idx].svgPreview = svgPreview;
-    projects[idx].updatedAt = now;
-    projects[idx].elementCount = doc.elements ? doc.elements.length : 0;
-
-    saveProjects(projects);
-    updateDBBadge();
-    console.log(`[DB] 프로젝트 "${name}" 자동 덮어쓰기 완료`);
+  async function autoOverwriteProject(id, name, doc) {
+    try {
+      await saveProjectToServer(id, name, doc);
+      console.log(`[DB] 프로젝트 "${name}" 자동 덮어쓰기 완료`);
+    } catch (e) {
+      console.error('[DB] 자동 저장 실패', e);
+      showToast(`자동 저장하지 못했습니다: ${e.message}`, 'error');
+    }
   }
 
-  function deleteProject(id) {
-    const projects = loadProjects();
-    const proj = projects.find(p => p.id === id);
+  async function deleteProject(id) {
+    const proj = findProject(id);
     if (!proj) return;
 
-    if (!confirm(`"${proj.name}" 프로젝트를 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`)) return;
+    if (!confirm(`"${proj.name}" 프로젝트를 삭제하시겠습니까?`)) return;
 
-    const updated = projects.filter(p => p.id !== id);
-    saveProjects(updated);
+    try {
+      await readApiResponse(await apiFetch(projectUrl(id), { method: 'DELETE' }));
+    } catch (e) {
+      showToast(`삭제하지 못했습니다: ${e.message}`, 'error');
+      return;
+    }
+    _projects = _projects.filter(p => p.id !== id);
+    delete _docCache[id];
     updateDBBadge();
 
     // 현재 열린 프로젝트가 삭제된 경우 초기화
@@ -1541,155 +1489,45 @@ const App = (() => {
     }
   }
 
-  // ========== LocalStorage + Server Sync Helpers ==========
-  //
-  // 전략:
-  //   1. saveProjects() → localStorage + 서버 동시 저장 (서버는 비동기)
-  //   2. loadProjects() → localStorage 우선, 비어있으면 서버에서 복구
-  //   3. init() → 앱 시작 시 서버에서 복구 시도
-  //
-
+  // ========== 서버 목록 캐시 ==========
   function loadProjects() {
-    try {
-      return JSON.parse(localStorage.getItem(getDBKey()) || '[]');
-    } catch(e) {
-      return [];
-    }
+    return _projects;
   }
 
-  function saveProjects(projects) {
-    // 1) localStorage에 저장
-    try {
-      localStorage.setItem(getDBKey(), JSON.stringify(projects));
-    } catch(e) {
-      console.warn('[DB] localStorage full, trimming previews');
-      projects.forEach(p => { p.svgPreview = ''; });
-      try {
-        localStorage.setItem(getDBKey(), JSON.stringify(projects));
-      } catch(e2) {
-        showToast('저장 공간이 부족합니다. 오래된 프로젝트를 삭제해주세요.', 'error');
-      }
-    }
-
-    // 2) 서버에 비동기 백업 (svgPreview 제외하여 크기 절약)
-    syncToServer(projects);
+  function findProject(id) {
+    return _projects.find(p => p.id === id) || null;
   }
 
-  /**
-   * 서버에 프로젝트 목록을 비동기로 백업
-   * svgPreview는 크기가 크므로 제외하여 전송
-   */
-  function syncToServer(projects) {
-    try {
-      // svgPreview를 제외한 경량 버전 전송
-      const lightweight = projects.map(p => {
-        const copy = Object.assign({}, p);
-        copy.svgPreview = ''; // 서버 저장 시 미리보기 제외 (용량 절약)
-        return copy;
-      });
-      fetch('/api/autodrawing/projects', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('ad_jwt_token') || '') },
-        body: JSON.stringify({ projects: lightweight }),
-      }).then(r => {
-        if (!r.ok) console.warn('[DB] Server sync failed:', r.status);
-        else console.log(`[DB] Server sync OK: ${projects.length}개 프로젝트`);
-      }).catch(err => {
-        console.warn('[DB] Server sync error:', err.message);
-      });
-    } catch(e) {
-      console.warn('[DB] syncToServer error:', e.message);
-    }
+  function normalizeProject(r) {
+    return {
+      id: r.projectUuid,
+      name: r.projectName,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt || r.createdAt,
+      legacyMigrated: !!r.legacyMigrated,
+      raw: r,
+    };
   }
 
-  /**
-   * 앱 시작 시 서버에서 프로젝트 복구 시도
-   * localStorage가 비어있을 때만 서버에서 가져옴
-   */
-  async function restoreFromServer() {
-    const local = loadProjects();
+  function upsertProjectCache(p) {
+    const idx = _projects.findIndex(x => x.id === p.id);
+    if (idx >= 0) _projects[idx] = p; else _projects.push(p);
+  }
 
-    // 항상 서버 데이터를 먼저 조회한다 (서버가 신뢰 기준 = source of truth)
-    let serverProjects = [];
+  /** 서버에서 팀 프로젝트 목록(입력값 포함)을 다시 읽는다 */
+  async function refreshProjects() {
     try {
-      const res = await fetch('/api/autodrawing/projects', {
-        headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('ad_jwt_token') || '') },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        // Platform ApiResponse: { success, code, data: [...] }
-        const payload = data.data || data.projects || data;
-        if (data.success && Array.isArray(payload)) {
-          // 서버 DTO → 프론트엔드 형식 변환
-          // 서버: { projectUuid, projectName, projectData(JSON string) }
-          // 프론트: { id, name, document, svgPreview, createdAt, ... }
-          serverProjects = payload.map(function(sp) {
-            // projectData가 문자열이면 파싱하여 원본 프로젝트 객체 복원
-            if (sp.projectData) {
-              try {
-                var parsed = typeof sp.projectData === 'string' ? JSON.parse(sp.projectData) : sp.projectData;
-                // 원본 전체 객체가 저장되어 있으면 그대로 사용
-                if (parsed && parsed.id) return parsed;
-              } catch(e) { /* ignore parse error */ }
-            }
-            // fallback: DTO 필드를 프론트엔드 형식으로 매핑
-            return {
-              id: sp.projectUuid || sp.id,
-              name: sp.projectName || sp.name || 'Untitled',
-              document: {},
-              svgPreview: '',
-              createdAt: sp.createdAt,
-              updatedAt: sp.updatedAt
-            };
-          });
-        }
-      }
-    } catch(e) {
-      console.warn('[DB] restoreFromServer fetch error:', e.message);
+      const res = await apiFetch(`${API_BASE}?teamId=${encodeURIComponent(getCurrentTeamId())}`);
+      const list = await readApiResponse(res);
+      _projects = (Array.isArray(list) ? list : []).map(normalizeProject);
+      console.log(`[DB] 서버 프로젝트 ${_projects.length}개`);
+    } catch (e) {
+      console.warn('[DB] 프로젝트 목록 조회 실패:', e.message);
+      showToast('프로젝트 목록을 불러오지 못했습니다', 'error');
     }
-
-    // ── 병합 전략: 서버 + 로컬을 id 기준으로 합치되, 서버를 우선 ──
-    // 로컬에만 있는(아직 서버에 동기화 안 된) 프로젝트는 보존한다.
-    const byId = new Map();
-    serverProjects.forEach(p => { if (p && p.id) byId.set(p.id, p); });
-    let localOnly = 0;
-    local.forEach(p => {
-      if (p && p.id && !byId.has(p.id)) {
-        byId.set(p.id, p);   // 서버에 없는 로컬 전용 프로젝트만 추가
-        localOnly++;
-      }
-    });
-    const merged = Array.from(byId.values());
-
-    console.log(`[DB] restore: 서버 ${serverProjects.length}개 + 로컬전용 ${localOnly}개 = ${merged.length}개`);
-
-    // localStorage 갱신 (병합 결과로 덮어씀 → 오염된 1개짜리 상태 자동 교정)
-    try {
-      localStorage.setItem(getDBKey(), JSON.stringify(merged));
-    } catch(e) {
-      // svgPreview 제거 후 재시도
-      merged.forEach(p => { if (p) p.svgPreview = ''; });
-      try { localStorage.setItem(getDBKey(), JSON.stringify(merged)); } catch(e2) {}
-    }
-
-    // 로컬에만 있던 새 프로젝트가 있으면 서버에도 백업 (서버보다 적지 않으므로 방어로직 통과)
-    if (localOnly > 0 && merged.length >= serverProjects.length) {
-      syncToServer(merged);
-    }
-
     updateDBBadge();
-
-    // 화면 갱신: DB 목록 화면이 열려있으면 다시 렌더
-    try {
-      const dbScreen = document.getElementById('screenDB');
-      if (dbScreen && dbScreen.classList.contains('active') && typeof renderDBGrid === 'function') {
-        renderDBGrid();
-      }
-    } catch(e) {}
-
-    if (merged.length > local.length) {
-      showToast(`서버에서 ${merged.length}개 프로젝트를 불러왔습니다.`, 'success');
-    }
+    const dbScreen = document.getElementById('screenDB');
+    if (dbScreen && dbScreen.classList.contains('active')) renderDBGrid();
   }
 
   // ========== Export ==========

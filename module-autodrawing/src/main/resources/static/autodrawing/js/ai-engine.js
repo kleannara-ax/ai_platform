@@ -4111,7 +4111,7 @@ const AIEngine = (() => {
   // ============================================================
   // ★ Stage 2-B: Vision AI 기반 실제 이미지 분석
   //
-  // 업로드된 손도면 이미지를 서버의 /api/analyze 엔드포인트로
+  // 업로드된 손도면 이미지를 서버의 /autodrawing-api/analyze 엔드포인트로
   // 전송하여 GPT Vision API로 형상을 추출한다.
   //
   // 반환값은 extractConfirmedSignals()와 동일한 signals 형식
@@ -4123,10 +4123,9 @@ const AIEngine = (() => {
     const formData = new FormData();
     formData.append('image', file);
 
-    const _token = localStorage.getItem('ad_jwt_token') || '';
-    const response = await fetch('/api/autodrawing/analyze', {
+    // 플랫폼 로그인 토큰을 붙여 모듈 API(/autodrawing-api) 호출
+    const response = await Auth.authFetch('/autodrawing-api/analyze', {
       method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + _token },
       body: formData,
     });
 

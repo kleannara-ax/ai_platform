@@ -1,55 +1,56 @@
 package com.company.module.autodrawing.controller;
 
+import com.company.core.common.exception.BusinessException;
+import com.company.core.common.exception.ErrorCode;
 import com.company.core.common.response.ApiResponse;
-import com.company.core.security.CustomUserDetails;
 import com.company.module.autodrawing.service.VisionAnalyzeService;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+
 /**
- * 자동도면 Vision AI 분석 컨트롤러
+ * 자동도면 손도면 이미지 분석 API
  *
- * POST /api/autodrawing/analyze — 이미지 분석 (OpenAI Vision)
+ * <pre>
+ * POST /autodrawing-api/analyze   (multipart: image)
+ * </pre>
+ *
+ * <p>접근 권한: AUTODRAWING_MGMT 메뉴가 매핑된 역할만 호출 가능 (02_seed_data.sql 참고).</p>
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/autodrawing")
+@PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'AUTODRAWING_MGMT')")
+@RequestMapping("/autodrawing-api")
 @RequiredArgsConstructor
 public class AutodrawingAnalyzeController {
 
     private final VisionAnalyzeService visionService;
 
-    /** 도면 이미지 분석 */
     @PostMapping("/analyze")
     public ResponseEntity<ApiResponse<JsonNode>> analyze(
             @RequestParam("image") MultipartFile image,
-            @AuthenticationPrincipal CustomUserDetails user) {
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
 
-        if (image.isEmpty()) {
-            return ResponseEntity.badRequest()
-                    .body(ApiResponse.<JsonNode>fail("이미지 파일이 필요합니다."));
+        if (image == null || image.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "이미지 파일이 필요합니다.");
         }
-
+        log.info("[AutoDrawing] 도면 분석 요청 (user: {}, file: {}, size: {})",
+                userId, image.getOriginalFilename(), image.getSize());
         try {
-            log.info("[AutoDrawing] 도면 분석 요청 (user: {}, file: {}, size: {})",
-                    user.getUsername(), image.getOriginalFilename(), image.getSize());
-
             JsonNode result = visionService.analyze(
-                    image.getBytes(),
-                    image.getContentType(),
-                    image.getOriginalFilename());
-
+                    image.getBytes(), image.getContentType(), image.getOriginalFilename());
             return ResponseEntity.ok(ApiResponse.success(result));
-        } catch (Exception e) {
+        } catch (IOException e) {
             log.error("[AutoDrawing] 분석 오류: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError()
-                    .body(ApiResponse.<JsonNode>error(500,
-                            e.getMessage() != null ? e.getMessage() : "분석 중 오류가 발생했습니다.", null));
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR,
+                    e.getMessage() != null ? e.getMessage() : "분석 중 오류가 발생했습니다.");
         }
     }
 }

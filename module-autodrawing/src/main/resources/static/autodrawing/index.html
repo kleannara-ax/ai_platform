@@ -6,7 +6,7 @@
   <title>AutoDrawing — AI 도면 생성 + 편집 시스템</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=173">
+  <link rel="stylesheet" href="css/style.css?v=174">
 </head>
 <body>
   <div id="app">
@@ -65,9 +65,6 @@
         </button>
         <!-- 사용자 정보 + 로그아웃 -->
         <div id="authUserArea" style="display:none; align-items:center; gap:8px; margin-left:12px; padding-left:12px; border-left:1px solid rgba(255,255,255,0.1);">
-          <a id="btnMasterDash" href="/master.html" style="display:none; padding:4px 12px; font-size:11px; font-weight:600; color:#fbbf24; background:rgba(251,191,36,0.12); border:1px solid rgba(251,191,36,0.3); border-radius:6px; text-decoration:none; white-space:nowrap; transition:all 0.15s;" title="Master 대시보드로 이동">
-            <i class="fas fa-crown" style="margin-right:3px;"></i>대시보드
-          </a>
           <span id="authUserLabel" style="font-size:11px; color:#a1a1aa;"></span>
           <button class="btn btn-ghost" id="btnAuthLogout" style="padding:4px 10px; font-size:11px; color:#ef4444;" title="로그아웃">
             <i class="fas fa-sign-out-alt"></i>
@@ -980,81 +977,52 @@
 
   <!-- Three.js (3D 미리보기용) -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-  <script src="js/three-csg.js?v=173"></script>
+  <script src="js/three-csg.js?v=174"></script>
 
   <!-- Auth -->
-  <script src="js/auth.js?v=173"></script>
+  <script src="js/auth.js?v=174"></script>
 
-  <!-- 인증 체크: 플랫폼 iframe 내부에서 실행 — 토큰은 플랫폼이 localStorage에 주입 -->
+  <!-- 인증 체크: 플랫폼 iframe 내부에서 실행 — 로그인 정보는 플랫폼(fireweb_user)에서 읽는다 -->
   <script>
     (async () => {
       const user = await Auth.checkSession();
       if (!user) {
-        // 플랫폼 iframe 모드: 로그인 페이지 리디렉트 대신 안내 메시지 표시
         document.getElementById('app').innerHTML =
           '<div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#94a3b8;font-size:14px;flex-direction:column;gap:12px;">' +
           '<i class="fas fa-lock" style="font-size:32px;color:#64748b;"></i>' +
           '<p>인증 정보가 없습니다. 플랫폼에 다시 로그인해 주세요.</p></div>';
         return;
       }
-      // ★ 현재 활성 팀 ID를 전역에 저장 (app.js의 팀별 localStorage 분리에 사용)
-      window.__AD_TEAM_ID = user.activeTeamId || user.teamId || 'default';
+      window.__AD_TEAM_ID = user.teamId || 'default';
       window.__AD_USER = user;
-      // 사용자 정보 표시
       const userArea = document.getElementById('authUserArea');
       const userLabel = document.getElementById('authUserLabel');
-      const teamBadge = document.getElementById('teamBadge');
-      const teamBadgeName = document.getElementById('teamBadgeName');
       if (userArea) userArea.style.display = 'flex';
-      if (userLabel) {
-        const icon = user.role === 'master' ? '👑' : '👤';
-        userLabel.textContent = `${icon} ${user.name || user.id}`;
-      }
-      if (teamBadge && user.activeTeamName) {
-        teamBadge.style.display = 'flex';
-        teamBadgeName.textContent = user.activeTeamName;
-      }
-      // Master 전용: 대시보드 버튼 표시
-      if (user.role === 'master') {
-        const masterBtn = document.getElementById('btnMasterDash');
-        if (masterBtn) masterBtn.style.display = 'inline-flex';
-      }
-      // 로그아웃 버튼 — iframe 내부이므로 부모 플랫폼에 알림
+      if (userLabel) userLabel.textContent = `👤 ${user.name || user.id}`;
+      // 로그아웃은 플랫폼에서 처리 — 모듈 안의 로그아웃 버튼은 숨긴다
       const logoutBtn = document.getElementById('btnAuthLogout');
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', async () => {
-          await Auth.logout();
-          // 플랫폼 iframe 모드: 부모 프레임으로 로그아웃 전파
-          try { window.parent.postMessage({ type: 'autodrawing-logout' }, '*'); } catch(e) {}
-          location.reload();
-        });
-      }
-      // ★ 플랫폼 iframe 모드: 헤더 숨기기 (플랫폼 자체 헤더 사용)
+      if (logoutBtn) logoutBtn.style.display = 'none';
+      // 플랫폼 iframe 모드: 모듈 자체 헤더 숨김 (플랫폼 헤더 사용)
       const appHeader = document.querySelector('.app-header');
       if (appHeader) appHeader.style.display = 'none';
-      // 메인 영역 상단 패딩 제거 (헤더 없으므로)
       const appMain = document.querySelector('.app-main');
       if (appMain) appMain.style.top = '0';
-
-      // ★ URL mode 파라미터 → DB 모드이면 자동 전환
       const urlParams = new URLSearchParams(window.location.search);
-      const initMode = urlParams.get('mode');
-      if (initMode === 'db') {
-        window.__AD_INIT_MODE = 'db';
-      }
+      if (urlParams.get('mode') === 'db') window.__AD_INIT_MODE = 'db';
     })();
   </script>
 
   <!-- Scripts (v16: DB tab + temp save) -->
-  <script src="js/drawing-model.js?v=173"></script>
-  <script src="js/renderer.js?v=173"></script>
-  <script src="js/editor.js?v=173"></script>
-  <script src="js/history.js?v=173"></script>
-  <script src="js/export.js?v=173"></script>
-  <script src="js/ai-engine.js?v=173"></script>
-  <script src="js/image-analyzer.js?v=173"></script>
-  <script src="js/preview3d.js?v=173"></script>
-  <script src="js/app.js?v=173"></script>
+  <script src="js/drawing-model.js?v=174"></script>
+  <script src="js/renderer.js?v=174"></script>
+  <script src="js/editor.js?v=174"></script>
+  <script src="js/history.js?v=174"></script>
+  <script src="js/export.js?v=174"></script>
+  <script src="js/ai-engine.js?v=174"></script>
+  <script src="js/image-analyzer.js?v=174"></script>
+  <script src="js/preview3d.js?v=174"></script>
+  <script src="js/project-mapper.js?v=174"></script>
+  <script src="js/app.js?v=174"></script>
 
   <!-- ★ 캐시 진단: 실제 로드된 코드 버전(build-id)을 배지에 표시 + 콘솔 로그 -->
   <script>
