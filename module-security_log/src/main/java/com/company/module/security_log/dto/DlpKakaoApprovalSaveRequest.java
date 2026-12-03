@@ -40,4 +40,10 @@ public class DlpKakaoApprovalSaveRequest {
     /** 신청 상태 (수정 때만 사용: 신청중 / 퇴사 - 바꾸면 같은 사람(부서+이름)의 줄 모두 같은 상태로, 비우면 그대로, 등록은 항상 신청중) */
     @Pattern(regexp = "^(신청중|퇴사)$", message = "신청 상태는 신청중 또는 퇴사입니다.")
     private String applyStatus;
+
+    /**
+     * [등록] 때만: true = 같은 사람의 기존 승인 기간과 겹치면 시작일을 기존 종료일 다음 날로 맞춰 등록
+     * (화면 확인 창에서 [확인]을 누른 경우, 신청서 원래 시작일은 사유에 남김)
+     */
+    private Boolean adjustStart;
 }

@@ -62,7 +62,8 @@
       <button type="button" class="kk-help-toggle" id="lgHelpBtn" aria-expanded="false" aria-controls="lgHelp"><i class="fas fa-circle-info" aria-hidden="true"></i><span>설명 보기</span></button>
       <ul class="rp-note-list hidden" id="lgHelp">
         <li><b>[등록]</b> = 목록 맨 위 입력 줄에 입력 후 [저장] (Enter = 저장, Esc = 취소, 신청 상태 = 신청중) · 등록·수정 = 관리자·매니저, 삭제 = 관리자</li>
-        <li><b>같은 사람(사업부·부서·이름, 띄어쓰기·대소문자 무시)의 기존 승인 기간과 하루라도 겹치면 [등록]·[수정] 안 됨</b> (알림 창으로 안내) · 다음 기간은 <b>기존 종료일 다음 날부터 시작하면 미리 등록 가능</b> · 사유·문서번호만 고치는 수정은 그대로 됨</li>
+        <li><b>신청서가 기존 종료일 전에 들어와 기간이 겹치면</b>: [등록] 때 확인 창 → [확인] = <b>시작일을 기존 종료일 다음 날로 맞춰 등록</b> (신청서 원래 시작일은 사유 칸에 남음, 기존 줄은 '연장 등록됨'·차단 요청 메일 안 나감) · 종료일이 지난 뒤 들어온 신청서는 신청서 날짜 그대로 등록 (끊긴 날에 쓴 기록은 보고서 02에서 미승인)</li>
+        <li>같은 사람(사업부·부서·이름, 띄어쓰기·대소문자 무시)의 기존 기간 안에 다 들어가는 신청서(중복)와, [수정]으로 다른 줄과 겹치게 바꾸는 것은 막힘 (알림 창) · 사유·문서번호만 고치는 수정은 그대로 됨</li>
         <li>사업부·부서 = 드롭다운에서 선택 (사업부를 고르면 그 사업부의 부서만 나옴, 사용 안 함인 사업부·부서는 안 나옴) · 목록은 <a href="dlp-admin.html#org">DLP 관리 &gt; 사업부·부서 관리</a>에서 추가·변경</li>
         <li>날짜 = 숫자 8자리만 입력하면 바로 적용 (20261001 → 2026-10-01) 또는 달력 버튼으로 선택</li>
         <li>정렬 = 신청 종료일이 늦은 순 (같으면 시작일 늦은 순 → 나중 등록 순)</li>
@@ -254,8 +255,19 @@
     const id = tr.dataset.id;
     tr.querySelectorAll('button').forEach(b => { b.disabled = true; });
     try {
-      await api(id ? `/dlp-leak/kakao-approvals/${id}` : '/dlp-leak/kakao-approvals', { method: id ? 'PUT' : 'POST', body });
-      toast(id ? (body.applyStatus === '퇴사' ? '수정 완료 · 같은 사람 줄 모두 퇴사' : '수정 완료') : '등록 완료'); lg.adding = false; lg.editId = null; await loadLedger(); 
+      try {
+        await api(id ? `/dlp-leak/kakao-approvals/${id}` : '/dlp-leak/kakao-approvals', { method: id ? 'PUT' : 'POST', body });
+      } catch (e) {
+        // [등록] 신청서가 기존 종료일 전에 들어와 겹침 → 시작일을 기존 종료일 다음 날로 맞춰 등록할지 확인
+        const m = !id && /시작일을 (\d{4}-\d{2}-\d{2})로 바꿔 등록할 수 있습니다/.exec(e.message);
+        if (!m) throw e;
+        if (!confirm(`${e.message}\n\n시작일을 ${m[1]}로 바꿔 등록할까?\n(신청서 원래 시작일 ${body.startDate}은 사유 칸에 남김)`)) {
+          tr.querySelectorAll('button').forEach(b => { b.disabled = false; }); return;
+        }
+        await api('/dlp-leak/kakao-approvals', { method: 'POST', body: { ...body, adjustStart: true } });
+        body.adjusted = m[1];
+      }
+      toast(id ? (body.applyStatus === '퇴사' ? '수정 완료 · 같은 사람 줄 모두 퇴사' : '수정 완료') : body.adjusted ? `등록 완료 · 시작일 ${body.adjusted}로 맞춤` : '등록 완료'); lg.adding = false; lg.editId = null; await loadLedger(); 
     } catch (e) {
       // 같은 사람(사업부·부서·이름)의 기존 승인 기간과 겹쳐 막힘 → 놓치지 않게 알림 창으로
       if (/기존 승인 기간\(.*\)과 겹쳐/.test(e.message)) alert(e.message); else toast(e.message, 'error');
