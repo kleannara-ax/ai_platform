@@ -18,9 +18,8 @@ dependencies {
     // 손도면 이미지 분석 (OpenAI Vision API 호출)
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 
-    // JSON / YAML 처리 (Vision API 응답, API 키 설정 파일)
+    // JSON 처리 (Vision API 요청/응답)
     implementation 'com.fasterxml.jackson.core:jackson-databind'
-    implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'
 }
 
 // spring-boot 플러그인 미적용 서브모듈

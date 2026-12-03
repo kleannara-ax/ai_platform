@@ -1,5 +1,8 @@
 package com.company.module.autodrawing.service;
 
+import com.company.core.common.exception.BusinessException;
+import com.company.core.common.exception.ErrorCode;
+import com.company.module.autodrawing.dto.AnalyzeResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -8,13 +11,17 @@ import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Vision AI 이미지 분석 서비스 — 기존 Express POST /api/analyze 로직 변환
+ * 손도면 이미지 분석 서비스 (OpenAI Vision API 호출)
+ *
+ * <p>설정값은 플랫폼 app 설정의 openai.api-key / openai.base-url 만 읽는다.
+ * 모듈 안에서 별도 설정 파일을 읽거나 만들지 않는다 (README 9-4 "플랫폼 app 설정에 추가 필요").</p>
  */
 @Slf4j
 @Service
@@ -104,56 +111,41 @@ public class VisionAnalyzeService {
                 .build();
     }
 
-    public String getEffectiveApiKey() {
-        if (apiKey != null && !apiKey.isBlank()) return apiKey;
-        // Fallback: YAML config file
-        try {
-            String home = System.getProperty("user.home");
-            java.io.File configFile = new java.io.File(home, ".genspark_llm.yaml");
-            if (configFile.exists()) {
-                var yamlMapper = new com.fasterxml.jackson.dataformat.yaml.YAMLMapper();
-                JsonNode cfg = yamlMapper.readTree(configFile);
-                JsonNode key = cfg.path("openai").path("api_key");
-                if (!key.isMissingNode()) return key.asText();
-            }
-        } catch (Exception e) {
-            log.warn("Failed to read YAML config: {}", e.getMessage());
-        }
-        return null;
+    private String effectiveBaseUrl() {
+        return (baseUrl != null && !baseUrl.isBlank()) ? baseUrl : "https://api.openai.com/v1";
     }
 
-    public String getEffectiveBaseUrl() {
-        if (baseUrl != null && !baseUrl.isBlank()) return baseUrl;
-        try {
-            String home = System.getProperty("user.home");
-            java.io.File configFile = new java.io.File(home, ".genspark_llm.yaml");
-            if (configFile.exists()) {
-                var yamlMapper = new com.fasterxml.jackson.dataformat.yaml.YAMLMapper();
-                JsonNode cfg = yamlMapper.readTree(configFile);
-                JsonNode url = cfg.path("openai").path("base_url");
-                if (!url.isMissingNode()) return url.asText();
-            }
-        } catch (Exception e) {
-            log.warn("Failed to read YAML config: {}", e.getMessage());
+    /**
+     * 업로드 이미지 분석 (Controller 진입점)
+     */
+    public AnalyzeResponse analyze(MultipartFile image) {
+        if (image == null || image.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "이미지 파일이 필요합니다.");
         }
-        return "https://api.openai.com/v1";
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR,
+                    "손도면 분석 API 키가 설정되지 않았습니다. (플랫폼 app 설정 openai.api-key 필요)");
+        }
+        try {
+            return callVision(image.getBytes(), image.getContentType(), image.getOriginalFilename());
+        } catch (IOException e) {
+            log.error("[AutoDrawing] 도면 분석 오류: {}", e.getMessage(), e);
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR,
+                    e.getMessage() != null ? e.getMessage() : "분석 중 오류가 발생했습니다.");
+        }
     }
 
     /**
      * 이미지 분석 — base64 인코딩된 이미지를 Vision API로 전송
      */
-    public JsonNode analyze(byte[] imageBytes, String mimeType, String originalFilename) throws IOException {
+    private AnalyzeResponse callVision(byte[] imageBytes, String mimeType, String originalFilename) throws IOException {
         log.info("[API] Analyzing image: {} ({} bytes, {})", originalFilename, imageBytes.length, mimeType);
 
         String base64Image = Base64.getEncoder().encodeToString(imageBytes);
         String dataUrl = "data:" + mimeType + ";base64," + base64Image;
 
-        String effectiveKey = getEffectiveApiKey();
-        String effectiveUrl = getEffectiveBaseUrl();
-
-        if (effectiveKey == null) {
-            throw new IOException("OpenAI API key not configured");
-        }
+        String effectiveKey = apiKey;
+        String effectiveUrl = effectiveBaseUrl();
 
         log.info("[API] Calling Vision API... (baseURL: {})", effectiveUrl);
 
@@ -241,13 +233,13 @@ public class VisionAnalyzeService {
             // signals 변환 + 결과 조합
             JsonNode signals = convertToSignals(parsed);
 
-            ObjectNode result = objectMapper.createObjectNode();
-            result.put("success", true);
-            result.set("raw", parsed);
-            result.set("signals", signals);
-            result.put("sectionCount", sectionCount);
-            result.set("totalLength", parsed.get("totalLength"));
-            return result;
+            return AnalyzeResponse.builder()
+                    .success(true)
+                    .raw(parsed)
+                    .signals(signals)
+                    .sectionCount(sectionCount)
+                    .totalLength(parsed.get("totalLength"))
+                    .build();
         }
     }
 
