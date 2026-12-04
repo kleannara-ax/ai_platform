@@ -73,7 +73,8 @@
 
     <!-- 02 카카오톡 -->
     <section class="lr-rules rp-sec" aria-labelledby="secKakao">
-      <h3 class="lr-rules-title" id="secKakao"><span class="rp-no">02</span> PC 카카오톡 사용 현황</h3>
+      <h3 class="lr-rules-title" id="secKakao"><span class="rp-no">02</span> PC 카카오톡 사용 현황
+        <button type="button" class="btn-m btn-outline-m btn-xs hidden ms-auto" id="btnKkReload" title="승인 대장 최신 기준으로 다시 판정 (직접 고른 승인·미승인은 그대로)"><i class="fas fa-rotate"></i>재검토</button></h3>
       <div class="row g-3">
         <div class="col-lg-5">
           <h4 class="rp-sub">사용 부서 현황 <span class="rp-basis" id="kkBasis"></span></h4>
@@ -216,6 +217,21 @@
   $('btnAiMail').onclick = async () => {
     if (st.dirty && !(await save(true))) return;
     SECLOG_AI_MAIL.open({ ym: st.ym });
+  };
+
+  // 02 [재검토] = 승인 대장 최신 기준으로 다시 불러와 판정 (직접 고른 승인·미승인·사유는 그대로, 저장 안 한 입력은 먼저 저장)
+  if (canWrite) $('btnKkReload').classList.remove('hidden');
+  $('btnKkReload').onclick = async () => {
+    const b = $('btnKkReload'); b.disabled = true;
+    try {
+      if (st.dirty && !(await save(true))) return;
+      const before = (st.d && st.d.kakao) ? st.d.kakao.unapprovedCount : null;
+      const d = st.d = await api(`/dlp-leak/report-data?targetYm=${st.ym}`);
+      renderKeep(d); showSaved(d.lastSavedAt);
+      const after = d.kakao ? d.kakao.unapprovedCount : null;
+      toast('승인 대장 최신 기준으로 다시 판정했습니다.' + (before !== null && after !== null && before !== after ? ` (미승인 ${fmtNum(before)}명 → ${fmtNum(after)}명)` : ''));
+    } catch (e) { toast(e.message, 'error'); }
+    finally { b.disabled = false; }
   };
 
   async function load() {
