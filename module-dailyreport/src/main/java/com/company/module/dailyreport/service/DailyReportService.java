@@ -280,6 +280,14 @@ public class DailyReportService {
                         }
                         if (tablesMissing) {
                             addMissingTablesToExistingReport(report, previousValues);
+                            // ★★ 2026-12 추가: 표 보충(백필) 시점에도 SAFETY 고정문구를 함께
+                            // 재계산해 저장한다. 단, "오늘 이후(미래)" 날짜 리포트에 한정한다.
+                            // 과거 날짜 리포트는 저장 시점 스냅샷을 그대로 보존해야 한다는
+                            // 기존 설계 원칙(조회로 과거 기록이 바뀌면 안 됨, 위 주석 참고)을
+                            // 깨지 않기 위해 과거 리포트는 이 재계산 대상에서 제외한다.
+                            if (!reportDate.isBefore(LocalDate.now())) {
+                                resyncSafetySummarySnapshotForReport(report.getReportId());
+                            }
                         }
                     }
                     // ★★ 2026-08 추가(2026-09 사고 통계 특이사항표 2종 포함으로 확장):
