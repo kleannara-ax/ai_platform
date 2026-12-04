@@ -292,6 +292,8 @@ public class SecLogDlpMonitorReportService {
         Map<String, long[]> cnt = new LinkedHashMap<>();
         Map<String, String[]> info = new HashMap<>();
         Map<String, Set<java.time.LocalDate>> days = new HashMap<>();
+        // 사람별·날짜별 로그 수 ('건 수' = 승인 기간 밖 날의 로그 수 계산용)
+        Map<String, Map<java.time.LocalDate, long[]>> dayCnt = new HashMap<>();
         long ev = 0;
         for (SecLogDlpLeakEvent e : events) {
             if (!isKakao(e)) {
@@ -303,6 +305,7 @@ public class SecLogDlpMonitorReportService {
             info.putIfAbsent(k, new String[]{e.getDeptName(), e.getUserName(), e.getUserId()});
             if (e.getOccurredAt() != null) {
                 days.computeIfAbsent(k, x -> new java.util.TreeSet<>()).add(e.getOccurredAt().toLocalDate());
+                dayCnt.computeIfAbsent(k, x -> new HashMap<>()).computeIfAbsent(e.getOccurredAt().toLocalDate(), x -> new long[1])[0]++;
             }
         }
         // 사용 부서 현황: 카카오톡 사용자 현황(승인 대장) 기준 — 보고서를 만든 날의 최신 대장으로 사용 중 인원
@@ -334,8 +337,19 @@ public class SecLogDlpMonitorReportService {
             SecLogDlpKakaoApprovalService.Match m = SecLogDlpKakaoApprovalService.match(ledger, p.getDeptName(), p.getUserName(),
                     new ArrayList<>(days.getOrDefault(p.getItemKey(), Set.of())), y);
             boolean manual = p.getManual1() != null;
+            // 건 수 = 승인 기간 밖 날의 로그 수 ('승인 기간 밖 사용 N일' 펼쳐 보기 줄 수와 같음)
+            //         대장에 없음·다른 부서로만 있음·대장상 승인·날짜 없는 로그만 있음 → 그 달 전체 로그 수
+            List<SecLogDlpKakaoApproval> mine = SecLogDlpKakaoApprovalService.sameDeptName(ledger, p.getDeptName(), p.getUserName());
+            long outCnt = 0;
+            if (!mine.isEmpty()) {
+                for (Map.Entry<java.time.LocalDate, long[]> d : dayCnt.getOrDefault(p.getItemKey(), Map.of()).entrySet()) {
+                    if (!SecLogDlpKakaoApprovalService.inAnyPeriod(mine, d.getKey())) {
+                        outCnt += d.getValue()[0];
+                    }
+                }
+            }
             return DlpReportDataResponse.PersonRow.builder().itemKey(p.getItemKey()).deptName(p.getDeptName())
-                    .userName(p.getUserName()).userId(p.getUserId()).count(p.getCount())
+                    .userName(p.getUserName()).userId(p.getUserId()).count(outCnt > 0 ? outCnt : p.getCount())
                     .value1(manual ? p.getManual1() : m.approval())
                     .value2(p.getManual2() != null ? p.getManual2() : m.reason())
                     .manual1(p.getManual1()).manual2(p.getManual2())
@@ -344,7 +358,10 @@ public class SecLogDlpMonitorReportService {
         }).toList();
         int allUsers = users.size();
         // 목록 = 승인 기간 밖 사용(대장에 없음·기간 밖·확인 필요) + 담당자가 직접 고른 사람 (직접 '승인'으로 바꿔도 그 달 화면엔 남김)
-        users = users.stream().filter(u -> !"승인".equals(u.getAutoApproval()) || u.getManual1() != null).toList();
+        users = users.stream().filter(u -> !"승인".equals(u.getAutoApproval()) || u.getManual1() != null)
+                .sorted(Comparator.comparingLong(DlpReportDataResponse.PersonRow::getCount).reversed()
+                        .thenComparing(u -> nz(u.getDeptName())).thenComparing(u -> nz(u.getUserName())))
+                .toList();
         long unapproved = users.stream().filter(u -> !"승인".equals(u.getValue1())).count();
         return DlpReportDataResponse.Kakao.builder()
                 .depts(depts).orderSaved(!divOrder.isEmpty() || !deptOrder.isEmpty()).userTotal(ledgerUsers).basisDate(basis).headcountTotal(headTotal)

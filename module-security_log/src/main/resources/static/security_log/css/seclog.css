@@ -1172,3 +1172,6 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .kk-out-link{color:#b91c1c;text-decoration:underline dotted;cursor:pointer}
 .kk-out-link:hover{color:#7f1d1d}
 .kk-out-row>td{background:#fff;padding:0 8px 8px !important}
+/* 보고서 02 미승인 사용자 '건 수' 설명 아이콘 (마우스를 대면 설명) */
+.kk-cnt-help{color:#d97706;font-size:12px;margin-left:2px;cursor:help;vertical-align:baseline}
+.kk-cnt-help:hover,.kk-cnt-help:focus{color:#b45309;outline:none}
