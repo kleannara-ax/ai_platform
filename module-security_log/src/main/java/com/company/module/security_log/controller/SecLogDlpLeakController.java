@@ -2,6 +2,7 @@ package com.company.module.security_log.controller;
 
 import com.company.core.common.response.ApiResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalResponse;
+import com.company.module.security_log.dto.DlpKakaoOutsideEventResponse;
 import com.company.module.security_log.dto.DlpKakaoApprovalSaveRequest;
 import com.company.module.security_log.dto.DlpAiMailPreviewResponse;
 import com.company.module.security_log.dto.DlpAiMailSendRequest;
@@ -287,6 +288,14 @@ public class SecLogDlpLeakController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DlpUsbUnregEventResponse>> getUsbUnregEvents(@RequestParam String targetYm) {
         return ResponseEntity.ok(ApiResponse.success(monitorReportService.getUsbUnregEvents(targetYm)));
+    }
+
+    /** 보고서 02 미승인 사용자 '승인 기간 밖 사용 N일' 근거 로그 (보고서와 같은 기준, 승인 기간 밖 로그만, 발생 순 최대 500건) */
+    @GetMapping("/kakao-outside-events")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
+    public ResponseEntity<ApiResponse<DlpKakaoOutsideEventResponse>> getKakaoOutsideEvents(@RequestParam String targetYm,
+                                                                                          @RequestParam String itemKey) {
+        return ResponseEntity.ok(ApiResponse.success(monitorReportService.getKakaoOutsideEvents(targetYm, itemKey)));
     }
 
     /** 보고서 입력값 저장 (표지 정보 + 승인여부·검토 결과·사전승인·사유·조치·부서 인원·보안 위험도) */

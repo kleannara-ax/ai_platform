@@ -167,8 +167,38 @@
     return `<select class="form-select form-select-sm rp-in" data-sec="KAKAO_USER" data-key="${esc(p.itemKey)}" data-f="v1" aria-label="사전승인" ${dis}>
       <option value="">대장 자동: ${auto}</option>${['승인', '미승인'].map(o => `<option ${o === p.manual1 ? 'selected' : ''}>${o}</option>`).join('')}</select>
       ${p.needConfirm && !p.manual1 ? '<span class="badge-st kk-confirm"><i class="fas fa-exclamation-circle"></i> 담당자 확인 필요</span>' : ''}
-      <div class="lr-r-sub ${p.source === 'CHECK' ? 'rp-red' : ''}">${esc(p.autoNote || '')}${p.needConfirm && !p.manual1 ? ' → 확인 후 승인/미승인을 골라 주세요' : ''}</div>`;
+      <div class="lr-r-sub ${p.source === 'CHECK' ? 'rp-red' : ''}">${KK_OUT.test(p.autoNote || '')
+        ? `<a href="#" class="kk-out-link" data-key="${esc(p.itemKey)}" title="눌러서 승인 기간 밖 로그 보기 / 접기">${esc(p.autoNote)} <i class="fas fa-chevron-down"></i></a>`
+        : esc(p.autoNote || '')}${p.needConfirm && !p.manual1 ? ' → 확인 후 승인/미승인을 골라 주세요' : ''}</div>`;
   };
+  // 02 '승인 기간 밖 사용 N일' 문구 → 누르면 그 줄 아래에 승인 기간 밖 로그만 펼침 (처음 펼칠 때 서버에서 불러옴, 최대 500줄)
+  const KK_OUT = /^승인 기간 밖 사용 \d+일/;
+  const kkOut = new Map();
+  async function toggleKkOut(a) {
+    const tr = a.closest('tr'), key = a.dataset.key;
+    const open = tr.nextElementSibling && tr.nextElementSibling.classList.contains('kk-out-row') ? tr.nextElementSibling : null;
+    if (open) { open.remove(); a.querySelector('i').className = 'fas fa-chevron-down'; return; }
+    a.querySelector('i').className = 'fas fa-chevron-up';
+    const row = document.createElement('tr'); row.className = 'kk-out-row';
+    row.innerHTML = `<td colspan="5"><div class="rp-ev"><div class="rp-ev-head"><b>승인 기간 밖 카카오톡 사용 — 로그</b><span class="kk-out-info">불러오는 중...</span>
+      <button type="button" class="btn-m btn-outline-m btn-xs kk-out-close"><i class="fas fa-chevron-up"></i>접기</button></div>
+      <div class="table-responsive rp-ev-scroll"><table class="table rp-tbl align-middle"><thead><tr><th>발생 일시</th><th>컴퓨터 이름</th><th>대응 행동</th><th>내용</th><th>파일 목록</th><th>원본 행</th></tr></thead>
+      <tbody><tr><td colspan="6" class="lr-r-empty">불러오는 중...</td></tr></tbody></table></div></div></td>`;
+    tr.after(row);
+    row.querySelector('.kk-out-close').onclick = () => { row.remove(); a.querySelector('i').className = 'fas fa-chevron-down'; };
+    try {
+      const ck = st.ym + '|' + key;
+      const r = kkOut.get(ck) || await api(`/dlp-leak/kakao-outside-events?targetYm=${st.ym}&itemKey=${encodeURIComponent(key)}`);
+      kkOut.set(ck, r);
+      row.querySelector('.kk-out-info').textContent = `${fmtNum(r.days)}일 · ${fmtNum(r.total)}줄`
+        + (r.period ? ` · 대장 ${r.period}` : '') + (r.total > r.rows.length ? ` · 앞 ${fmtNum(r.rows.length)}줄만 표시 (전체는 원본 파일에서 확인)` : ' · 발생 순');
+      row.querySelector('tbody').innerHTML = r.rows.length ? r.rows.map(e => `<tr>
+          <td class="text-nowrap">${e.occurredAt ? esc(SECLOG.fmtDt(e.occurredAt)) : esc(e.occurredAtText || '-')}</td>
+          <td>${esc(e.computerName || '-')}</td><td>${esc(e.actionName || '-')}</td><td>${esc(e.content || '-')}</td>
+          <td class="rp-files">${esc(e.fileList || '-')}</td><td class="text-center">${e.rowNo ?? '-'}</td></tr>`).join('')
+        : '<tr><td colspan="6" class="lr-r-empty">승인 기간 밖 로그 없음 (그 사이 승인 대장이 바뀌었으면 [재검토]를 눌러 주세요)</td></tr>';
+    } catch (e) { row.querySelector('tbody').innerHTML = `<tr><td colspan="6" class="lr-r-empty rp-red">${esc(e.message)}</td></tr>`; row.querySelector('.kk-out-info').textContent = ''; }
+  }
   // 02 사용 부서 현황 합계 줄 (PPT와 같은 값: 사용 인원 합계 / 부서 인원 합계, 같은 부서 이름은 1번만)
   function kkTotal() {
     const seen = new Set(); let hc = 0;
@@ -219,6 +249,10 @@
     SECLOG_AI_MAIL.open({ ym: st.ym });
   };
 
+  $('kkUserBody').addEventListener('click', (e) => {
+    const a = e.target.closest('.kk-out-link'); if (!a) return;
+    e.preventDefault(); toggleKkOut(a);
+  });
   // 02 [재검토] = 승인 대장 최신 기준으로 다시 불러와 판정 (직접 고른 승인·미승인·사유는 그대로, 저장 안 한 입력은 먼저 저장)
   if (canWrite) $('btnKkReload').classList.remove('hidden');
   $('btnKkReload').onclick = async () => {
@@ -226,6 +260,7 @@
     try {
       if (st.dirty && !(await save(true))) return;
       const before = (st.d && st.d.kakao) ? st.d.kakao.unapprovedCount : null;
+      kkOut.clear();
       const d = st.d = await api(`/dlp-leak/report-data?targetYm=${st.ym}`);
       renderKeep(d); showSaved(d.lastSavedAt);
       const after = d.kakao ? d.kakao.unapprovedCount : null;
