@@ -145,7 +145,7 @@ public class SecLogDlpMailRuleService {
                         .mailRuleId(r.getMailRuleId()).basic(true).kind(AI_HIGH).ruleName(r.getRuleName())
                         .offsetDays(r.getOffsetDays()).offsetText("수동 (보고서 06 위험도 '상')").sendTime(r.getSendTime())
                         .toAddrs(r.getToAddrs()).ccAddrs(r.getCcAddrs()).subjectTpl(r.getSubjectTpl()).bodyTpl(r.getBodyTpl())
-                        .useYn("N").startDate(r.getStartDate()).lastRunAt(r.getLastRunAt()).lastRunResult(r.getLastRunResult())
+                        .useYn(r.getUseYn()).startDate(r.getStartDate()).lastRunAt(r.getLastRunAt()).lastRunResult(r.getLastRunResult())
                         .pendingCount(0)
                         .sentCount(aiLogRepository.countByMailRuleIdAndSendStatusAndDeletedYn(r.getMailRuleId(), SecLogDlpAiMailLog.SENT, SecLogConstants.DELETED_N))
                         .failCount(aiLogRepository.countByMailRuleIdAndSendStatusAndDeletedYn(r.getMailRuleId(), SecLogDlpAiMailLog.FAIL, SecLogConstants.DELETED_N))
@@ -216,9 +216,9 @@ public class SecLogDlpMailRuleService {
     public void update(Long id, DlpMailRuleSaveRequest q, Long userId) {
         SecLogDlpMailRule r = rule(id);
         if (isAi(r)) {
-            // 수동 전용: 보내는 날·시각·받는 사람(본인)은 쓰지 않음, 늘 꺼짐
+            // 수동 전용: 보내는 날·시각·받는 사람(해당 인원 본인)은 쓰지 않음 · 켜짐 = [메일 보내기] 가능, 꺼짐 = 보내기 막음 (켜도 자동 발송 없음)
             r.update(q.getRuleName().trim(), r.getOffsetDays(), r.getSendTime(), r.getToAddrs(), addrs(q.getCcAddrs(), "참조", false),
-                    q.getSubjectTpl().trim(), q.getBodyTpl(), "N", userId);
+                    q.getSubjectTpl().trim(), q.getBodyTpl(), "N".equals(q.getUseYn()) ? "N" : "Y", userId);
             return;
         }
         String use = "N".equals(q.getUseYn()) ? "N" : "Y";

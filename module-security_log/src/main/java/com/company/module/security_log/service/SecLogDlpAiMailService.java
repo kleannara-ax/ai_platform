@@ -94,7 +94,7 @@ public class SecLogDlpAiMailService {
                     .build());
         }
         return DlpAiMailPreviewResponse.builder()
-                .targetYm(targetYm).ruleReady(r != null)
+                .targetYm(targetYm).ruleReady(r != null).ruleOn(r != null && "Y".equals(r.getUseYn()))
                 .mailRuleId(r == null ? null : r.getMailRuleId()).ruleName(r == null ? null : r.getRuleName())
                 .smtpReady(mailServer.ready()).allowedDomains(domains).ccAddrs(r == null ? null : r.getCcAddrs())
                 .topCount(top.size()).targets(targets).build();
@@ -113,6 +113,9 @@ public class SecLogDlpAiMailService {
             SecLogDlpMailRule r = ruleService.aiRule();
             if (r == null) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "'생성형 AI 위험도 상 알림' 규칙이 없습니다. (22_dlp_ai_mail.sql 적용 필요)");
+            }
+            if (!"Y".equals(r.getUseYn())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "'" + r.getRuleName() + "' 규칙이 꺼져 있어 보낼 수 없습니다. DLP 관리 > 메일 알림 관리에서 켠 뒤 다시 보내 주세요.");
             }
             JavaMailSender sender = mailServer.sender();
             if (sender == null) {
