@@ -517,7 +517,7 @@
 | Method | URL | 설명 | 권한 |
 |---|---|---|---|
 | GET | `/dlp-leak/report-data?targetYm=202610` | 보고서 자료: 표지(보고 기간 자동) / 01 외장하드·USB(차단·등록·미등록 건수, 미등록 인원) / 02 카카오톡(부서별 사용 인원·부서 인원, 사용자·사전승인) / 03·04 Privacy-I 재설치·장기 미접속(목록 + 7일 이상·조치완료·휴직 및 퇴사·미조치 및 보류) / 05 생성형 AI 서비스별·부서별(상위 10) / 06 업로드 상위 10명(보안 위험도: 입력값 또는 자동 제안 + 이유) | ADMIN, MANAGER, USER |
-| GET | `/dlp-leak/usb-unreg-events?targetYm=202610` | 보고서 01 **'등록 안 된 외장하드로 업로드' 근거 로그** (카드 숫자와 같은 기준: 외장하드·USB 채널 + 차단 아님 + 등록 여부 '등록 안 됨', 그 달 최근 유출 로그 1개 기준) `{ targetYm, fileName, total, limit: 500, rows: [{ rowNo, occurredAt, occurredAtText, deptName, userName, userId, computerName, fileList, fileSizeText, subChannel }] }` — 최근 발생 순 최대 500건 | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
+| GET | `/dlp-leak/usb-unreg-events?targetYm=202610` | 보고서 01 **'등록 안 된 외장하드로 업로드' 근거 로그** (카드 숫자와 같은 기준: 외장하드·USB 채널 + 차단 아님 + 등록 여부 '등록 안 됨', 그 달 최근 유출 로그 1개 기준) `{ targetYm, fileName, total, limit: 500, rows: [{ rowNo, occurredAt, occurredAtText, deptName, userName, userId, computerName, fileList, fileSizeText, subChannel }] }` — 최근 발생 순 최대 500건 | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
 | PUT | `/dlp-leak/report-data?targetYm=202610` | 입력값 저장 `{ "cover": { "reportType", "targetSystem", "writerDept", "companyKeywords" }, "items": [{ "section": "USB_UNREG", "itemKey": "cspark", "value1": "미승인", "value2": "검토 결과" }] }` → 저장 후 자료 반환 | ADMIN, MANAGER |
 | POST | `/dlp-leak/privacyi?targetYm=202610&kind=AGENT\|REINSTALL\|OFFLINE` | **kind=AGENT (DLP 모니터링 ② Privacy-I Agent 현황 올리기)**: Agent List 파일 1개로 재설치·장기 미접속을 함께 채움 — **재설치 = '설치 일시'가 모니터링 월인 사람**(다른 달·설치 일시 없음 제외), 장기 미접속 = 미접속일 7일 이상. 파일 정보는 `sec_log_dlp_report_item`(SECTION `PI_AGENT`, ITEM_KEY `FILE`, VALUE1 = 읽은 인원, VALUE2 = 파일 이름)에 저장. 응답 `{ targetYm, kind, fileName, totalCount, reinstallCount, reinstallOtherMonth, reinstallNoDate, offlineCount, offlineShort, offlineNoDate }`. kind=REINSTALL/OFFLINE: Privacy-I 목록 파일 올리기 (multipart `file`, xlsx·xls·csv, 20MB·2만 행). Privacy-I 'Agent List' 엑셀 그대로 올림 — 앞 300행에서 '사용자 이름'(이름·성명) 머리글을 찾음(위쪽 부서별 요약 표 건너뜀), 부서·아이디·설치 일시/최종 오프라인 일시·미접속일 열 인식(미접속일 없으면 월말 기준 계산). **장기 미접속(OFFLINE)은 미접속일 7일 이상만 저장**. 같은 달·같은 종류는 교체. 응답 `{ rowCount(저장), totalCount(읽은 인원), shortCount(7일 미만 제외), unknownCount(미접속일 없음 제외) }` | ADMIN, MANAGER |
 
@@ -560,20 +560,20 @@ DLP 룰셋(`/security_log-api/dlp-rules` 6개)은 삭제했습니다. 보고서�
 
 | 메뉴명 | 메뉴 위치 | 메뉴 URL (프론트) | 사용 API | 접근 역할 |
 |---|---|---|---|---|
-| 보안로그 관리 (상위) | 정보보안 > 보안로그 관리 | (그룹, URL 없음) | - | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| **ISMS 로그 점검 현황 (권장 대표 메뉴)** | 정보보안 > 보안로그 관리 > 점검 현황 | `/security_log/dashboard.html` | `GET /security_log-api/dashboard` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| ~~로그 업로드 목록~~ (**삭제 — 메뉴 등록하지 마세요**) | - | `/security_log/index.html` (열면 분석 결과로 이동) | `GET /security_log-api/uploads`, `/summary` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| 점검 대상 시스템 | (화면 상단 탭, 메뉴 등록 선택) | `/security_log/systems.html` | `/security_log-api/systems/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
+| 보안로그 관리 (상위) | 정보보안 > 보안로그 관리 | (그룹, URL 없음) | - | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| **ISMS 로그 점검 현황 (권장 대표 메뉴)** | 정보보안 > 보안로그 관리 > 점검 현황 | `/security_log/dashboard.html` | `GET /security_log-api/dashboard` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| ~~로그 업로드 목록~~ (**삭제 — 메뉴 등록하지 마세요**) | - | `/security_log/index.html` (열면 분석 결과로 이동) | `GET /security_log-api/uploads`, `/summary` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| 점검 대상 시스템 | (화면 상단 탭, 메뉴 등록 선택) | `/security_log/systems.html` | `/security_log-api/systems/**` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
 | 로그 업로드 등록 | (목록 화면 버튼, 메뉴 비노출) | `/security_log/upload.html` | `POST /security_log-api/uploads` | ROLE_ADMIN, ROLE_MANAGER |
-| 분석 결과 (접속 행위·이상징후) | 모듈 상단 메뉴 **[분석 결과]** (목록 [결과 보기]·행 클릭으로도 이동) | `/security_log/detail.html` (id 없으면 로그 고르기 화면) / `detail.html?id={id}` | `GET /uploads`, `/uploads/{id}`, `/detections`, `/access` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
+| 분석 결과 (접속 행위·이상징후) | 모듈 상단 메뉴 **[분석 결과]** (목록 [결과 보기]·행 클릭으로도 이동) | `/security_log/detail.html` (id 없으면 로그 고르기 화면) / `detail.html?id={id}` | `GET /uploads`, `/uploads/{id}`, `/detections`, `/access` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
 | 로그 업로드 수정 | (상세 화면 버튼, 메뉴 비노출) | `/security_log/edit.html?id={id}` | `PUT /security_log-api/uploads/{id}` | ROLE_ADMIN, ROLE_MANAGER |
-| **관리** (탐지 룰셋 편집) | 정보보안 > 보안로그 관리 > 관리 | `/security_log/rules.html` | `/security_log-api/rules/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
-| 관리 › 내부 IP 설정 | (관리 페이지 하위 메뉴, 메뉴 등록 선택) | `/security_log/internal-ip.html` | `/security_log-api/internal-ips/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
-| **DLP 모니터링 (상위, ISMS 로그 점검과 별도 그룹)** | 최상위 그룹 (ISMS 로그 점검 아래 순서) | (그룹, URL 없음) | - | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| └ DLP 모니터링 | DLP 모니터링 > DLP 모니터링 | `/security_log/dlp.html` | `/security_log-api/dlp-leak/monthly`, `/uploads/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER ([올리기]는 ROLE_ADMIN·ROLE_MANAGER, 파일 삭제는 ROLE_ADMIN) |
-| ~~└ DLP 보고서 작성~~ (**메뉴 삭제** — DLP 모니터링 메뉴와 겹침. 화면은 DLP 모니터링 위쪽 탭 '보고서 작성'으로 열림) | - | `/security_log/dlp-report.html` (02장 사용 부서 현황 = 카카오톡 사용자 현황 최신 기준, 기준일 표시) | `/security_log-api/dlp-leak/report-data`, `/privacyi`, `/report` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (입력·목록 올리기는 ROLE_ADMIN·ROLE_MANAGER) |
-| └ **DLP 관리** (관리 기능 모음 — 화면 안 탭: **메일 알림 관리** / **사업부·부서 관리**) | DLP 모니터링 > DLP 관리 | `/security_log/dlp-admin.html` | `/security_log-api/dlp-leak/mail-rules/**`, `/mail-logs`, `/orgs/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (규칙 추가·수정·삭제·[지금 보내기], 사업부·부서 추가·이름 바꾸기·사용 켜기/끄기는 ROLE_ADMIN, 나머지는 보기만) |
-| └ 카카오톡 사용자 현황 (**메뉴 등록 안 함** — DLP 모니터링·보고서 작성 화면 위쪽 탭 '카카오톡 사용자 현황'으로 열림. 승인 대장 화면만 표시) | - | `/security_log/dlp-kakao.html` | `/security_log-api/dlp-leak/kakao-approvals/**` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER (대장 등록·수정·엑셀 올리기는 ROLE_ADMIN·ROLE_MANAGER, 삭제는 ROLE_ADMIN) |
+| **관리** (탐지 룰셋 편집) | 정보보안 > 보안로그 관리 > 관리 | `/security_log/rules.html` | `/security_log-api/rules/**` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
+| 관리 › 내부 IP 설정 | (관리 페이지 하위 메뉴, 메뉴 등록 선택) | `/security_log/internal-ip.html` | `/security_log-api/internal-ips/**` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER (편집은 ROLE_ADMIN) |
+| **DLP 모니터링 (상위, ISMS 로그 점검과 별도 그룹)** | 최상위 그룹 (ISMS 로그 점검 아래 순서) | (그룹, URL 없음) | - | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| └ DLP 모니터링 | DLP 모니터링 > DLP 모니터링 | `/security_log/dlp.html` | `/security_log-api/dlp-leak/monthly`, `/uploads/**` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER ([올리기]는 ROLE_ADMIN·ROLE_MANAGER, 파일 삭제는 ROLE_ADMIN) |
+| ~~└ DLP 보고서 작성~~ (**메뉴 삭제** — DLP 모니터링 메뉴와 겹침. 화면은 DLP 모니터링 위쪽 탭 '보고서 작성'으로 열림) | - | `/security_log/dlp-report.html` (02장 사용 부서 현황 = 카카오톡 사용자 현황 최신 기준, 기준일 표시) | `/security_log-api/dlp-leak/report-data`, `/privacyi`, `/report` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER (입력·목록 올리기는 ROLE_ADMIN·ROLE_MANAGER) |
+| └ **DLP 관리** (관리 기능 모음 — 화면 안 탭: **메일 알림 관리** / **사업부·부서 관리**) | DLP 모니터링 > DLP 관리 | `/security_log/dlp-admin.html` | `/security_log-api/dlp-leak/mail-rules/**`, `/mail-logs`, `/orgs/**` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER (규칙 추가·수정·삭제·[지금 보내기], 사업부·부서 추가·이름 바꾸기·사용 켜기/끄기는 ROLE_ADMIN, 나머지는 보기만) |
+| └ 카카오톡 사용자 현황 (**메뉴 등록 안 함** — DLP 모니터링·보고서 작성 화면 위쪽 탭 '카카오톡 사용자 현황'으로 열림. 승인 대장 화면만 표시) | - | `/security_log/dlp-kakao.html` | `/security_log-api/dlp-leak/kakao-approvals/**` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER (대장 등록·수정·엑셀 올리기는 ROLE_ADMIN·ROLE_MANAGER, 삭제는 ROLE_ADMIN) |
 | ~~└ DLP 룰셋~~ (**삭제** — 화면·API 없음) | - | - | - | - |
 
 ### 5-1. 화면 파일 (모듈에 포함)
@@ -628,41 +628,42 @@ module-safety 와 같은 방식으로 플랫폼 SPA 안에서 iframe 으로 열�
 
 | MENU_CODE | 메뉴명 | 상위 | MENU_URL | 접근 역할 |
 |---|---|---|---|---|
-| `SECLOG_MGMT` | 보안로그 관리 | (최상위 그룹) | (없음) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| `SECLOG_STATUS` | ISMS 로그 점검 현황 | SECLOG_MGMT | **`/security_log/dashboard.html`** (대시보드가 첫 화면) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
+| `SECLOG_MGMT` | 보안로그 관리 | (최상위 그룹) | (없음) | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| `SECLOG_STATUS` | ISMS 로그 점검 현황 | SECLOG_MGMT | **`/security_log/dashboard.html`** (대시보드가 첫 화면) | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
 | ~~`SECLOG_UPLOAD`~~ | ~~로그 업로드 목록~~ — **등록 불필요(화면 삭제)**. 이미 등록했다면 메뉴를 숨기거나 URL 을 `/security_log/detail.html` 로 바꿔 주세요 | SECLOG_MGMT | (`/security_log/index.html` → 분석 결과로 이동) | - |
-| `SECLOG_ADMIN` | 관리 (탐지 룰셋 편집 · 내부 IP 설정) | SECLOG_MGMT | `/security_log/rules.html` (관리 페이지 첫 화면) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| `DLP_MON_MGMT` | **DLP 모니터링** (최상위 그룹, ISMS 로그 점검과 별도) | (최상위 그룹) | (없음) | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
-| `SECLOG_DLP` | DLP 모니터링 (SORT_ORDER 1) | **DLP_MON_MGMT** (이미 SECLOG_MGMT 아래 등록했다면 상위를 DLP_MON_MGMT 로 변경) | `/security_log/dlp.html` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
+| `SECLOG_ADMIN` | 관리 (탐지 룰셋 편집 · 내부 IP 설정) | SECLOG_MGMT | `/security_log/rules.html` (관리 페이지 첫 화면) | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| `DLP_MON_MGMT` | **DLP 모니터링** (최상위 그룹, ISMS 로그 점검과 별도) | (최상위 그룹) | (없음) | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| `SECLOG_DLP` | DLP 모니터링 (SORT_ORDER 1) | **DLP_MON_MGMT** (이미 SECLOG_MGMT 아래 등록했다면 상위를 DLP_MON_MGMT 로 변경) | `/security_log/dlp.html` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
 | ~~`SECLOG_DLP_REPORT`~~ | ~~DLP 보고서 작성~~ — **등록 불필요 (메뉴 삭제, DLP 모니터링 화면 탭으로 열림)**. 이미 등록했다면 메뉴관리에서 숨김(비표시) 처리 | - | - | - |
-| `SECLOG_DLP_ADMIN` | **DLP 관리** (SORT_ORDER 2) | DLP_MON_MGMT | `/security_log/dlp-admin.html` | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
+| `SECLOG_DLP_ADMIN` | **DLP 관리** (SORT_ORDER 2) | DLP_MON_MGMT | `/security_log/dlp-admin.html` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
 | ~~`SECLOG_DLP_RULE`~~ | ~~DLP 룰셋~~ — **등록 불필요 (화면 삭제)**. 이미 등록했다면 메뉴관리에서 숨김(비표시) 처리 | - | - | - |
 
 등록·상세·수정 화면은 목록 화면 안에서 이동하므로 메뉴로 등록하지 않습니다. 모든 목록 화면 상단에 탭(대시보드 / 월별 점검 현황 / 분석 결과 / 점검 대상 시스템 / 관리)과 관리 페이지 하위 메뉴(탐지 룰셋 편집 / 내부 IP 설정)가 있어, 메뉴는 `SECLOG_STATUS` 하나만 등록해도 전 기능을 쓸 수 있습니다.
 
 ## 6. 권한 (core 역할 매핑 — 매핑안 A 확정)
 
-별도 권한 코드를 만들지 않고, core의 기존 역할(`core_user_role`)을 그대로 사용합니다. Controller에서는 `@PreAuthorize("hasRole(...)")` / `hasAnyRole(...)`로 제어합니다.
+core의 역할(`core_user_role`)을 그대로 사용합니다. 정보보안담당자 역할 `ROLE_SECURITY_MANAGER`(플랫폼에서 생성)는 **이 모듈 안에서 관리자와 같은 권한**입니다 (플랫폼 전체 관리자 아님 — 사용자·메뉴 관리 등 다른 화면·모듈 권한은 생기지 않음, 왼쪽 메뉴는 플랫폼 접근 권한 설정을 따름). Controller에서는 `@PreAuthorize("hasRole(...)")` / `hasAnyRole(...)`로 제어합니다.
 
 | 요구사항 역할 | core 역할 | 사용 가능 기능 |
 |---|---|---|
 | 관리자 | `ROLE_ADMIN` | 전체 기능 (룰셋 편집, 최종 검토완료/취소, 삭제 포함) |
+| 정보보안담당자 | `ROLE_SECURITY_MANAGER` | 관리자와 같음 (이 모듈 안에서만, DLP 메일 규칙·메일 서버·[메일 보내기]·사업부·부서 관리 포함) |
 | 일반 사용자 | `ROLE_MANAGER` | 조회 + 로그 업로드(등록), 업로드 정보 수정, 재분석, 탐지 건 검토/조치 등록 |
 | 조회 사용자 | `ROLE_USER` | 조회만 (목록, 요약, 상세, 탐지 목록, 룰 목록, 원본 파일) |
 
-| 기능 | ADMIN | MANAGER | USER | `@PreAuthorize` |
+| 기능 | ADMIN · SECURITY_MANAGER | MANAGER | USER | `@PreAuthorize` |
 |---|:---:|:---:|:---:|---|
-| 조회 (업로드/탐지/룰/요약/원본) | O | O | O | `hasAnyRole('ADMIN', 'MANAGER', 'USER')` |
-| 업로드 등록 / 수정 / 재분석 / 탐지 검토 / **접속 계정 검토** | O | O | - | `hasAnyRole('ADMIN', 'MANAGER')` |
-| 룰셋 등록·수정·사용여부·테스트·삭제 | O | - | - | `hasRole('ADMIN')` |
-| 최종 검토완료 / 검토취소 | O | - | - | `hasRole('ADMIN')` |
-| 업로드 삭제 | O | - | - | `hasRole('ADMIN')` |
-| 월별 점검 현황 / 시스템 목록 / 접속 행위 분석 조회 | O | O | O | `hasAnyRole('ADMIN', 'MANAGER', 'USER')` |
-| 시스템 등록·수정·사용여부·삭제 | O | - | - | `hasRole('ADMIN')` |
-| 대시보드 / 월 점검 결과 내보내기 / 시스템별 룰셋 현황 조회 | O | O | O | `hasAnyRole('ADMIN', 'MANAGER', 'USER')` |
-| 시스템별 룰셋 사용/미사용 (공통·전용) | O | - | - | `hasRole('ADMIN')` |
-| 내부 IP 대역 조회 / IP 확인 | O | O | O | `hasAnyRole('ADMIN', 'MANAGER', 'USER')` |
-| 내부 IP 대역 등록·수정·사용여부·삭제 | O | - | - | `hasRole('ADMIN')` |
+| 조회 (업로드/탐지/룰/요약/원본) | O | O | O | `hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')` |
+| 업로드 등록 / 수정 / 재분석 / 탐지 검토 / **접속 계정 검토** | O | O | - | `hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')` |
+| 룰셋 등록·수정·사용여부·테스트·삭제 | O | - | - | `hasAnyRole('ADMIN', 'SECURITY_MANAGER')` |
+| 최종 검토완료 / 검토취소 | O | - | - | `hasAnyRole('ADMIN', 'SECURITY_MANAGER')` |
+| 업로드 삭제 | O | - | - | `hasAnyRole('ADMIN', 'SECURITY_MANAGER')` |
+| 월별 점검 현황 / 시스템 목록 / 접속 행위 분석 조회 | O | O | O | `hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')` |
+| 시스템 등록·수정·사용여부·삭제 | O | - | - | `hasAnyRole('ADMIN', 'SECURITY_MANAGER')` |
+| 대시보드 / 월 점검 결과 내보내기 / 시스템별 룰셋 현황 조회 | O | O | O | `hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')` |
+| 시스템별 룰셋 사용/미사용 (공통·전용) | O | - | - | `hasAnyRole('ADMIN', 'SECURITY_MANAGER')` |
+| 내부 IP 대역 조회 / IP 확인 | O | O | O | `hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')` |
+| 내부 IP 대역 등록·수정·사용여부·삭제 | O | - | - | `hasAnyRole('ADMIN', 'SECURITY_MANAGER')` |
 
 > 사용자 ID는 다른 업무 모듈과 같은 방식으로 Controller에서 `@AuthenticationPrincipal(expression = "userId") Long userId`로 받아 Service에 전달합니다. core의 `CustomUserDetails.userId`를 사용합니다.
 
@@ -1032,6 +1033,7 @@ sql/module-security_log/
 - (추가분) 카카오톡 승인 대장 화면에서 '신청 상태' 열과 [수정] 입력 줄의 '신청 상태' 선택칸 삭제 (퇴사는 '상태' 열에 '퇴사'로 표시, 퇴사 처리·취소는 상태 배지의 [퇴사로 변경]/[퇴사 취소]로만). [수정] 저장 시 신청 상태 값을 보내지 않아 기존 퇴사 여부 유지 (서버 기존 동작). [설명 보기] 문구 2곳 정리. 엑셀 내려받기·올리기의 '신청 상태' 열은 그대로. DB·API 변경 없음 (엔드포인트 78개 그대로)
 - (추가분) DLP 관리 > 메일 알림 관리의 '메일 알림 규칙' 표와 '보낸 기록' 표도 칸 너비를 마우스로 조절 가능 (보고서 화면과 같은 방식: 머리글 칸 사이 경계선 끌기, 더블클릭 = 그 칸 원래대로, 이 브라우저에만 저장). 화면 코드만 변경, DB·API 변경 없음 (엔드포인트 78개 그대로)
 - (추가분) DLP 관리 > 보낸 기록: 같은 메일 1통으로 보낸 사람(규칙·신청 종료일·제목·본문·받는 사람·결과·시도 시각(분)이 같음)을 한 줄로 묶어 표시 (부서·이름은 쉼표로 나열, 이름 아래 'N명'). 건수 표시는 'N통 (N명)'. 생성형 AI 메일은 1명당 1통이라 그대로 1줄. 화면 코드만 변경, DB·API 변경 없음 (엔드포인트 78개 그대로)
+- (추가분) 정보보안담당자 역할 `ROLE_SECURITY_MANAGER` 추가: 이 모듈(ISMS + DLP 전체) 안에서 **관리자와 같은 권한**. 서버 `@PreAuthorize` 78곳 모두에 'SECURITY_MANAGER' 추가 (관리자 전용 33곳 → `hasAnyRole('ADMIN', 'SECURITY_MANAGER')`, 관리자·매니저 13곳, 조회 32곳), 화면 권한 판단(seclog.js isAdmin·canWrite)에도 추가, 권한 안내 문구 3곳(upload·rules·internal-ip) 정리. admin·매니저·사용자 권한은 그대로. 플랫폼 전체 관리자가 아니므로 다른 화면·모듈 권한은 생기지 않고, 왼쪽 메뉴는 플랫폼 접근 권한(core_role_menu) 설정을 따름. 역할을 붙인 뒤 다시 로그인해야 적용. DB·SQL·API 개수 변경 없음 (엔드포인트 78개 그대로)
 
 | 번호 | 검수 항목 | 결과 | 비고 |
 |---|---|---|---|

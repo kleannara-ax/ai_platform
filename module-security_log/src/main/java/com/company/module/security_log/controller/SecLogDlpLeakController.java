@@ -74,14 +74,14 @@ public class SecLogDlpLeakController {
 
     /** 사업부·부서 목록 (사업부마다 아래 부서, 사용 안 함 포함 - 승인 대장 드롭다운은 사용 중만 씀) */
     @GetMapping("/orgs")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<List<DlpOrgResponse>>> getOrgs() {
         return ResponseEntity.ok(ApiResponse.success(orgService.getList()));
     }
 
     /** 사업부 추가 (parentOrgId 없음) / 부서 추가 (parentOrgId = 사업부 ID) */
     @PostMapping("/orgs")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Long>> createOrg(
             @Valid @RequestBody DlpOrgSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -90,7 +90,7 @@ public class SecLogDlpLeakController {
 
     /** 사업부·부서 이름·사용 여부 수정 (삭제 대신 사용 안 함). 이름을 바꾸면 승인 대장 이름도 함께 바꾸고 바뀐 건수를 돌려줌 */
     @PutMapping("/orgs/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Integer>> updateOrg(
             @PathVariable Long id, @Valid @RequestBody DlpOrgSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -101,14 +101,14 @@ public class SecLogDlpLeakController {
 
     /** 메일 서버 설정 조회 (비밀번호 값은 내보내지 않고 저장 여부만) */
     @GetMapping("/mail-server")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<DlpMailServerResponse>> getMailServer() {
         return ResponseEntity.ok(ApiResponse.success(mailServerService.get()));
     }
 
     /** 메일 서버 설정 저장 (비밀번호를 비우면 기존 비밀번호 그대로, 저장하면 바로 그 값으로 보냄) */
     @PutMapping("/mail-server")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> saveMailServer(
             @Valid @RequestBody DlpMailServerSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -118,7 +118,7 @@ public class SecLogDlpLeakController {
 
     /** [연결 확인] 화면의 지금 입력값으로 접속·로그인만 확인 (메일 안 보냄, 저장 안 함) */
     @PostMapping("/mail-server/test-connection")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> testMailServer(
             @Valid @RequestBody DlpMailServerSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -128,7 +128,7 @@ public class SecLogDlpLeakController {
 
     /** [테스트 메일 보내기] 화면의 지금 입력값으로 회사 메일 1곳에 시험 메일 (저장 안 함) */
     @PostMapping("/mail-server/test-mail")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> testMailServerSend(
             @Valid @RequestBody DlpMailServerSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -140,14 +140,14 @@ public class SecLogDlpLeakController {
 
     /** 메일 알림 규칙 목록 (메일 서버 설정 여부, 자리표시 안내, 규칙별 대기·보냄·실패 수) */
     @GetMapping("/mail-rules")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DlpMailRuleResponse>> getMailRules() {
         return ResponseEntity.ok(ApiResponse.success(mailRuleService.getRules()));
     }
 
     /** 메일 알림 규칙 추가 */
     @PostMapping("/mail-rules")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Long>> createMailRule(
             @Valid @RequestBody DlpMailRuleSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -156,7 +156,7 @@ public class SecLogDlpLeakController {
 
     /** 메일 알림 규칙 수정 */
     @PutMapping("/mail-rules/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> updateMailRule(
             @PathVariable Long id, @Valid @RequestBody DlpMailRuleSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -166,7 +166,7 @@ public class SecLogDlpLeakController {
 
     /** 메일 알림 규칙 소프트 삭제 (보낸 기록은 남김) */
     @DeleteMapping("/mail-rules/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> deleteMailRule(
             @PathVariable Long id, @AuthenticationPrincipal(expression = "userId") Long userId) {
         mailRuleService.delete(id, userId);
@@ -175,7 +175,7 @@ public class SecLogDlpLeakController {
 
     /** 메일 알림 규칙 지금 보내기 (자동 실행과 같은 규칙, 이미 보낸 건 제외) */
     @PostMapping("/mail-rules/{id}/run")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> runMailRule(
             @PathVariable Long id, @AuthenticationPrincipal(expression = "userId") Long userId) {
         String result = mailRuleService.run(id, true, userId);
@@ -184,7 +184,7 @@ public class SecLogDlpLeakController {
 
     /** 생성형 AI 위험도 상 알림 - 보내기 전 미리보기 (고른 달 보고서 06 상위 10명 중 '상', 본인 주소·채운 제목·본문·이 달 보낸 횟수) */
     @GetMapping("/ai-mail/preview")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<DlpAiMailPreviewResponse>> previewAiMail(@RequestParam String targetYm) {
         // 대상 월 형식 검사는 보고서 데이터 조회(validateYm)에서 함 (YYYYMM 아니면 400)
         return ResponseEntity.ok(ApiResponse.success(aiMailService.preview(targetYm)));
@@ -192,7 +192,7 @@ public class SecLogDlpLeakController {
 
     /** 생성형 AI 위험도 상 알림 - 고른 사람 본인에게 1명당 1통 보내기 (수동 전용, 다시 보내기 가능) */
     @PostMapping("/ai-mail/send")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> sendAiMail(
             @Valid @RequestBody DlpAiMailSendRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -201,7 +201,7 @@ public class SecLogDlpLeakController {
 
     /** 생성형 AI 위험도 상 알림 - 사람별로 저장한 주소 지우기 (다음부터 아이디@회사 메일 도메인, 없으면 빈 칸) */
     @DeleteMapping("/ai-mail/addr")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> deleteAiMailAddr(
             @RequestParam String userKey, @AuthenticationPrincipal(expression = "userId") Long userId) {
         aiMailService.deleteAddr(userKey, userId);
@@ -210,7 +210,7 @@ public class SecLogDlpLeakController {
 
     /** 메일 알림 보낸 기록 (최근 300건, ruleId 로 거르기) */
     @GetMapping("/mail-logs")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<List<DlpMailSendLogResponse>>> getMailLogs(
             @RequestParam(required = false) Long ruleId) {
         return ResponseEntity.ok(ApiResponse.success(mailRuleService.getLogs(ruleId)));
@@ -218,14 +218,14 @@ public class SecLogDlpLeakController {
 
     /** 카카오톡 사용 승인 대장 목록 (상태·최신여부는 오늘 기준 계산) */
     @GetMapping("/kakao-approvals")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DlpKakaoApprovalResponse>> getKakaoApprovals() {
         return ResponseEntity.ok(ApiResponse.success(kakaoApprovalService.getList()));
     }
 
     /** 승인 대장 등록 (전자결재 승인 건, 신청 상태 = 신청중) */
     @PostMapping("/kakao-approvals")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<Long>> createKakaoApproval(
             @Valid @RequestBody DlpKakaoApprovalSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -236,7 +236,7 @@ public class SecLogDlpLeakController {
      * 승인 대장 엑셀 올리기 (multipart: file) - 오류 줄이 하나라도 있으면 저장하지 않고 오류 줄만 돌려줌 (saved = false)
      */
     @PostMapping(value = "/kakao-approvals/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<DlpKakaoImportResponse>> importKakaoApprovals(
             @RequestPart("file") MultipartFile file,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -245,7 +245,7 @@ public class SecLogDlpLeakController {
 
     /** 승인 대장 수정 */
     @PutMapping("/kakao-approvals/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<Void>> updateKakaoApproval(
             @PathVariable Long id, @Valid @RequestBody DlpKakaoApprovalSaveRequest request,
             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -255,7 +255,7 @@ public class SecLogDlpLeakController {
 
     /** 승인 대장 삭제 (소프트 삭제) */
     @DeleteMapping("/kakao-approvals/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> deleteKakaoApproval(
             @PathVariable Long id, @AuthenticationPrincipal(expression = "userId") Long userId) {
         kakaoApprovalService.delete(id, userId);
@@ -264,7 +264,7 @@ public class SecLogDlpLeakController {
 
     /** 승인 대장 엑셀 내려받기 (화면과 같은 거르기: state, latestOnly, q) - Base64 */
     @GetMapping("/kakao-approvals/export")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<OriginalFileResponse>> exportKakaoApprovals(
             @RequestParam(required = false) String state,
             @RequestParam(defaultValue = "false") boolean latestOnly,
@@ -277,21 +277,21 @@ public class SecLogDlpLeakController {
 
     /** 보고서 자료 (회사 양식 8장 기준: 계산값 + 사람이 적은 값) */
     @GetMapping("/report-data")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DlpReportDataResponse>> getReportData(@RequestParam String targetYm) {
         return ResponseEntity.ok(ApiResponse.success(monitorReportService.getData(targetYm)));
     }
 
     /** 보고서 01 '등록 안 된 외장하드로 업로드' 근거 로그 (카드 숫자와 같은 기준, 최근 발생 순 최대 500건) */
     @GetMapping("/usb-unreg-events")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DlpUsbUnregEventResponse>> getUsbUnregEvents(@RequestParam String targetYm) {
         return ResponseEntity.ok(ApiResponse.success(monitorReportService.getUsbUnregEvents(targetYm)));
     }
 
     /** 보고서 입력값 저장 (표지 정보 + 승인여부·검토 결과·사전승인·사유·조치·부서 인원·보안 위험도) */
     @PutMapping("/report-data")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<DlpReportDataResponse>> saveReportData(
             @RequestParam String targetYm,
             @Valid @RequestBody DlpReportSaveRequest request,
@@ -305,7 +305,7 @@ public class SecLogDlpLeakController {
      * - AGENT = Privacy-I Agent 현황 파일 1개로 재설치(설치 일시가 그 달) + 장기 미접속(미접속일 7일 이상) 함께
      */
     @PostMapping(value = "/privacyi", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> uploadPrivacyi(
             @RequestParam String targetYm,
             @RequestParam String kind,
@@ -325,21 +325,21 @@ public class SecLogDlpLeakController {
 
     /** DLP 모니터링 보고서 PPT (그 달 가장 최근 업로드 기준, Base64) */
     @GetMapping("/report")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<OriginalFileResponse>> getReport(@RequestParam String targetYm) {
         return ResponseEntity.ok(ApiResponse.success(reportService.build(targetYm)));
     }
 
     /** 그 달 올린 유출 로그 파일 (첫 번째 = 보고서 기준) */
     @GetMapping("/monthly")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DlpLeakMonthlyResponse>> getMonthly(@RequestParam String targetYm) {
         return ResponseEntity.ok(ApiResponse.success(dlpLeakService.getMonthly(targetYm)));
     }
 
     /** DLP 유출 로그 업로드 + 즉시 분석 (multipart: file, targetYm, remark) */
     @PostMapping(value = "/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<DlpLeakUploadResponse>> upload(
             @Valid @ModelAttribute DlpLeakUploadRequest request,
             @RequestPart("file") MultipartFile file,
@@ -349,14 +349,14 @@ public class SecLogDlpLeakController {
 
     /** 원본 파일 (Base64) */
     @GetMapping("/uploads/{leakUploadId}/file")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<OriginalFileResponse>> getFile(@PathVariable Long leakUploadId) {
         return ResponseEntity.ok(ApiResponse.success(dlpLeakService.getOriginalFile(leakUploadId)));
     }
 
     /** 삭제 (소프트 삭제: 업로드 + 원본 + 이벤트) */
     @DeleteMapping("/uploads/{leakUploadId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> delete(
             @PathVariable Long leakUploadId,
             @AuthenticationPrincipal(expression = "userId") Long userId) {

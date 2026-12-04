@@ -19,8 +19,9 @@ const SECLOG = (() => {
     return list.map(r => String(r).replace(/^ROLE_/, ''));
   };
   const hasAny = (...roles) => getRoles().some(r => roles.includes(r));
-  const isAdmin = () => hasAny('ADMIN');
-  const canWrite = () => hasAny('ADMIN', 'MANAGER');
+  // 정보보안담당자(ROLE_SECURITY_MANAGER) = 이 모듈 안에서 관리자와 같은 권한
+  const isAdmin = () => hasAny('ADMIN', 'SECURITY_MANAGER');
+  const canWrite = () => hasAny('ADMIN', 'SECURITY_MANAGER', 'MANAGER');
 
   const requireAuth = () => {
     if (!getToken()) {

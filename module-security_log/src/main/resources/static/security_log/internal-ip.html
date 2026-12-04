@@ -99,7 +99,7 @@
   const loading = (on) => $('loading').classList.toggle('show', on);
   if (isAdmin) $('btnNew').classList.remove('hidden');
   else {
-    $('roNote').innerHTML = '<br><i class="fas fa-lock"></i> 등록·수정은 <b>관리자(ROLE_ADMIN)</b>만 가능합니다. 현재는 조회와 IP 확인만 할 수 있습니다.';
+    $('roNote').innerHTML = '<br><i class="fas fa-lock"></i> 등록·수정은 <b>관리자·정보보안담당자</b>만 가능합니다. 현재는 조회와 IP 확인만 할 수 있습니다.';
     document.querySelectorAll('.admin-only').forEach(e => e.classList.add('hidden'));
   }
   let list = [], editId = null;

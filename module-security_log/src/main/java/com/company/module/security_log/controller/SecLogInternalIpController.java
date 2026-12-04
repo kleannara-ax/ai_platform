@@ -37,26 +37,26 @@ public class SecLogInternalIpController {
     private final SecLogInternalIpService service;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<List<InternalIpResponse>>> getList() {
         return ResponseEntity.ok(ApiResponse.success(service.getList()));
     }
 
     @PostMapping("/test")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<InternalIpTestResponse>> test(@Valid @RequestBody InternalIpTestRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.test(request.getIp())));
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<InternalIpResponse>> create(@Valid @RequestBody InternalIpSaveRequest request,
                                                                   @AuthenticationPrincipal(expression = "userId") Long userId) {
         return ResponseEntity.ok(ApiResponse.created(service.create(request, userId)));
     }
 
     @PutMapping("/{internalIpId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<InternalIpResponse>> update(@PathVariable Long internalIpId,
                                                                   @Valid @RequestBody InternalIpSaveRequest request,
                                                                   @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -64,7 +64,7 @@ public class SecLogInternalIpController {
     }
 
     @PatchMapping("/{internalIpId}/use-yn")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<InternalIpResponse>> changeUseYn(@PathVariable Long internalIpId,
                                                                        @Valid @RequestBody InternalIpUseYnRequest request,
                                                                        @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -72,7 +72,7 @@ public class SecLogInternalIpController {
     }
 
     @DeleteMapping("/{internalIpId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long internalIpId,
                                                     @AuthenticationPrincipal(expression = "userId") Long userId) {
         service.delete(internalIpId, userId);
