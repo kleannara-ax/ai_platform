@@ -143,7 +143,7 @@
         <thead><tr><th>시도 일시</th><th>규칙</th><th>부서</th><th>이름</th><th>신청 종료일 / 대상 월</th><th>받는 사람</th><th>결과</th><th>제목</th></tr></thead>
         <tbody id="maLogBody"></tbody>
       </table></div>
-      <p class="rp-note">최근 300건 · 제목을 누르면 보낸 본문 보기 · 머리글 칸 사이 경계선을 끌면 칸 너비 조절 (더블클릭 = 그 칸 원래대로, 이 브라우저에만 저장)</p>
+      <p class="rp-note">최근 300명분 · 같은 메일 1통으로 보낸 사람은 한 줄로 묶어 표시 · 제목을 누르면 보낸 본문 보기 · 머리글 칸 사이 경계선을 끌면 칸 너비 조절 (더블클릭 = 그 칸 원래대로, 이 브라우저에만 저장)</p>
     </section>
   </section>
 </main>
@@ -282,10 +282,20 @@
   async function loadLogs() {
     try {
       const id = $('maLogRule').value;
-      const list = st.logs = await api('/dlp-leak/mail-logs' + (id ? `?ruleId=${id}` : ''));
-      $('maLogCnt').textContent = `· ${fmtNum(list.length)}건`;
-      $('maLogBody').innerHTML = list.length ? list.map((l, i) => `<tr>
-          <td class="text-nowrap">${esc(fmtDt(l.lastTryAt))}</td><td>${esc(l.ruleName || '-')}</td><td>${esc(l.deptName)}</td><td><b>${esc(l.userName)}</b></td>
+      const list = await api('/dlp-leak/mail-logs' + (id ? `?ruleId=${id}` : ''));
+      // 같은 메일 1통으로 보낸 사람(규칙·신청 종료일·제목·본문·받는 사람·결과·시도 시각(분)이 같음)은 한 줄로 묶음
+      const gm = new Map(), mails = [];
+      list.forEach(l => {
+        const k = l.kind === 'AI_HIGH' ? 'AI' + l.mailSendLogId
+          : [l.mailRuleId, l.endDate, l.subject, l.body, l.toAddrs, l.ccAddrs || '', l.sendStatus, String(l.lastTryAt || '').slice(0, 16)].join('\u0001');
+        let g = gm.get(k);
+        if (!g) { g = { ...l, people: [] }; gm.set(k, g); mails.push(g); }
+        g.people.push(l); g.tryCount = Math.max(g.tryCount || 1, l.tryCount || 1);
+      });
+      st.logs = mails;
+      $('maLogCnt').textContent = `· ${fmtNum(mails.length)}통 (${fmtNum(list.length)}명)`;
+      $('maLogBody').innerHTML = mails.length ? mails.map((l, i) => `<tr>
+          <td class="text-nowrap">${esc(fmtDt(l.lastTryAt))}</td><td>${esc(l.ruleName || '-')}</td><td>${esc([...new Set(l.people.map(x => x.deptName))].join(', '))}</td><td><b>${esc(l.people.map(x => x.userName).join(', '))}</b>${l.people.length > 1 ? `<div class="lr-r-sub">${l.people.length}명</div>` : ''}</td>
           <td class="text-center">${l.kind === 'AI_HIGH' ? `<span class="lr-r-sub">대상 월</span><br>${esc(SECLOG.fmtYm(l.targetYm))}` : esc(l.endDate)}</td><td>${esc(l.toAddrs)}${l.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(l.ccAddrs)}</div>` : ''}</td>
           <td class="text-center">${l.sendStatus === 'SENT' ? `<span class="badge-st kk-mail-sent">보냄</span>` : `<span class="badge-st kk-mail-fail">실패</span><div class="lr-r-sub">${esc((l.errorMessage || '').slice(0, 40))}</div>`}${l.tryCount > 1 ? `<div class="lr-r-sub">시도 ${l.tryCount}회</div>` : ''}</td>
           <td><a href="#" class="ma-log-view" data-i="${i}">${esc(l.subject)}</a></td></tr>`).join('')
