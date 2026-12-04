@@ -2,6 +2,7 @@ package com.company.module.security_log.service;
 
 import com.company.core.common.exception.BusinessException;
 import com.company.core.common.exception.ErrorCode;
+import com.company.module.security_log.dto.DlpKakaoOutsideEventResponse;
 import com.company.module.security_log.dto.DlpLeakUploadResponse;
 import com.company.module.security_log.dto.DlpReportDataResponse;
 import com.company.module.security_log.dto.DlpReportSaveRequest;
@@ -233,6 +234,52 @@ public class SecLogDlpMonitorReportService {
                 .toList();
         return DlpUsbUnregEventResponse.builder().targetYm(targetYm).fileName(up.getOriginalFileName())
                 .total(hit.size()).limit(USB_UNREG_LIMIT).rows(rows).build();
+    }
+
+    public static final int KAKAO_OUT_LIMIT = 500;
+
+    /**
+     * 보고서 02 미승인 사용자 '승인 기간 밖 사용 N일' 근거 로그 (승인 기간 밖 로그만, 발생 순 최대 500건)
+     * - 기준 = 보고서와 같음: 그 달 가장 최근 유출 로그 1개 + 대응 행동 '허용' + 내용 '네트워크(카카오톡)'
+     * - 사람 = 보고서 02 의 itemKey (아이디, 없으면 이름), 부서·이름 = 그 사람의 첫 로그 값
+     * - 승인 기간 밖 = 승인 대장(부서+이름, '신청중')의 어느 신청 기간에도 들지 않는 날 (발생 일시가 없는 로그는 판정 못 해 뺌)
+     */
+    public DlpKakaoOutsideEventResponse getKakaoOutsideEvents(String targetYm, String itemKey) {
+        validateYm(targetYm);
+        if (!StringUtils.hasText(itemKey)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "사용자를 지정해 주세요.");
+        }
+        String key = itemKey.trim();
+        List<SecLogDlpLeakUpload> ups = uploadRepository.findByTargetYmAndDeletedYnOrderByLeakUploadIdDesc(targetYm, SecLogConstants.DELETED_N);
+        if (ups.isEmpty()) {
+            return DlpKakaoOutsideEventResponse.builder().targetYm(targetYm).itemKey(key).limit(KAKAO_OUT_LIMIT).rows(List.of()).build();
+        }
+        SecLogDlpLeakUpload up = ups.get(0);
+        List<SecLogDlpLeakEvent> used = new ArrayList<>();
+        for (SecLogDlpLeakEvent e : eventRepository.findByLeakUploadIdAndDeletedYnOrderByRowNoAsc(up.getLeakUploadId(), SecLogConstants.DELETED_N)) {
+            if (isKakao(e) && key.equals(userKey(e.getUserId(), e.getUserName()))) {
+                used.add(e);
+            }
+        }
+        String dept = used.isEmpty() ? null : used.get(0).getDeptName();
+        String name = used.isEmpty() ? null : used.get(0).getUserName();
+        List<SecLogDlpKakaoApproval> mine = used.isEmpty() ? List.of()
+                : SecLogDlpKakaoApprovalService.sameDeptName(approvalService.active(), dept, name);
+        List<SecLogDlpLeakEvent> out = mine.isEmpty() ? List.of() : used.stream()
+                .filter(e -> e.getOccurredAt() != null && !SecLogDlpKakaoApprovalService.inAnyPeriod(mine, e.getOccurredAt().toLocalDate()))
+                .sorted(Comparator.comparing(SecLogDlpLeakEvent::getOccurredAt)
+                        .thenComparing(SecLogDlpLeakEvent::getRowNo, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        String period = mine.stream().max(Comparator.comparing(SecLogDlpKakaoApproval::getEndDate))
+                .map(a -> a.getStartDate() + " ~ " + a.getEndDate()).orElse(null);
+        int days = (int) out.stream().map(e -> e.getOccurredAt().toLocalDate()).distinct().count();
+        List<DlpKakaoOutsideEventResponse.Row> rows = out.stream().limit(KAKAO_OUT_LIMIT)
+                .map(e -> DlpKakaoOutsideEventResponse.Row.builder().rowNo(e.getRowNo()).occurredAt(e.getOccurredAt())
+                        .occurredAtText(e.getOccurredAtText()).computerName(e.getComputerName()).actionName(e.getActionName())
+                        .content(e.getContent()).fileList(e.getFileList()).build())
+                .toList();
+        return DlpKakaoOutsideEventResponse.builder().targetYm(targetYm).fileName(up.getOriginalFileName()).itemKey(key)
+                .deptName(dept).userName(name).period(period).days(days).total(out.size()).limit(KAKAO_OUT_LIMIT).rows(rows).build();
     }
 
     static boolean isUnregistered(String media) {

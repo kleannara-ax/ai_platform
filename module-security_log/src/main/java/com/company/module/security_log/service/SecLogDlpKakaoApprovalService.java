@@ -316,6 +316,20 @@ public class SecLogDlpKakaoApprovalService {
                 : "승인 기간 밖 사용 " + outside + "일 (대장 " + period + ")", false, true);
     }
 
+    /** 부서+이름이 맞는 대장 건 (match() 와 같은 기준 - 이름은 띄어쓰기·대소문자 무시, 부서는 괄호 표기 무시) */
+    static List<SecLogDlpKakaoApproval> sameDeptName(List<SecLogDlpKakaoApproval> ledger, String dept, String name) {
+        if (!StringUtils.hasText(name)) {
+            return List.of();
+        }
+        String n = norm(name);
+        return ledger.stream().filter(a -> norm(a.getUserName()).equals(n) && sameDept(a.getDeptName(), dept)).toList();
+    }
+
+    /** 그 날이 대장 건 중 하나의 신청 기간 안인지 */
+    static boolean inAnyPeriod(List<SecLogDlpKakaoApproval> mine, LocalDate d) {
+        return mine.stream().anyMatch(a -> !d.isBefore(a.getStartDate()) && !d.isAfter(a.getEndDate()));
+    }
+
     static String personKey(String dept, String name) {
         return deptNorm(dept) + "|" + norm(name);
     }

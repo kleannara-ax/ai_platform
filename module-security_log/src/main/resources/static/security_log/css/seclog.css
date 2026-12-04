@@ -1167,3 +1167,8 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .kk-help-toggle:hover{background:#eef2ff}
 .kk-help-toggle:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
 .kk-help-toggle + .rp-note-list{margin-top:8px}
+
+/* 보고서 02 '승인 기간 밖 사용 N일' 문구 → 로그 펼쳐 보기 */
+.kk-out-link{color:#b91c1c;text-decoration:underline dotted;cursor:pointer}
+.kk-out-link:hover{color:#7f1d1d}
+.kk-out-row>td{background:#fff;padding:0 8px 8px !important}

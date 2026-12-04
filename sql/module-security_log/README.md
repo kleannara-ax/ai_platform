@@ -518,6 +518,7 @@
 |---|---|---|---|
 | GET | `/dlp-leak/report-data?targetYm=202610` | 보고서 자료: 표지(보고 기간 자동) / 01 외장하드·USB(차단·등록·미등록 건수, 미등록 인원) / 02 카카오톡(부서별 사용 인원·부서 인원, 사용자·사전승인) / 03·04 Privacy-I 재설치·장기 미접속(목록 + 7일 이상·조치완료·휴직 및 퇴사·미조치 및 보류) / 05 생성형 AI 서비스별·부서별(상위 10) / 06 업로드 상위 10명(보안 위험도: 입력값 또는 자동 제안 + 이유) | ADMIN, MANAGER, USER |
 | GET | `/dlp-leak/usb-unreg-events?targetYm=202610` | 보고서 01 **'등록 안 된 외장하드로 업로드' 근거 로그** (카드 숫자와 같은 기준: 외장하드·USB 채널 + 차단 아님 + 등록 여부 '등록 안 됨', 그 달 최근 유출 로그 1개 기준) `{ targetYm, fileName, total, limit: 500, rows: [{ rowNo, occurredAt, occurredAtText, deptName, userName, userId, computerName, fileList, fileSizeText, subChannel }] }` — 최근 발생 순 최대 500건 | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
+| GET | `/dlp-leak/kakao-outside-events?targetYm=202610&itemKey={아이디}` | 보고서 02 미승인 사용자 **'승인 기간 밖 사용 N일' 근거 로그** (보고서와 같은 기준: 그 달 최근 유출 로그 1개 + 대응 행동 '허용' + 내용 '네트워크(카카오톡)', 승인 대장(부서+이름, '신청중')의 어느 신청 기간에도 들지 않는 날의 로그만, 발생 순 최대 500줄) `{ targetYm, fileName, itemKey, deptName, userName, period, days, total, limit, rows[] }` | ROLE_ADMIN, ROLE_SECURITY_MANAGER, ROLE_MANAGER, ROLE_USER |
 | PUT | `/dlp-leak/report-data?targetYm=202610` | 입력값 저장 `{ "cover": { "reportType", "targetSystem", "writerDept", "companyKeywords" }, "items": [{ "section": "USB_UNREG", "itemKey": "cspark", "value1": "미승인", "value2": "검토 결과" }] }` → 저장 후 자료 반환 | ADMIN, MANAGER |
 | POST | `/dlp-leak/privacyi?targetYm=202610&kind=AGENT\|REINSTALL\|OFFLINE` | **kind=AGENT (DLP 모니터링 ② Privacy-I Agent 현황 올리기)**: Agent List 파일 1개로 재설치·장기 미접속을 함께 채움 — **재설치 = '설치 일시'가 모니터링 월인 사람**(다른 달·설치 일시 없음 제외), 장기 미접속 = 미접속일 7일 이상. 파일 정보는 `sec_log_dlp_report_item`(SECTION `PI_AGENT`, ITEM_KEY `FILE`, VALUE1 = 읽은 인원, VALUE2 = 파일 이름)에 저장. 응답 `{ targetYm, kind, fileName, totalCount, reinstallCount, reinstallOtherMonth, reinstallNoDate, offlineCount, offlineShort, offlineNoDate }`. kind=REINSTALL/OFFLINE: Privacy-I 목록 파일 올리기 (multipart `file`, xlsx·xls·csv, 20MB·2만 행). Privacy-I 'Agent List' 엑셀 그대로 올림 — 앞 300행에서 '사용자 이름'(이름·성명) 머리글을 찾음(위쪽 부서별 요약 표 건너뜀), 부서·아이디·설치 일시/최종 오프라인 일시·미접속일 열 인식(미접속일 없으면 월말 기준 계산). **장기 미접속(OFFLINE)은 미접속일 7일 이상만 저장**. 같은 달·같은 종류는 교체. 응답 `{ rowCount(저장), totalCount(읽은 인원), shortCount(7일 미만 제외), unknownCount(미접속일 없음 제외) }` | ADMIN, MANAGER |
 
@@ -1037,6 +1038,7 @@ sql/module-security_log/
 - (추가분) DLP 관리 > 메일 알림 규칙의 '생성형 AI 위험도 상 알림' 줄: '수동' 배지 대신 카카오톡 규칙과 같은 **활성화 토글**(켜짐/꺼짐). 켜짐 = 보고서 06·목록의 [메일 보내기]로 보낼 수 있음, 꺼짐 = 보내기 막음 (화면 버튼 비활성 + 서버 send 400 '규칙이 꺼져 있어 보낼 수 없습니다'), 켜도 자동 발송 없음. 표 문구: 보내는 날 '위험도 상', 보내는 시각 '수동', 받는 사람 '해당 인원'. 규칙 개수 문구의 '수동 1개' 삭제. 서버: AI 규칙 수정 시 USE_YN 고정(N) 해제, 미리보기 응답에 ruleOn 추가. 기존 DB 값이 USE_YN='N'이라 배포 직후 꺼짐 → 한 번 켜야 보낼 수 있음 (SQL로 바꾸지 않음). DB·SQL·API 개수 변경 없음 (엔드포인트 78개 그대로)
 - (추가분) DLP 관리 > 메일 알림 규칙: '보내는 날' 이름을 **'조건'**으로 변경 (규칙 표 머리글, 규칙 추가·수정 입력칸 이름, 입력 누락 알림 문구 3곳). 입력 방식·동작은 그대로 (신청 종료일 ± N일). 화면 코드만 변경, DB·API 변경 없음 (엔드포인트 78개 그대로)
 - (추가분) 보고서 작성 > 02 PC 카카오톡 사용 현황 제목 줄 맨 오른쪽에 **[재검토]**(새로고침) 버튼 추가: 승인 대장 최신 기준으로 02를 다시 불러와 판정 (직접 고른 승인·미승인·사유는 그대로, 저장 안 한 입력은 먼저 자동 저장, 미승인 인원이 바뀌면 알림에 '미승인 N명 → N명' 표시). 쓰기 권한(관리자·정보보안담당자·매니저)만 보임. 화면 코드만 변경, DB·API 변경 없음 (엔드포인트 78개 그대로)
+- (추가분) 보고서 작성 > 02 미승인 사용자: 사전승인 칸 아래 **'승인 기간 밖 사용 N일 (대장 …)' 문구를 누르면 그 줄 아래에 승인 기간 밖 로그만 펼침** (발생 일시·컴퓨터 이름·대응 행동·내용·파일 목록·원본 행, 'N일 · N줄 · 대장 기간' 표시, 다시 누르거나 [접기]로 닫음, 처음 펼칠 때만 불러옴, 최대 500줄, [재검토] 때 다시 불러옴). 새 API `GET /dlp-leak/kakao-outside-events` (조회 권한 = 보고서 보기와 같음) + 응답 DTO `DlpKakaoOutsideEventResponse` 추가 → **엔드포인트 78개 → 79개**. 판정 기준은 보고서 02와 같은 함수(부서+이름 매칭, 신청 기간) 사용. DB·SQL 변경 없음, Entity 변경 없음
 
 | 번호 | 검수 항목 | 결과 | 비고 |
 |---|---|---|---|
@@ -1059,7 +1061,7 @@ sql/module-security_log/
 | 17 | SQL에 무조건 DELETE가 없는가? | 통과 | DELETE 문 없음 |
 | 18 | SQL에 ALTER TABLE DROP COLUMN이 없는가? | 통과 | `03`·`07`·`08` 의 ALTER 는 모두 `ADD COLUMN IF NOT EXISTS` |
 | 19 | core_user, core_menu, core_role 등 core 테이블에 FK를 생성하지 않았는가? | 통과 | SQL 파일의 FK 모두 업무 테이블 간 (information_schema 확인, core 참조 0건, `sec_log_rule_run`·`sec_log_pii_download` 는 sec_log_upload 만, `sec_log_dlp_leak_file`·`sec_log_dlp_leak_event` 는 sec_log_dlp_leak_upload 만 참조, `sec_log_dlp_kakao_approval` 은 FK 없음, `sec_log_dlp_mail_send_log` 는 sec_log_dlp_mail_rule·sec_log_dlp_kakao_approval 만 참조) |
-| 20 | Controller 응답이 ApiResponse<T>로 감싸져 있는가? | 통과 | 78개 엔드포인트 전체 (파일·엑셀은 Base64) |
+| 20 | Controller 응답이 ApiResponse<T>로 감싸져 있는가? | 통과 | 79개 엔드포인트 전체 (파일·엑셀은 Base64) |
 | 21 | Entity를 Controller에서 직접 반환하지 않는가? | 통과 | `from(Entity)` Response DTO 변환 |
 | 22 | RuntimeException, IllegalArgumentException을 직접 throw하지 않는가? | 통과 | 엔진 내부 private 정규식 타임아웃 신호 클래스는 외부로 전파되지 않음 |
 | 23 | ddl-auto에 의존하지 않고 SQL DDL을 제공했는가? | 통과 | |
