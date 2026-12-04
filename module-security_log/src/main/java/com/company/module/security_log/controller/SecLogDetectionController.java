@@ -37,7 +37,7 @@ public class SecLogDetectionController {
     private final SecLogDetectionService detectionService;
 
     @GetMapping("/uploads/{uploadId}/detections")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<Page<DetectionResponse>>> getList(
             @PathVariable Long uploadId,
             @RequestParam(required = false) Severity severity,
@@ -51,14 +51,14 @@ public class SecLogDetectionController {
     }
 
     @GetMapping("/detections/{detectionId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DetectionResponse>> getDetail(@PathVariable Long detectionId) {
         return ResponseEntity.ok(ApiResponse.success(detectionService.getDetail(detectionId)));
     }
 
     /** 탐지 건 검토/조치 등록 (단건/다건 일괄) */
     @PutMapping("/uploads/{uploadId}/detections/review")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<List<DetectionResponse>>> review(
             @PathVariable Long uploadId,
             @Valid @RequestBody DetectionReviewRequest request,
@@ -69,7 +69,7 @@ public class SecLogDetectionController {
 
     /** 룰 단위 일괄 검토/조치 등록 (같은 룰로 탐지된 건 전체) */
     @PutMapping("/uploads/{uploadId}/detections/review-by-rule")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<RuleReviewResponse>> reviewByRule(
             @PathVariable Long uploadId,
             @Valid @RequestBody RuleReviewRequest request,

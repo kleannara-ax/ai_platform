@@ -68,7 +68,7 @@ public class SecLogUploadController {
 
     /** 목록 화면 - 월별 조회 (targetYm: YYYYMM 필수) */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<Page<LogUploadResponse>>> getList(
             @RequestParam String targetYm,
             @RequestParam(required = false) String systemName,
@@ -87,21 +87,21 @@ public class SecLogUploadController {
 
     /** 월별 모니터링 요약 */
     @GetMapping("/summary")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<MonthlySummaryResponse>> getMonthlySummary(@RequestParam String targetYm) {
         return ResponseEntity.ok(ApiResponse.success(uploadService.getMonthlySummary(targetYm)));
     }
 
     /** 상세 화면 */
     @GetMapping("/{uploadId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<LogUploadDetailResponse>> getDetail(@PathVariable Long uploadId) {
         return ResponseEntity.ok(ApiResponse.success(uploadService.getDetail(uploadId)));
     }
 
     /** 등록 화면 - 로그 파일 업로드 (multipart/form-data) + 즉시 분석 */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<LogUploadResponse>> upload(
             @Valid @ModelAttribute LogUploadRequest request,
             @RequestPart("file") MultipartFile file,
@@ -112,7 +112,7 @@ public class SecLogUploadController {
 
     /** 수정 화면 - 기본정보 수정 */
     @PutMapping("/{uploadId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<LogUploadResponse>> update(@PathVariable Long uploadId,
                                                                  @Valid @RequestBody LogUploadUpdateRequest request,
                                                                  @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -121,7 +121,7 @@ public class SecLogUploadController {
 
     /** 현재 룰셋으로 재분석 */
     @PostMapping("/{uploadId}/reanalyze")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<LogUploadResponse>> reanalyze(@PathVariable Long uploadId,
                                                                     @AuthenticationPrincipal(expression = "userId") Long userId) {
         return ResponseEntity.ok(ApiResponse.success(uploadService.reanalyze(uploadId, userId)));
@@ -129,7 +129,7 @@ public class SecLogUploadController {
 
     /** 정보보안팀 최종 검토완료 */
     @PostMapping("/{uploadId}/review")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<LogUploadResponse>> completeReview(@PathVariable Long uploadId,
                                                                          @Valid @RequestBody UploadReviewRequest request,
                                                                          @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -138,7 +138,7 @@ public class SecLogUploadController {
 
     /** 최종 검토완료 취소 */
     @PostMapping("/{uploadId}/review-cancel")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<LogUploadResponse>> cancelReview(@PathVariable Long uploadId,
                                                                        @AuthenticationPrincipal(expression = "userId") Long userId) {
         return ResponseEntity.ok(ApiResponse.success(uploadService.cancelReview(uploadId, userId)));
@@ -146,7 +146,7 @@ public class SecLogUploadController {
 
     /** 접속 행위 분석 (계정별 로그인 성공/실패, 업무시간 외, 외부 IP, 다중 IP, 특권계정) */
     @GetMapping("/{uploadId}/access")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<AccessReportResponse>> getAccessReport(@PathVariable Long uploadId) {
         return ResponseEntity.ok(ApiResponse.success(uploadService.getAccessReport(uploadId)));
     }
@@ -156,7 +156,7 @@ public class SecLogUploadController {
      * reviewStatus: NORMAL / CONFIRMED / RESOLVED / PENDING(미검토로 되돌리기). CONFIRMED·RESOLVED 는 소명·조치 내용 필수
      */
     @PutMapping("/{uploadId}/access/review")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<AccountReviewResponse>> reviewAccounts(
             @PathVariable Long uploadId,
             @Valid @RequestBody AccountReviewRequest request,
@@ -166,7 +166,7 @@ public class SecLogUploadController {
 
     /** 개인정보 다운로드 내역 + 사유 검토 현황 (자사몰·임직원몰만 해당, 그 외 target=false) */
     @GetMapping("/{uploadId}/pii-downloads")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<PiiDownloadResponse>> getPiiDownloads(@PathVariable Long uploadId) {
         return ResponseEntity.ok(ApiResponse.success(piiDownloadService.list(uploadId)));
     }
@@ -176,7 +176,7 @@ public class SecLogUploadController {
      * reviewStatus: NORMAL / CONFIRMED / RESOLVED / PENDING(미검토로 되돌리기). PENDING 외에는 사유·확인 내용 필수
      */
     @PutMapping("/{uploadId}/pii-downloads/review")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER')")
     public ResponseEntity<ApiResponse<PiiDownloadReviewResponse>> reviewPiiDownloads(
             @PathVariable Long uploadId,
             @Valid @RequestBody PiiDownloadReviewRequest request,
@@ -186,14 +186,14 @@ public class SecLogUploadController {
 
     /** 룰셋별 분석 결과 (적용 룰마다 분석 완료·실패·미분석 + 검토 대상·검토 완료 건수) */
     @GetMapping("/{uploadId}/rule-results")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<RuleResultsResponse>> getRuleResults(@PathVariable Long uploadId) {
         return ResponseEntity.ok(ApiResponse.success(uploadService.getRuleResults(uploadId)));
     }
 
     /** 룰셋 분석 근거 (룰 1개: 탐지 조건 · 왜 검토 대상인지 · 일치한 로그 줄과 일치 부분) */
     @GetMapping("/{uploadId}/rule-results/evidence")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<RuleEvidenceResponse>> getRuleEvidence(@PathVariable Long uploadId,
                                                                              @RequestParam String ruleCode) {
         return ResponseEntity.ok(ApiResponse.success(ruleEvidenceService.getEvidence(uploadId, ruleCode)));
@@ -201,14 +201,14 @@ public class SecLogUploadController {
 
     /** DLP 관리자 감사 로그 점검 보고서 (규칙 기반, DLP 가 아니면 applicable=false) */
     @GetMapping("/{uploadId}/dlp-report")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<DlpReportResponse>> getDlpReport(@PathVariable Long uploadId) {
         return ResponseEntity.ok(ApiResponse.success(dlpReportService.getReport(uploadId)));
     }
 
     /** DLP 점검 보고서 근거 로그 원문 (rows: 원본 행 번호, 쉼표 구분, 최대 200개) */
     @GetMapping("/{uploadId}/dlp-report/rows")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<List<DlpLogRowResponse>>> getDlpReportRows(
             @PathVariable Long uploadId, @RequestParam List<Integer> rows) {
         return ResponseEntity.ok(ApiResponse.success(dlpReportService.getRows(uploadId, rows)));
@@ -216,7 +216,7 @@ public class SecLogUploadController {
 
     /** 원본 로그 파일 (Base64) */
     @GetMapping("/{uploadId}/file")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<OriginalFileResponse>> getOriginalFile(@PathVariable Long uploadId) {
         SecLogUploadService.DownloadFile file = uploadService.getOriginalFile(uploadId);
         return ResponseEntity.ok(ApiResponse.success(OriginalFileResponse.builder()
@@ -229,7 +229,7 @@ public class SecLogUploadController {
 
     /** 삭제 (소프트 삭제) - 관리자 전용 */
     @DeleteMapping("/{uploadId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long uploadId,
                                                     @AuthenticationPrincipal(expression = "userId") Long userId) {
         uploadService.delete(uploadId, userId);

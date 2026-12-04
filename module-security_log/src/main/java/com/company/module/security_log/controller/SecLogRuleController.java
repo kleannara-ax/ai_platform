@@ -41,7 +41,7 @@ public class SecLogRuleController {
     private final SecLogRuleService ruleService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<Page<RuleResponse>>> getList(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) LogType logType,
@@ -56,14 +56,14 @@ public class SecLogRuleController {
 
     /** 시스템별 룰셋 현황 (공통 룰셋 / 시스템 전용 룰셋 사용 여부, 룰 수) */
     @GetMapping("/rulesets")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getRulesets() {
         return ResponseEntity.ok(ApiResponse.success(ruleService.getRulesets()));
     }
 
     /** 시스템의 룰셋 사용/미사용 (commonRuleYn, systemRuleYn 중 보낸 값만 변경) */
     @PatchMapping("/rulesets/{systemId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> changeRuleset(@PathVariable Long systemId,
                                                                           @Valid @RequestBody RulesetUseRequest request,
                                                                           @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -72,20 +72,20 @@ public class SecLogRuleController {
     }
 
     @GetMapping("/{ruleId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER', 'MANAGER', 'USER')")
     public ResponseEntity<ApiResponse<RuleResponse>> getDetail(@PathVariable Long ruleId) {
         return ResponseEntity.ok(ApiResponse.success(ruleService.getDetail(ruleId)));
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<RuleResponse>> create(@Valid @RequestBody RuleSaveRequest request,
                                                             @AuthenticationPrincipal(expression = "userId") Long userId) {
         return ResponseEntity.ok(ApiResponse.created(ruleService.create(request, userId)));
     }
 
     @PutMapping("/{ruleId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<RuleResponse>> update(@PathVariable Long ruleId,
                                                             @Valid @RequestBody RuleSaveRequest request,
                                                             @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -93,7 +93,7 @@ public class SecLogRuleController {
     }
 
     @PatchMapping("/{ruleId}/use-yn")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<RuleResponse>> changeUseYn(@PathVariable Long ruleId,
                                                                  @Valid @RequestBody RuleUseYnRequest request,
                                                                  @AuthenticationPrincipal(expression = "userId") Long userId) {
@@ -101,7 +101,7 @@ public class SecLogRuleController {
     }
 
     @DeleteMapping("/{ruleId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long ruleId,
                                                     @AuthenticationPrincipal(expression = "userId") Long userId) {
         ruleService.delete(ruleId, userId);
@@ -110,7 +110,7 @@ public class SecLogRuleController {
 
     /** 패턴 사전 테스트 (저장하지 않음) */
     @PostMapping("/test")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
     public ResponseEntity<ApiResponse<RuleTestResponse>> test(@Valid @RequestBody RuleTestRequest request) {
         return ResponseEntity.ok(ApiResponse.success(ruleService.test(request)));
     }
