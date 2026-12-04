@@ -15,6 +15,8 @@ public class DlpAiMailPreviewResponse {
     private String ruleName;
     /** 규칙(22_dlp_ai_mail.sql)이 있는지 */
     private boolean ruleReady;
+    /** 규칙이 켜져 있는지 (꺼져 있으면 보내기 막음) */
+    private boolean ruleOn;
     private boolean smtpReady;
     private List<String> allowedDomains;
     private String ccAddrs;

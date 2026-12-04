@@ -126,7 +126,7 @@
   function selInfo() {
     const n = picked().length;
     $('amSel').textContent = n ? `${n}명 고름 → ${n}통 보냄` : '보낼 사람을 고르세요';
-    $('amSend').disabled = !n || st.busy || !st.d || !st.d.ruleReady || !st.d.smtpReady;
+    $('amSend').disabled = !n || st.busy || !st.d || !st.d.ruleReady || !st.d.ruleOn || !st.d.smtpReady;
     const all = document.querySelectorAll('#amBody .am-chk:not(:disabled)');
     $('amAll').checked = all.length > 0 && [...all].every(c => c.checked);
   }
@@ -140,6 +140,7 @@
       const d = st.d = await api(`/dlp-leak/ai-mail/preview?targetYm=${st.ym}`);
       const warn = [];
       if (!d.ruleReady) warn.push("'생성형 AI 위험도 상 알림' 규칙이 없음 → 22_dlp_ai_mail.sql 적용 필요");
+      else if (!d.ruleOn) warn.push("'" + (d.ruleName || '생성형 AI 위험도 상 알림') + "' 규칙이 꺼져 있음 → DLP 관리 > 메일 알림 관리에서 켠 뒤 보낼 수 있음");
       if (!d.smtpReady) warn.push('메일 서버 미설정 → DLP 관리 > 메일 알림 관리 > 메일 서버 설정에서 먼저 저장');
       if (!(d.allowedDomains || []).length) warn.push('회사 메일 도메인 미설정 → 본인 주소를 만들 수 없음 (메일 서버 설정에서 입력)');
       if (warn.length) { $('amWarn').innerHTML = warn.map(w => `<div><i class="fas fa-triangle-exclamation"></i> ${esc(w)}</div>`).join(''); $('amWarn').classList.remove('hidden'); }
