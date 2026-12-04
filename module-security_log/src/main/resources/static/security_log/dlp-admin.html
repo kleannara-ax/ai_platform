@@ -95,7 +95,7 @@
       <h3 class="lr-rules-title" id="maRuleTitle">메일 알림 규칙 <span class="dm-sub" id="maRuleCnt"></span>
         <button type="button" class="btn-m btn-primary-m btn-xs hidden ms-auto" id="maAddBtn"><i class="fas fa-plus"></i>규칙 추가</button></h3>
       <div class="table-responsive"><table class="table rp-tbl align-middle" id="maRuleTbl">
-        <thead><tr><th>활성화</th><th>규칙 이름</th><th>보내는 날</th><th>보내는 시각</th><th>받는 사람 / 참조</th><th>보낼 대기</th><th>보냄</th><th>실패</th><th>마지막 실행</th><th></th></tr></thead>
+        <thead><tr><th>활성화</th><th>규칙 이름</th><th>조건</th><th>보내는 시각</th><th>받는 사람 / 참조</th><th>보낼 대기</th><th>보냄</th><th>실패</th><th>마지막 실행</th><th></th></tr></thead>
         <tbody id="maRuleBody"></tbody>
       </table></div>
       <ul class="rp-note-list">
@@ -113,7 +113,7 @@
       <h3 class="lr-rules-title" id="maFormTitle">규칙 추가</h3>
       <form id="maFormEl" class="ma-form" novalidate>
         <label class="ma-f ma-f-wide">규칙 이름 <input class="form-control form-control-sm" id="fName" maxlength="100" placeholder="예: 카카오톡 승인 기한 경과 차단 요청" required></label>
-        <label class="ma-f ma-kakao-only">보내는 날
+        <label class="ma-f ma-kakao-only">조건
           <span class="ma-inline">신청 종료일
             <select class="form-select form-select-sm" id="fDir" aria-label="전·후"><option value="1">+ (후)</option><option value="-1">- (전)</option></select>
             <input type="number" class="form-control form-control-sm ma-num" id="fDays" min="0" max="90" value="1" aria-label="일수"> 일</span>
@@ -349,7 +349,7 @@
     e.preventDefault(); if (!isAdmin) return;
     const days = $('fDays').value.trim();
     if (!$('fName').value.trim() || !$('fSubject').value.trim() || !$('fBody').value.trim() || days === '' || !$('fTime').value) {
-      toast('규칙 이름·보내는 날·보내는 시각·제목·본문을 입력해 주세요.', 'error'); return;
+      toast('규칙 이름·조건·보내는 시각·제목·본문을 입력해 주세요.', 'error'); return;
     }
     // 받는 사람이 없으면 꺼진 상태로만 저장 (나중에 받는 사람을 넣고 켬)
     const noTo = !st.editAi && !$('fTo').value.trim();
