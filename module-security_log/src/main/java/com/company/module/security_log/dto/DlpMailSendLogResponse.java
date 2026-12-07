@@ -28,7 +28,7 @@ public class DlpMailSendLogResponse {
     private LocalDateTime sentAt;
     private LocalDateTime lastTryAt;
     private String errorMessage;
-    /** 규칙 종류 (KAKAO / AI_HIGH) · 생성형 AI 알림이면 대상 월 */
+    /** 기록 종류 (KAKAO = 자동 규칙 / MANUAL = 직접 보낸 규칙, 대상 월 기준) · MANUAL 이면 대상 월 */
     private String kind;
     private String targetYm;
 
@@ -41,7 +41,7 @@ public class DlpMailSendLogResponse {
                 .errorMessage(l.getErrorMessage()).kind("KAKAO").build();
     }
 
-    /** 생성형 AI 위험도 상 알림 기록 (보낼 때마다 1행, 시도 1회) */
+    /** 직접 보낸 규칙 기록 (생성형 AI·카카오톡 미승인·USB 미등록·장기 미접속, 보낼 때마다 1행, 시도 1회) */
     public static DlpMailSendLogResponse fromAi(SecLogDlpAiMailLog l, String ruleName) {
         return DlpMailSendLogResponse.builder()
                 .mailSendLogId(l.getAiMailLogId()).mailRuleId(l.getMailRuleId()).ruleName(ruleName)
@@ -49,6 +49,6 @@ public class DlpMailSendLogResponse {
                 .toAddrs(l.getToAddr()).ccAddrs(l.getCcAddrs()).subject(l.getSubject()).body(l.getBody())
                 .sendStatus(l.getSendStatus()).tryCount(1)
                 .sentAt(SecLogDlpAiMailLog.SENT.equals(l.getSendStatus()) ? l.getTryAt() : null).lastTryAt(l.getTryAt())
-                .errorMessage(l.getErrorMessage()).kind("AI_HIGH").targetYm(l.getTargetYm()).build();
+                .errorMessage(l.getErrorMessage()).kind("MANUAL").targetYm(l.getTargetYm()).build();
     }
 }

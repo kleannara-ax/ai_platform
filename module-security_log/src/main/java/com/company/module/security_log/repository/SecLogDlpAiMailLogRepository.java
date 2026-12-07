@@ -11,5 +11,7 @@ public interface SecLogDlpAiMailLogRepository extends JpaRepository<SecLogDlpAiM
 
     List<SecLogDlpAiMailLog> findTop300ByDeletedYnOrderByTryAtDescAiMailLogIdDesc(String deletedYn);
 
+    List<SecLogDlpAiMailLog> findTop300ByMailRuleIdAndDeletedYnOrderByTryAtDescAiMailLogIdDesc(Long mailRuleId, String deletedYn);
+
     long countByMailRuleIdAndSendStatusAndDeletedYn(Long mailRuleId, String sendStatus, String deletedYn);
 }

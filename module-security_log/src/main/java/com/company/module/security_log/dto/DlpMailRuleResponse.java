@@ -6,6 +6,7 @@ import lombok.Getter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /** 메일 알림 관리 화면 (메일 서버 상태 + 규칙 목록 + 자리표시 안내) */
 @Getter
@@ -22,6 +23,12 @@ public class DlpMailRuleResponse {
     private List<Placeholder> placeholders;
     /** 생성형 AI 위험도 상 알림 규칙의 자리표시 (1명당 1통) */
     private List<Placeholder> aiPlaceholders;
+    /** 대상 종류별 자리표시 (KAKAO_END / KAKAO_START / KAKAO_UNAPPROVED / USB_UNREG / PI_OFFLINE / AI_RISK) */
+    private Map<String, List<Placeholder>> kindPlaceholders;
+    /** [규칙 추가]에서 고를 수 있는 대상 종류 */
+    private List<Kind> kinds;
+    /** 24_dlp_mail_rule_cond.sql 적용 여부 (false = 카카오톡 승인 종료 규칙만 만들 수 있음) */
+    private boolean condReady;
     private List<Rule> rules;
 
     @Getter
@@ -33,11 +40,33 @@ public class DlpMailRuleResponse {
 
     @Getter
     @Builder
+    public static class Kind {
+        private String key;
+        private String name;
+        /** true = 직접 [메일 보내기] (대상 월 기준), false = 매일 정한 시각 자동 */
+        private boolean manual;
+    }
+
+    @Getter
+    @Builder
     public static class Rule {
         private Long mailRuleId;
         /** SQL 로 넣은 기본 규칙 여부 */
         private boolean basic;
-        /** 규칙 종류 (KAKAO = 카카오톡 승인 대장 기준 자동 / AI_HIGH = 생성형 AI 위험도 상 수동) */
+        /** 기본 '생성형 AI 위험도 상 알림' 규칙 (삭제 불가) */
+        private boolean aiHigh;
+        private String kindName;
+        /** true = 직접 [메일 보내기] */
+        private boolean manual;
+        /** 받는 사람 방식 (SELF 해당 인원 본인 / FIXED 규칙에 정한 주소) */
+        private String toMode;
+        private Integer minCount;
+        private Integer minDays;
+        private String riskLevels;
+        private String actionFilter;
+        /** 조건 한 줄 (예: 미접속 7일 이상 · 조치 미조치·보류) */
+        private String condText;
+        /** 대상 종류 (KAKAO_END / KAKAO_START / KAKAO_UNAPPROVED / USB_UNREG / PI_OFFLINE / AI_RISK) */
         private String kind;
         private String ruleName;
         private Integer offsetDays;

@@ -6,7 +6,7 @@ import lombok.Getter;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** 생성형 AI 위험도 상 알림 - 보내기 전 미리보기 (대상 월의 보고서 06 상위 10명 중 '상') */
+/** 직접 보내는 메일 규칙 - 보내기 전 미리보기 (생성형 AI 위험도 / 카카오톡 미승인 / USB 미등록 / 장기 미접속, 대상 월 기준) */
 @Getter
 @Builder
 public class DlpAiMailPreviewResponse {
@@ -23,6 +23,16 @@ public class DlpAiMailPreviewResponse {
     /** 06 상위 10명 수 (보고서 기준) */
     private int topCount;
     private List<Target> targets;
+    /** 대상 종류 (KAKAO_UNAPPROVED / USB_UNREG / PI_OFFLINE / AI_RISK) · 이름 · 조건 한 줄 */
+    private String kind;
+    private String kindName;
+    private String condText;
+    /** 받는 사람 방식 (SELF 본인 / FIXED 규칙의 받는 사람 칸) */
+    private String toMode;
+    /** FIXED 일 때 받는 사람 (규칙 값) */
+    private String fixedTo;
+    /** 대상 월 보고서 자료 수 (조건으로 거르기 전 인원) */
+    private int baseCount;
 
     @Getter
     @Builder
@@ -35,6 +45,8 @@ public class DlpAiMailPreviewResponse {
         private String risk;
         private boolean riskManual;
         private String riskReason;
+        /** 대상 종류별 한 줄 설명 (예: 미접속 12일 · 조치 미선택) */
+        private String detail;
         /** 본인 주소 (아이디@회사 메일 도메인), 만들 수 없으면 null */
         private String toAddr;
         /** 주소를 만들 수 없는 이유 */
