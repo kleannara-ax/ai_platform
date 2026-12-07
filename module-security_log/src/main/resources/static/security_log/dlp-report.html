@@ -48,8 +48,18 @@
         <div class="col-md-3"><label class="form-label" for="cvType">보고 구분</label><input class="form-control rp-in" id="cvType" maxlength="100" placeholder="예: 월간 정기 보고"></div>
         <div class="col-md-3"><label class="form-label" for="cvSystem">대상 시스템</label><input class="form-control rp-in" id="cvSystem" maxlength="200" placeholder="예: DLP (Privacy-I)"></div>
         <div class="col-md-3"><label class="form-label" for="cvDept">작성 부서</label><input class="form-control rp-in" id="cvDept" maxlength="200" placeholder="예: 정보보안팀"></div>
-        <div class="col-12"><label class="form-label" for="cvKw">회사 식별 단어 <span class="dm-sub">(쉼표 구분 · 생성형 AI 업로드 파일 이름에 있으면 보안 위험도 '상' 제안)</span></label>
-          <input class="form-control rp-in" id="cvKw" maxlength="500" placeholder="예: 회사명, 영문 회사명, 브랜드명"></div>
+        <div class="col-12">
+          <div class="rk-head"><span class="rk-title">생성형 AI 보안 위험도 키워드</span>
+            <span class="dm-sub">(쉼표 구분 · 업로드 파일 이름에 들어 있으면 자동 제안 · 상 → 중 → 하 순으로 보고 높은 쪽 우선 · 확장자는 보지 않음)</span>
+            <button type="button" class="btn-m btn-outline-m btn-xs rk-toggle" id="rkToggle" aria-expanded="false" aria-controls="rkBox"><i class="fas fa-chevron-down"></i><span>보기</span></button></div>
+          <div class="rk-box hidden" id="rkBox">
+            <label class="rk-row" for="cvKw"><span class="rk-badge rk-high" aria-label="상 키워드">상</span>
+              <span class="rk-in"><input class="form-control rp-in" id="cvKw" maxlength="500" placeholder="예: 회사명, 영문 회사명, 브랜드명"><small class="dm-sub">회사 식별 단어</small></span></label>
+            <label class="rk-row" for="rkMid"><span class="rk-badge rk-mid" aria-label="중 키워드">중</span>
+              <span class="rk-in"><textarea class="form-control rp-in" id="rkMid" rows="3" maxlength="1000" data-sec="RISK_KEYWORD" data-key="중" data-f="v2" placeholder="예: 보고, 계획, 매출, 고객, 명단"></textarea><small class="dm-sub">업무 단어 · 처음엔 기본 업무 단어로 채워 둠</small></span></label>
+            <label class="rk-row" for="rkLow"><span class="rk-badge rk-low" aria-label="하 키워드">하</span>
+              <span class="rk-in"><input class="form-control rp-in" id="rkLow" maxlength="1000" data-sec="RISK_KEYWORD" data-key="하" data-f="v2" placeholder="예: 이력서, 가계부, 사진, 여행, 가족, 영수증"><small class="dm-sub">개인 파일 단어 · 비워 두면 상·중에 안 걸린 파일은 모두 '하'</small></span></label>
+          </div></div>
       </div>
       <p class="rp-note hidden" id="cvCarry"><i class="fas fa-circle-info"></i> 이전 달 표지 정보를 이어서 표시 · 저장하면(자동 저장 포함) 이 달 값으로 저장</p>
     </section>
@@ -128,7 +138,7 @@
         <li><b class="rp-red">상</b>: 회사명 등 식별정보가 포함된 업무 관련 파일</li>
         <li><b>중</b>: 업무 관련 파일이나 회사 식별정보가 없는 경우</li>
         <li><b>하</b>: 개인용 또는 회사 업무와 관련성이 낮은 파일</li>
-        <li>처음엔 파일 이름으로 자동 제안 (이름에 회사 식별 단어 → 상, 이름에 업무 단어(보고·계획·매출·고객·명단 등, 확장자는 보지 않음) → 중, 그 외 = 개인 파일 → 하) · 파일 내용을 보고 직접 고쳐서 저장</li>
+        <li>처음엔 파일 이름으로 자동 제안 — 표지 <b>생성형 AI 보안 위험도 키워드</b>의 상 → 중 → 하 키워드 순 (확장자는 보지 않음, 어느 키워드에도 없으면 하) · 파일 내용을 보고 직접 고쳐서 저장</li>
       </ul>
     </section>
   </div>
@@ -290,6 +300,7 @@
     const c = d.cover;
     $('cvPeriod').value = c.reportPeriod; $('cvType').value = c.reportType || ''; $('cvSystem').value = c.targetSystem || '';
     $('cvDept').value = c.writerDept || ''; $('cvKw').value = c.companyKeywords || '';
+    $('rkMid').value = c.midKeywords || ''; $('rkLow').value = c.lowKeywords || '';
     $('cvCarry').classList.toggle('hidden', !c.carriedOver);
 
     const u = d.usb;
@@ -519,6 +530,15 @@
     try { saveBase64(await api(`/dlp-leak/report?targetYm=${st.ym}`)); toast('보고서를 내려받았습니다.'); }
     catch (e) { toast(e.message, 'error'); } finally { loading(false); }
   };
+  // 표지 '생성형 AI 보안 위험도 키워드' 보기/숨기기 (처음엔 숨김, 이 브라우저에 기억)
+  const RK_KEY = 'seclog_dlp_rk_open';
+  const rkShow = (open) => {
+    $('rkBox').classList.toggle('hidden', !open);
+    $('rkToggle').setAttribute('aria-expanded', String(open));
+    $('rkToggle').innerHTML = `<i class="fas fa-chevron-${open ? 'up' : 'down'}"></i><span>${open ? '숨기기' : '보기'}</span>`;
+  };
+  rkShow(localStorage.getItem(RK_KEY) === '1');
+  $('rkToggle').onclick = () => { const open = $('rkBox').classList.contains('hidden'); rkShow(open); try { localStorage.setItem(RK_KEY, open ? '1' : '0'); } catch (e) { /* 저장 불가 */ } };
   $('rpBody').addEventListener('input', (e) => { st.dirty = true; if (e.target.dataset && e.target.dataset.sec === 'DEPT_HEADCOUNT') kkTotal(); });
   // 자동 저장: 옵션 선택 / 글자 칸에서 Enter / 다른 칸으로 이동(Tab·클릭)해 값이 바뀐 경우
   $('rpBody').addEventListener('change', (e) => {

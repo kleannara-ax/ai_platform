@@ -1181,3 +1181,14 @@ table.rp-colfix th:has(.kk-cnt-tip){overflow:visible}
 .ma-chks{display:flex;flex-wrap:wrap;gap:4px 14px;font-weight:400;padding-top:4px}
 .ma-chks label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
 .ma-chks .form-check-input{margin:0}
+
+/* 표지 - 생성형 AI 보안 위험도 키워드 (상·중·하, 보기/숨기기) */
+.rk-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rk-title{font-weight:700;color:#152a44;font-size:14px}
+.rk-toggle{margin-left:auto}
+.rk-box{display:flex;flex-direction:column;gap:10px;margin-top:10px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:10px;background:#fafbfc}
+.rk-row{display:flex;align-items:flex-start;gap:10px;margin:0}
+.rk-badge{flex:0 0 auto;min-width:28px;text-align:center;padding:5px 8px;border-radius:6px;font-weight:800;font-size:13px;color:#fff;margin-top:3px}
+.rk-high{background:#c00000}.rk-mid{background:#d97706}.rk-low{background:#6b7280}
+.rk-in{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.rk-in textarea{resize:vertical;line-height:1.5}
