@@ -1128,9 +1128,6 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 #kkUserBody tr.rp-row-approved>td.rp-auto{color:#9ca3af}
 
 /* 보고서 04 장기 미접속: 요약 카드 5개 (휴직·퇴사 나눔) · 다시 선택 필요 */
-#offKpi{grid-template-columns:repeat(5,minmax(0,1fr))}
-#offKpi .rp-reselect{grid-column:1/-1;margin:0;font-size:12.5px;font-weight:700;color:#c00000}
-@media (max-width:900px){#offKpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* 보고서 작성: 입력 저장 버튼 옆 마지막 저장 시각 */
 .rp-save-stat{font-size:11.5px;color:#6b7280;white-space:nowrap}

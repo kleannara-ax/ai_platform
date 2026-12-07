@@ -283,16 +283,11 @@ public class SecLogDlpLeakReportService {
     private XSLFSlide offline(XMLSlideShow ppt, DlpReportDataResponse d, String header) {
         DlpReportDataResponse.PrivacyiList p = d.getOffline();
         XSLFSlide s = page(ppt, "Privacy-I 장기 미접속 인원 현황", header);
-        cards(s, 78, new String[][]{{"장기 미접속 (7일 이상)", num(p.getLongOffline()), "1"}, {"조치완료", num(p.getActionDone()), "0"},
-                {"휴직", num(p.getLeave()), "0"}, {"퇴사", num(p.getQuit()), "0"}, {"미조치 및 보류", num(p.getPending()), "2"}});
-        if (p.getReselect() > 0) {
-            // 카드(78~162) 와 표 제목(186) 사이 빈 자리
-            text(s, "※ 휴직/퇴사 다시 선택 필요 " + p.getReselect() + "명 (예전 값 '휴직 및 퇴사' — 위 숫자에 포함 안 됨)",
-                    40, 166, 600, 16, 8.5, true, RED, TextParagraph.TextAlign.LEFT);
-        }
+        cards(s, 78, new String[][]{{"장기 미접속 (7일 이상)", num(p.getLongOffline()), "1"}, {"활성화 완료", num(p.getActionDone()), "0"},
+                {"휴직 및 퇴사", num(p.getLeaveQuit()), "0"}, {"미조치 및 보류", num(p.getPending()), "2"}});
         List<String[]> list = new ArrayList<>();
         for (DlpReportDataResponse.PiRow r : p.getRows()) {
-            String v1 = SecLogDlpMonitorReportService.OFFLINE_LEGACY.equals(r.getValue1()) ? "휴직 및 퇴사(다시 선택 필요)" : r.getValue1();
+            String v1 = r.getValue1();
             String act = v1 != null ? v1 + (r.getValue2() != null ? " - " + r.getValue2() : "") : nz(r.getValue2());
             list.add(new String[]{String.valueOf(r.getRank()), nz(r.getDeptName()), person(r.getUserName(), r.getUserId()), nz(r.getEventAt()),
                     r.getOfflineDays() == null ? "-" : r.getOfflineDays() + "일", act});
