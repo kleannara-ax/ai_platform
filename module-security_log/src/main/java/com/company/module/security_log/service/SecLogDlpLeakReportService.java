@@ -342,7 +342,7 @@ public class SecLogDlpLeakReportService {
             String f = files.isEmpty() ? "-" : String.join(", ", files.subList(0, Math.min(3, files.size())))
                     + (files.size() > 3 ? " 외 " + (files.size() - 3) + "건" : "");
             rows.add(new String[]{nz(u.getDeptName()), person(u.getUserName(), null), num(u.getCount()), nz(u.getRisk()),
-                    cut(riskWhy(u), 60), cut(f, 90), String.join(", ", u.getServices())});
+                    pptWhy(u), cut(f, 90), String.join(", ", u.getServices())});
         }
         if (rows.isEmpty()) {
             rows.add(new String[]{"해당 없음", "", "", "", "", "", ""});
@@ -359,6 +359,21 @@ public class SecLogDlpLeakReportService {
     static String riskWhy(DlpReportDataResponse.AiUserRow u) {
         String reason = nz(u.getRiskReason());
         return u.isRiskManual() ? "직접 지정 · 자동 제안 " + nz(u.getRiskSuggested()) + ": " + reason : reason;
+    }
+
+    /** PPT 06 판정 이유: 키워드 글 아래 줄에 '(파일 이름)' (파일 이름은 자르지 않음) */
+    static String pptWhy(DlpReportDataResponse.AiUserRow u) {
+        String w = riskWhy(u);
+        int k = w.indexOf("키워드 '");
+        int i = k < 0 ? -1 : w.indexOf("' (", k + 5) + 1;
+        if (i <= 0) {
+            int n = w.indexOf("개인 파일로 봄 (");
+            i = n < 0 ? -1 : n + "개인 파일로 봄".length();
+        }
+        if (i <= 0 || !w.endsWith(")")) {
+            return cut(w, 60);
+        }
+        return cut(w.substring(0, i), 60) + "\n" + w.substring(i + 1);
     }
 
     // ================================================================== 목록 쪽 나누기
@@ -560,7 +575,14 @@ public class SecLogDlpLeakReportService {
         c.clearText();
         XSLFTextParagraph p = c.addNewTextParagraph();
         p.setTextAlign(align);
-        style(p.addNewTextRun(), v == null ? "" : v, size, bold, fg);
+        // 글 속 줄바꿈(\n)은 같은 칸 안 줄바꿈으로
+        String[] lines = (v == null ? "" : v).split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                p.addLineBreak();
+            }
+            style(p.addNewTextRun(), lines[i], size, bold, fg);
+        }
     }
 
     /** 글자 + 모양 + 한글(동아시아) 글꼴 */
