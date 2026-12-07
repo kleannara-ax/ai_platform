@@ -423,9 +423,7 @@ public class SecLogDlpMailRuleService {
     @Transactional
     public void delete(Long id, Long userId) {
         SecLogDlpMailRule r = rule(id);
-        if (isAi(r)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "'" + r.getRuleName() + "' 규칙은 보고서 06 [메일 보내기]에 쓰여 삭제할 수 없습니다.");
-        }
+        // 기본 '생성형 AI 위험도 상 알림'도 삭제 가능 (지우면 보고서 06 [메일 보내기]는 '규칙 없음' 안내만 띄움)
         r.delete(userId);
         if (condReady()) {
             condRepository.findByMailRuleId(id).filter(x -> SecLogConstants.DELETED_N.equals(x.getDeletedYn())).ifPresent(x -> x.delete(userId));

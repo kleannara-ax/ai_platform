@@ -248,7 +248,7 @@ public class SecLogDlpAiMailService {
         try {
             SecLogDlpMailRule r = ruleId == null ? ruleService.aiRule() : ruleService.manualRule(ruleId);
             if (r == null) {
-                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "'생성형 AI 위험도 상 알림' 규칙이 없습니다. (22_dlp_ai_mail.sql 적용 필요)");
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "'생성형 AI 위험도 상 알림' 규칙이 없습니다. (삭제했거나 22_dlp_ai_mail.sql 미적용) 다른 생성형 AI 규칙은 DLP 관리 > 메일 알림 관리의 [메일 보내기]로 보내 주세요.");
             }
             if (!"Y".equals(r.getUseYn())) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "'" + r.getRuleName() + "' 규칙이 꺼져 있어 보낼 수 없습니다. DLP 관리 > 메일 알림 관리에서 켠 뒤 다시 보내 주세요.");
