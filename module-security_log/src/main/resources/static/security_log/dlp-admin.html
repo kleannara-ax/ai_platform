@@ -95,7 +95,7 @@
       <h3 class="lr-rules-title" id="maRuleTitle">메일 알림 규칙 <span class="dm-sub" id="maRuleCnt"></span>
         <button type="button" class="btn-m btn-primary-m btn-xs hidden ms-auto" id="maAddBtn"><i class="fas fa-plus"></i>규칙 추가</button></h3>
       <div class="table-responsive"><table class="table rp-tbl align-middle" id="maRuleTbl">
-        <thead><tr><th>활성화</th><th>규칙 이름</th><th>조건</th><th>보내는 시각</th><th>받는 사람 / 참조</th><th>보낼 대기</th><th>보냄</th><th>실패</th><th>마지막 실행</th><th></th></tr></thead>
+        <thead><tr><th>활성화</th><th>규칙 이름</th><th>조건</th><th>보내는 시각</th><th>받는 사람 / 참조</th><th>보낼 대기</th><th>실패</th><th>마지막 실행</th><th></th></tr></thead>
         <tbody id="maRuleBody"></tbody>
       </table></div>
       <ul class="rp-note-list">
@@ -249,7 +249,7 @@
         <span class="lr-r-sub">${d.smtpReady ? `보내는 주소 ${esc(d.fromAddr || '-')}` : '관리자가 아래 메일 서버 설정에 입력·저장하면 그때부터 보냄 · 그 전에는 규칙을 만들어 두면 대기 건으로 쌓임'}</span>`;
       $('maRuleCnt').textContent = `· ${d.rules.length}개 · 활성 ${d.rules.filter(r => r.useYn === 'Y').length}개`;
       $('maRuleBody').innerHTML = d.rules.length ? d.rules.map(ruleRow).join('')
-        : `<tr><td colspan="10" class="lr-r-empty">메일 알림 규칙 없음${isAdmin ? ' → [규칙 추가]' : ''}</td></tr>`;
+        : `<tr><td colspan="9" class="lr-r-empty">메일 알림 규칙 없음${isAdmin ? ' → [규칙 추가]' : ''}</td></tr>`;
       const sel = $('maLogRule'), cur = sel.value;
       sel.innerHTML = '<option value="">규칙 전체</option>' + d.rules.map(r => `<option value="${r.mailRuleId}">${esc(r.ruleName)}</option>`).join('');
       sel.value = d.rules.some(r => String(r.mailRuleId) === cur) ? cur : '';
@@ -268,7 +268,6 @@
       <td>${esc(r.condText || r.offsetText || '')}</td><td class="text-center">${r.manual ? '수동' : '매일 ' + esc(r.sendTime)}</td>
       <td>${self ? '해당 인원 (본인)' : r.toAddrs ? esc(r.toAddrs) : '<span class="rp-red">받는 사람 없음</span>'}${r.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(r.ccAddrs)}</div>` : ''}</td>
       <td class="text-center">${!r.manual && r.pendingCount ? `<span class="rp-red">${fmtNum(r.pendingCount)}명</span>` : dash}</td>
-      <td class="text-center">${r.sentCount ? fmtNum(r.sentCount) + '건' : dash}</td>
       <td class="text-center">${r.failCount ? `<span class="rp-red">${fmtNum(r.failCount)}건</span>` : dash}</td>
       <td>${r.lastRunAt ? `${esc(fmtDt(r.lastRunAt))}<div class="lr-r-sub">${esc(r.lastRunResult || '')}</div>` : '<span class="lr-r-sub">아직 없음</span>'}</td>
       <td class="text-nowrap">${isAdmin ? `<button class="btn-m btn-outline-m btn-xs ma-edit" data-id="${r.mailRuleId}">수정</button>
