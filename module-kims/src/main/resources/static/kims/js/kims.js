@@ -131,29 +131,22 @@ const KIMS = (() => {
   }
 
   // ---- KIMS 서울 전용(PC 관리) 판정 ----
-  // 공통코드 그룹 'KIMS_PERM_SEOUL' 에 등록된 로그인 ID는 PC 관리에서 서울만 다룬다.
+  // 사용자 관리에서 'KIMS 서울'(ROLE_KIMS_SEOUL) 역할을 받은 사용자는 PC 관리에서 서울만 다룬다.
   // 서버 판정(KimsPermission.allowedSite)과 같은 기준: KIMS_PERM 관리자·플랫폼 ROLE_MANAGER 는
-  // 이 그룹에 있어도 항상 전체(청주+서울)를 본다 — 서울 전용 제한이 적용되지 않는다.
+  // 이 역할이 있어도 항상 전체(청주+서울)를 본다 — 서울 전용 제한이 적용되지 않는다.
+  // 플랫폼 세션의 전체 역할 목록(다중 역할) — 대표 역할 하나만 보는 getRoles() 와 달리 모든 역할을 본다.
+  const platformRoles = () => {
+    const s = platformSession();
+    if (Array.isArray(s.roles) && s.roles.length > 0) return s.roles.map(String);
+    return s.role ? [String(s.role)] : [];
+  };
   let _seoulOnlyCache = null;
   async function isSeoulOnly() {
     if (_seoulOnlyCache !== null) return _seoulOnlyCache;
     if (await isAdmin()) return (_seoulOnlyCache = false);
-    if (getRoles().includes('MANAGER')) return (_seoulOnlyCache = false);
-    const session = platformSession();
-    const loginId = String(session.loginId || localStorage.getItem(USER_KEY) || '').trim().toLowerCase();
-    if (!loginId) return (_seoulOnlyCache = false);
-    try {
-      const res = await fetch('/common-api/codes/lookup/KIMS_PERM_SEOUL', {
-        headers: { 'Authorization': 'Bearer ' + getToken() },
-      });
-      const json = await res.json();
-      const list = (json && json.success && Array.isArray(json.data)) ? json.data : [];
-      _seoulOnlyCache = list.some(d => String(d.code || '').trim().toLowerCase() === loginId);
-    } catch (e) {
-      console.warn('KIMS_PERM_SEOUL 조회 실패', e);
-      _seoulOnlyCache = false;
-    }
-    return _seoulOnlyCache;
+    const roles = platformRoles();
+    if (roles.includes('ROLE_MANAGER') || getRoles().includes('MANAGER')) return (_seoulOnlyCache = false);
+    return (_seoulOnlyCache = roles.includes('ROLE_KIMS_SEOUL'));
   }
 
   // ---- 공통 네비게이션 (좌측 세로 사이드바) ----
