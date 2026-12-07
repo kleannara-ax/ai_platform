@@ -183,6 +183,22 @@ public class SecLogDlpLeakController {
         return ResponseEntity.ok(ApiResponse.success(Map.of("result", result)));
     }
 
+    /** 직접 보내는 메일 규칙 - 보내기 전 미리보기 (대상 종류·조건에 맞는 사람, 주소·채운 제목·본문·이 달 보낸 횟수) */
+    @GetMapping("/mail-rules/{id}/preview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
+    public ResponseEntity<ApiResponse<DlpAiMailPreviewResponse>> previewRuleMail(@PathVariable Long id, @RequestParam String targetYm) {
+        return ResponseEntity.ok(ApiResponse.success(aiMailService.preview(id, targetYm)));
+    }
+
+    /** 직접 보내는 메일 규칙 - 고른 사람에게 1명당 1통 보내기 (다시 보내기 가능) */
+    @PostMapping("/mail-rules/{id}/send")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendRuleMail(
+            @PathVariable Long id, @Valid @RequestBody DlpAiMailSendRequest request,
+            @AuthenticationPrincipal(expression = "userId") Long userId) {
+        return ResponseEntity.ok(ApiResponse.success(Map.of("result", aiMailService.send(id, request, userId))));
+    }
+
     /** 생성형 AI 위험도 상 알림 - 보내기 전 미리보기 (고른 달 보고서 06 상위 10명 중 '상', 본인 주소·채운 제목·본문·이 달 보낸 횟수) */
     @GetMapping("/ai-mail/preview")
     @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_MANAGER')")

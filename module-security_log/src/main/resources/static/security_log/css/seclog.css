@@ -1176,3 +1176,8 @@ table.rp-colfix .form-select,table.rp-colfix .form-control{min-width:60px}
 .table-responsive:has(#kkUserTbl){overflow:visible}
 /* 칸 너비를 조절한 표(rp-colfix)는 머리글 칸이 넘침을 잘라서 말풍선이 가려짐 → 설명 아이콘이 있는 칸만 자르지 않음 */
 table.rp-colfix th:has(.kk-cnt-tip){overflow:visible}
+
+/* 메일 알림 규칙 - 조건 체크 칸 (대상 종류별) */
+.ma-chks{display:flex;flex-wrap:wrap;gap:4px 14px;font-weight:400;padding-top:4px}
+.ma-chks label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.ma-chks .form-check-input{margin:0}

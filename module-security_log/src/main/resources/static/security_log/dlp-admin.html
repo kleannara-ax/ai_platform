@@ -99,9 +99,10 @@
         <tbody id="maRuleBody"></tbody>
       </table></div>
       <ul class="rp-note-list">
-        <li><b>'생성형 AI 위험도 상 알림'</b> = 보고서 06 상위 10명 중 위험도 '상'인 해당 인원 본인에게 1명당 1통 · <b>켜져 있을 때만</b> [메일 보내기]에서 대상 월·대상자를 고르고 미리보기 후 보냄 (꺼짐 = 보내기 막음) · 켜도 자동으로 보내지 않음 (보내는 시각 = 수동) · 같은 사람에게 다시 보낼 수 있음 · 삭제 불가</li>
-        <li>대상 = 카카오톡 사용자 현황(승인 대장)의 '신청중' 건 (<b>퇴사 처리한 사람은 제외</b>) · 같은 사람(부서+이름)은 신청 종료일이 가장 늦은 건 기준</li>
-        <li>보내는 날이 되면 매일 정한 시각에 자동으로 보냄 · <b>신청 종료일이 같은 사람은 메일 1통에 모두 담아 보냄</b> (사람마다 규칙당 1번, 보낸 건은 다시 안 보냄, 실패한 건은 다음 날 다시 보냄)</li>
+        <li><b>[규칙 추가]에서 대상 종류를 골라 규칙을 직접 만듭니다</b> · 자동 = 카카오톡 승인 종료·시작 (매일 정한 시각에 보냄) · 직접 보내기 = 카카오톡 미승인(보고서 02)·USB 미등록(01)·장기 미접속(04)·생성형 AI 위험도(06) (켜져 있을 때만 [메일 보내기]에서 대상 월·대상자를 고르고 미리보기 후 보냄, 1명당 1통, 다시 보내기 가능)</li>
+        <li>대상 종류는 만든 뒤 바꿀 수 없음 (조건·받는 사람·제목·본문은 [수정]에서 변경) · '생성형 AI 위험도 상 알림'은 보고서 06 [메일 보내기]에 쓰여 삭제할 수 없음</li>
+        <li>자동 규칙 대상 = 카카오톡 사용자 현황(승인 대장)의 '신청중' 건 (<b>퇴사 처리한 사람은 제외</b>) · 같은 사람(부서+이름)은 신청 종료일이 가장 늦은 건 기준</li>
+        <li>보내는 날이 되면 매일 정한 시각에 자동으로 보냄 · <b>신청 종료일(시작 규칙은 시작일)이 같은 사람은 메일 1통에 모두 담아 보냄</b> (사람마다 규칙당 1번, 보낸 건은 다시 안 보냄, 실패한 건은 다음 날 다시 보냄)</li>
         <li>활성화 토글 = 켜면 정한 시각에 자동으로 보냄, 끄면 자동으로 보내지 않음 (규칙은 그대로 남고 [지금 보내기]는 가능) · 새 규칙은 켜진 상태로 만들어짐</li>
         <li>규칙을 만든 날보다 앞서 보내는 날이 지난 건은 보내지 않음 · 규칙 추가·수정·삭제·활성화·지금 보내기는 관리자만</li>
         <li><b>받는 사람·참조는 회사 메일만</b> (저장할 때 막고, 보낼 때 한 번 더 확인) · 받는 사람이 없으면 규칙을 켤 수 없음</li>
@@ -112,16 +113,25 @@
     <section class="lr-rules rp-sec hidden" id="maForm" aria-labelledby="maFormTitle">
       <h3 class="lr-rules-title" id="maFormTitle">규칙 추가</h3>
       <form id="maFormEl" class="ma-form" novalidate>
+        <label class="ma-f ma-f-wide">대상 종류 <select class="form-select form-select-sm" id="fKind" aria-label="대상 종류"></select>
+          <small class="lr-r-sub" id="fKindHint"></small></label>
         <label class="ma-f ma-f-wide">규칙 이름 <input class="form-control form-control-sm" id="fName" maxlength="100" placeholder="예: 카카오톡 승인 기한 경과 차단 요청" required></label>
         <label class="ma-f ma-kakao-only">조건
-          <span class="ma-inline">신청 종료일
+          <span class="ma-inline"><span id="fBase">신청 종료일</span>
             <select class="form-select form-select-sm" id="fDir" aria-label="전·후"><option value="1">+ (후)</option><option value="-1">- (전)</option></select>
             <input type="number" class="form-control form-control-sm ma-num" id="fDays" min="0" max="90" value="1" aria-label="일수"> 일</span>
           <small class="lr-r-sub" id="fDaysHint"></small></label>
         <label class="ma-f ma-kakao-only">보내는 시각 (매일) <input type="time" class="form-control form-control-sm" id="fTime" value="11:00" required></label>
-        <label class="ma-f ma-f-wide ma-kakao-only">받는 사람 <input class="form-control form-control-sm" id="fTo" maxlength="1000" placeholder="a@회사.co.kr, b@회사.co.kr (쉼표로 여러 명)">
+        <label class="ma-f ma-manual-only hidden" id="fMinCountWrap">조건: 건 수
+          <span class="ma-inline"><input type="number" class="form-control form-control-sm ma-num" id="fMinCount" min="1" max="100000" value="1" aria-label="건 수"> 건 이상</span></label>
+        <label class="ma-f ma-manual-only hidden" id="fMinDaysWrap">조건: 미접속
+          <span class="ma-inline"><input type="number" class="form-control form-control-sm ma-num" id="fMinDays" min="0" max="3650" value="7" aria-label="미접속 일수"> 일 이상</span></label>
+        <div class="ma-f ma-f-wide ma-manual-only hidden" id="fChkWrap"><span id="fChkLabel">조건</span><div class="ma-chks" id="fChks" role="group"></div></div>
+        <label class="ma-f ma-manual-only hidden">받는 사람 방식
+          <select class="form-select form-select-sm" id="fToMode" aria-label="받는 사람 방식"><option value="SELF">해당 인원 본인 (아이디@회사 메일)</option><option value="FIXED">정한 주소 (받는 사람 칸)</option></select></label>
+        <label class="ma-f ma-f-wide ma-to-wrap">받는 사람 <input class="form-control form-control-sm" id="fTo" maxlength="1000" placeholder="a@회사.co.kr, b@회사.co.kr (쉼표로 여러 명)">
           <small class="lr-r-sub ma-dom-hint" id="fToHint"></small></label>
-        <div class="ma-f ma-f-full ma-ai-only hidden lr-r-sub" id="fAiNote">보내는 시각 = 수동 · 대상 = 보고서 06 상위 10명 중 위험도 '상' · 받는 사람 = 해당 인원 본인 (아이디@회사 메일) · 켜져 있을 때만 보고서 06 또는 목록의 [메일 보내기]로 보냄 (켜도 자동 발송 없음)</div>
+        <div class="ma-f ma-f-full ma-manual-only hidden lr-r-sub" id="fManualNote"></div>
         <label class="ma-f ma-f-wide">참조 <input class="form-control form-control-sm" id="fCc" maxlength="1000" placeholder="없으면 비움"></label>
         <label class="ma-f ma-f-full">메일 제목 <input class="form-control form-control-sm" id="fSubject" maxlength="300" required></label>
         <label class="ma-f ma-f-full">메일 본문 <textarea class="form-control form-control-sm" id="fBody" rows="8" maxlength="2000" required></textarea></label>
@@ -162,7 +172,7 @@
   const isAdmin = SECLOG.isAdmin();
   const dash = '<span class="lr-r-zero">-</span>';
   const fmtDt = (v) => v ? String(v).replace('T', ' ').slice(0, 16) : '';
-  const st = { d: null, editId: null, editAi: false, logs: [] };
+  const st = { d: null, editId: null, logs: [] };
   if (isAdmin) $('maAddBtn').classList.remove('hidden');
 
   // ---------------- 메일 서버 설정 (관리자만)
@@ -238,45 +248,40 @@
         <span class="badge-st ${d.smtpReady ? 'kk-mail-sent' : 'kk-mail-fail'}">${d.smtpReady ? '메일 서버 연결 설정됨' : '메일 서버 미설정'}</span>
         <span class="lr-r-sub">${d.smtpReady ? `보내는 주소 ${esc(d.fromAddr || '-')}` : '관리자가 아래 메일 서버 설정에 입력·저장하면 그때부터 보냄 · 그 전에는 규칙을 만들어 두면 대기 건으로 쌓임'}</span>`;
       $('maRuleCnt').textContent = `· ${d.rules.length}개 · 활성 ${d.rules.filter(r => r.useYn === 'Y').length}개`;
-      $('maRuleBody').innerHTML = d.rules.length ? d.rules.map(r => r.kind === 'AI_HIGH' ? aiRow(r) : `<tr class="${r.useYn === 'Y' ? '' : 'kk-row-off'}">
-          <td class="text-center"><div class="form-check form-switch ma-switch"><input class="form-check-input use-toggle ma-toggle" type="checkbox" role="switch" data-id="${r.mailRuleId}" ${r.useYn === 'Y' ? 'checked' : ''} ${isAdmin ? '' : 'disabled'} aria-label="${esc(r.ruleName)} 활성화"></div>
-            <div class="lr-r-sub ma-switch-txt">${r.useYn === 'Y' ? '켜짐' : '꺼짐'}</div></td>
-          <td><b>${esc(r.ruleName)}</b>${r.basic ? '<div class="lr-r-sub">기본 규칙</div>' : ''}</td>
-          <td class="text-nowrap">${esc(r.offsetText)}</td><td class="text-center">매일 ${esc(r.sendTime)}</td>
-          <td>${r.toAddrs ? esc(r.toAddrs) : '<span class="rp-red">받는 사람 없음</span>'}${r.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(r.ccAddrs)}</div>` : ''}</td>
-          <td class="text-center">${r.pendingCount ? `<span class="rp-red">${fmtNum(r.pendingCount)}명</span>` : dash}</td>
-          <td class="text-center">${r.sentCount ? fmtNum(r.sentCount) + '건' : dash}</td>
-          <td class="text-center">${r.failCount ? `<span class="rp-red">${fmtNum(r.failCount)}건</span>` : dash}</td>
-          <td>${r.lastRunAt ? `${esc(fmtDt(r.lastRunAt))}<div class="lr-r-sub">${esc(r.lastRunResult || '')}</div>` : '<span class="lr-r-sub">아직 없음</span>'}</td>
-          <td class="text-nowrap">${isAdmin ? `<button class="btn-m btn-outline-m btn-xs ma-edit" data-id="${r.mailRuleId}">수정</button>
-            <button class="btn-m btn-outline-m btn-xs ma-run" data-id="${r.mailRuleId}" data-name="${esc(r.ruleName)}">지금 보내기</button>
-            <button class="btn-m btn-outline-m btn-xs ma-del" data-id="${r.mailRuleId}" data-name="${esc(r.ruleName)}">삭제</button>` : ''}</td></tr>`).join('')
+      $('maRuleBody').innerHTML = d.rules.length ? d.rules.map(ruleRow).join('')
         : `<tr><td colspan="10" class="lr-r-empty">메일 알림 규칙 없음${isAdmin ? ' → [규칙 추가]' : ''}</td></tr>`;
       const sel = $('maLogRule'), cur = sel.value;
       sel.innerHTML = '<option value="">규칙 전체</option>' + d.rules.map(r => `<option value="${r.mailRuleId}">${esc(r.ruleName)}</option>`).join('');
       sel.value = d.rules.some(r => String(r.mailRuleId) === cur) ? cur : '';
-      renderPh(false);
+      renderPh('KAKAO_END');
     } catch (e) { toast(e.message, 'error'); }
   }
 
-  // 생성형 AI 위험도 상 알림: 활성화 토글(켜짐 = [메일 보내기] 가능, 꺼짐 = 막음 · 켜도 자동 발송 없음), 보내는 날 = 위험도 상, 보내는 시각 = 수동, 받는 사람 = 해당 인원
-  const aiRow = (r) => `<tr class="ma-ai-row ${r.useYn === 'Y' ? '' : 'kk-row-off'}">
-      <td class="text-center"><div class="form-check form-switch ma-switch"><input class="form-check-input use-toggle ma-toggle" type="checkbox" role="switch" data-id="${r.mailRuleId}" ${r.useYn === 'Y' ? 'checked' : ''} ${isAdmin ? '' : 'disabled'} aria-label="${esc(r.ruleName)} 활성화"></div>
-        <div class="lr-r-sub ma-switch-txt">${r.useYn === 'Y' ? '켜짐' : '꺼짐'}</div></td>
-      <td><b>${esc(r.ruleName)}</b><div class="lr-r-sub">기본 규칙 · 보고서 06 [메일 보내기]와 같음</div></td>
-      <td class="text-nowrap">위험도 <b class="rp-red">상</b></td><td class="text-center">수동</td>
-      <td>해당 인원${r.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(r.ccAddrs)}</div>` : ''}</td>
-      <td class="text-center">${dash}</td>
+  // 규칙 1줄: 자동(카카오톡 승인 종료·시작) = 매일 정한 시각 + [지금 보내기] / 직접 보내기(02·01·04·06) = 수동 + [메일 보내기] (켜져 있을 때만)
+  const ruleRow = (r) => {
+    const self = r.manual && r.toMode === 'SELF', on = r.useYn === 'Y';
+    const sub = [esc(r.kindName || ''), r.aiHigh ? '기본 규칙 · 보고서 06 [메일 보내기]와 같음' : r.basic ? '기본 규칙' : ''].filter(Boolean).join(' · ');
+    return `<tr class="${r.manual ? 'ma-ai-row ' : ''}${on ? '' : 'kk-row-off'}">
+      <td class="text-center"><div class="form-check form-switch ma-switch"><input class="form-check-input use-toggle ma-toggle" type="checkbox" role="switch" data-id="${r.mailRuleId}" ${on ? 'checked' : ''} ${isAdmin ? '' : 'disabled'} aria-label="${esc(r.ruleName)} 활성화"></div>
+        <div class="lr-r-sub ma-switch-txt">${on ? '켜짐' : '꺼짐'}</div></td>
+      <td><b>${esc(r.ruleName)}</b><div class="lr-r-sub">${sub}</div></td>
+      <td>${esc(r.condText || r.offsetText || '')}</td><td class="text-center">${r.manual ? '수동' : '매일 ' + esc(r.sendTime)}</td>
+      <td>${self ? '해당 인원 (본인)' : r.toAddrs ? esc(r.toAddrs) : '<span class="rp-red">받는 사람 없음</span>'}${r.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(r.ccAddrs)}</div>` : ''}</td>
+      <td class="text-center">${!r.manual && r.pendingCount ? `<span class="rp-red">${fmtNum(r.pendingCount)}명</span>` : dash}</td>
       <td class="text-center">${r.sentCount ? fmtNum(r.sentCount) + '건' : dash}</td>
       <td class="text-center">${r.failCount ? `<span class="rp-red">${fmtNum(r.failCount)}건</span>` : dash}</td>
       <td>${r.lastRunAt ? `${esc(fmtDt(r.lastRunAt))}<div class="lr-r-sub">${esc(r.lastRunResult || '')}</div>` : '<span class="lr-r-sub">아직 없음</span>'}</td>
       <td class="text-nowrap">${isAdmin ? `<button class="btn-m btn-outline-m btn-xs ma-edit" data-id="${r.mailRuleId}">수정</button>
-        <button class="btn-m btn-primary-m btn-xs ma-ai-send" ${r.useYn === 'Y' ? '' : 'disabled title="규칙이 꺼져 있어 보낼 수 없습니다. 먼저 켜 주세요."'}><i class="fas fa-envelope"></i>메일 보내기</button>` : ''}</td></tr>`;
-  const renderPh = (ai) => {
-    const list = (ai ? st.d.aiPlaceholders : st.d.placeholders) || [];
+        ${r.manual ? `<button class="btn-m btn-primary-m btn-xs ma-ai-send" data-id="${r.mailRuleId}" ${on ? '' : 'disabled title="규칙이 꺼져 있어 보낼 수 없습니다. 먼저 켜 주세요."'}><i class="fas fa-envelope"></i>메일 보내기</button>`
+          : `<button class="btn-m btn-outline-m btn-xs ma-run" data-id="${r.mailRuleId}" data-name="${esc(r.ruleName)}">지금 보내기</button>`}
+        ${r.aiHigh ? '' : `<button class="btn-m btn-outline-m btn-xs ma-del" data-id="${r.mailRuleId}" data-name="${esc(r.ruleName)}">삭제</button>`}` : ''}</td></tr>`;
+  };
+  const isManual = (k) => k !== 'KAKAO_END' && k !== 'KAKAO_START';
+  const renderPh = (kind) => {
+    const list = (st.d.kindPlaceholders && st.d.kindPlaceholders[kind]) || (kind === 'AI_RISK' ? st.d.aiPlaceholders : st.d.placeholders) || [];
     $('fPh').innerHTML = list.map(p => `<button type="button" class="ma-ph-btn" data-k="${esc(p.key)}" title="${esc(p.desc)}">${esc(p.key)} <small>${esc(p.desc)}</small></button>`).join('');
-    $('fPhHint').innerHTML = ai ? '자리표시 (누르면 커서 위치에 넣음 · 보낼 때 그 사람 값으로 바뀜) · <b>1명당 1통</b>이라 줄 반복 없음'
-      : "자리표시 (누르면 커서 위치에 넣음 · 보낼 때 실제 값으로 바뀜) · <b>'사람마다' 자리표시가 들어간 줄은 인원 수만큼 반복</b> (예: 3명이면 3줄) · 제목의 {이름} 은 여러 명이면 '김철수 외 2명'";
+    $('fPhHint').innerHTML = isManual(kind) ? '자리표시 (누르면 커서 위치에 넣음 · 보낼 때 그 사람 값으로 바뀜) · <b>1명당 1통</b>이라 줄 반복 없음'
+      : `자리표시 (누르면 커서 위치에 넣음 · 보낼 때 실제 값으로 바뀜) · <b>'사람마다' 자리표시가 들어간 줄은 인원 수만큼 반복</b> (예: 3명이면 3줄) · 제목의 {이름} 은 여러 명이면 '김철수 외 2명'${kind === 'KAKAO_START' ? ' · 신청 시작일이 같은 사람 = 메일 1통' : ''}`;
   };
 
   // ---------------- 보낸 기록
@@ -287,7 +292,7 @@
       // 같은 메일 1통으로 보낸 사람(규칙·신청 종료일·제목·본문·받는 사람·결과·시도 시각(분)이 같음)은 한 줄로 묶음
       const gm = new Map(), mails = [];
       list.forEach(l => {
-        const k = l.kind === 'AI_HIGH' ? 'AI' + l.mailSendLogId
+        const k = l.kind === 'MANUAL' ? 'M' + l.mailSendLogId
           : [l.mailRuleId, l.endDate, l.subject, l.body, l.toAddrs, l.ccAddrs || '', l.sendStatus, String(l.lastTryAt || '').slice(0, 16)].join('\u0001');
         let g = gm.get(k);
         if (!g) { g = { ...l, people: [] }; gm.set(k, g); mails.push(g); }
@@ -297,7 +302,7 @@
       $('maLogCnt').textContent = `· ${fmtNum(mails.length)}통 (${fmtNum(list.length)}명)`;
       $('maLogBody').innerHTML = mails.length ? mails.map((l, i) => `<tr>
           <td class="text-nowrap">${esc(fmtDt(l.lastTryAt))}</td><td>${esc(l.ruleName || '-')}</td><td>${esc([...new Set(l.people.map(x => x.deptName))].join(', '))}</td><td><b>${esc(l.people.map(x => x.userName).join(', '))}</b>${l.people.length > 1 ? `<div class="lr-r-sub">${l.people.length}명</div>` : ''}</td>
-          <td class="text-center">${l.kind === 'AI_HIGH' ? `<span class="lr-r-sub">대상 월</span><br>${esc(SECLOG.fmtYm(l.targetYm))}` : esc(l.endDate)}</td><td>${esc(l.toAddrs)}${l.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(l.ccAddrs)}</div>` : ''}</td>
+          <td class="text-center">${l.kind === 'MANUAL' ? `<span class="lr-r-sub">대상 월</span><br>${esc(SECLOG.fmtYm(l.targetYm))}` : esc(l.endDate)}</td><td>${esc(l.toAddrs)}${l.ccAddrs ? `<div class="lr-r-sub">참조 ${esc(l.ccAddrs)}</div>` : ''}</td>
           <td class="text-center">${l.sendStatus === 'SENT' ? `<span class="badge-st kk-mail-sent">보냄</span>` : `<span class="badge-st kk-mail-fail">실패</span><div class="lr-r-sub">${esc((l.errorMessage || '').slice(0, 40))}</div>`}${l.tryCount > 1 ? `<div class="lr-r-sub">시도 ${l.tryCount}회</div>` : ''}</td>
           <td><a href="#" class="ma-log-view" data-i="${i}">${esc(l.subject)}</a></td></tr>`).join('')
         : '<tr><td colspan="8" class="lr-r-empty">보낸 기록 없음</td></tr>';
@@ -311,29 +316,87 @@
     alert(`제목: ${l.subject}\n받는 사람: ${l.toAddrs}${l.ccAddrs ? '\n참조: ' + l.ccAddrs : ''}\n\n${l.body}`);
   };
 
-  // ---------------- 규칙 입력
-  const DEF_SUBJECT = '[DLP] 카카오톡 승인 기한 경과 차단 요청 - {부서} {이름}';
-  const DEF_BODY = '아래 {인원수}명의 DLP 카카오톡 승인 기한({신청종료일})이 경과하였으니 차단 요청드립니다.\n\n{번호}. {부서} {이름} (신청 기간 {신청시작일} ~ {신청종료일}, 문서번호 {문서번호})';
+  // ---------------- 규칙 입력 (대상 종류별 기본 제목·본문·조건)
+  const DEF = {
+    KAKAO_END: ['[DLP] 카카오톡 승인 기한 경과 차단 요청 - {부서} {이름}',
+      '아래 {인원수}명의 DLP 카카오톡 승인 기한({신청종료일})이 경과하였으니 차단 요청드립니다.\n\n{번호}. {부서} {이름} (신청 기간 {신청시작일} ~ {신청종료일}, 문서번호 {문서번호})'],
+    KAKAO_START: ['[DLP] 카카오톡 사용 승인 시작 안내 - {부서} {이름}',
+      '아래 {인원수}명의 DLP 카카오톡 사용 승인이 {신청시작일}부터 시작되어 허용 요청드립니다.\n\n{번호}. {부서} {이름} (신청 기간 {신청시작일} ~ {신청종료일}, 문서번호 {문서번호})'],
+    KAKAO_UNAPPROVED: ['[정보보안] PC 카카오톡 미승인 사용 안내 - {부서} {이름}',
+      '{부서} {이름}님, 안녕하세요.\n\nDLP 모니터링 결과 {대상월}에 사전 승인 기간 밖에서 PC 카카오톡을 사용한 기록이 {건수}건 확인되어 안내드립니다.\n\n업무상 필요하시면 사전 승인을 신청하신 뒤 사용해 주시기 바랍니다.\n\n정보보안 담당자 드림'],
+    USB_UNREG: ['[정보보안] 미등록 USB 사용 안내 - {부서} {이름}',
+      '{부서} {이름}님, 안녕하세요.\n\nDLP 모니터링 결과 {대상월}에 회사에 등록되지 않은 USB(외장 저장장치)를 사용한 기록이 {건수}건 확인되어 안내드립니다.\n\n업무에 필요한 USB는 등록 신청을 하신 뒤 사용해 주시기 바랍니다.\n\n정보보안 담당자 드림'],
+    PI_OFFLINE: ['[정보보안] Privacy-I 장기 미접속 확인 요청 - {부서} {이름}',
+      '{부서} {이름}님, 안녕하세요.\n\n개인정보 보호 프로그램(Privacy-I)이 {미접속일} 동안 접속되지 않아 안내드립니다. (최종 오프라인 {최종오프라인})\n\nPC를 켜신 뒤 Privacy-I가 실행 중인지 확인해 주시기 바랍니다.\n\n정보보안 담당자 드림'],
+    AI_RISK: ['[정보보안] 생성형 AI 업로드 파일 보안 위험도 안내 - {부서} {이름}',
+      '{부서} {이름}님, 안녕하세요.\n\nDLP 모니터링 결과 {대상월} 생성형 AI 서비스에 올린 파일 중 회사 식별정보가 포함된 파일이 확인되어 안내드립니다.\n\n- 업로드 건 수: {건수}건\n- 보안 위험도: {위험도}\n- 판정 이유: {판정이유}\n- 주요 업로드 파일: {주요파일}\n- 사용 서비스: {사용서비스}\n\n회사 정보가 담긴 파일은 외부 생성형 AI 서비스에 올리지 않도록 주의 부탁드립니다.\n\n정보보안 담당자 드림'],
+  };
+  // 조건 체크 칸 (종류별 보기 · 처음 값)
+  const CHK = {
+    USB_UNREG: ['승인 여부 (보고서 01)', ['미승인', '미선택', '승인'], '미승인,미선택', 'actionFilter'],
+    PI_OFFLINE: ['조치 구분 (보고서 04)', ['활성화 완료', '휴직', '퇴사', '미조치', '보류', '미선택'], '미조치,보류,미선택', 'actionFilter'],
+    AI_RISK: ['보안 위험도 (보고서 06)', ['상', '중', '하'], '상', 'riskLevels'],
+  };
+  const NOTE = {
+    KAKAO_UNAPPROVED: '대상 = 고른 달 보고서 02 미승인 사용자 중 사전승인이 \'승인\'이 아닌 사람 · 건 수 = 승인 기간 밖 로그 수',
+    USB_UNREG: '대상 = 고른 달 보고서 01 미등록 USB 사용자 중 고른 승인 여부 (미선택 = 아직 안 고름)',
+    PI_OFFLINE: '대상 = 고른 달 보고서 04 장기 미접속 목록 중 미접속 일수·조치 구분이 맞는 사람 (예전 값 \'미조치 및 보류\'·\'휴직 및 퇴사\'는 둘 중 하나를 고르면 포함)',
+    AI_RISK: '대상 = 고른 달 보고서 06 상위 10명 중 고른 위험도 (직접 지정 값 우선, 없으면 자동 제안)',
+  };
+  const kindOf = () => $('fKind').value || 'KAKAO_END';
   const daysHint = () => {
-    const n = +$('fDays').value || 0, dir = +$('fDir').value;
-    $('fDaysHint').textContent = n === 0 ? '= 신청 종료일 당일' : dir > 0 ? `= 신청 종료일 ${n}일 뒤 (예: 종료일 10-31 → 11-${String(n).padStart(2, '0')} 이후 첫 실행)` : `= 신청 종료일 ${n}일 전`;
+    const n = +$('fDays').value || 0, dir = +$('fDir').value, b = kindOf() === 'KAKAO_START' ? '신청 시작일' : '신청 종료일';
+    $('fDaysHint').textContent = n === 0 ? `= ${b} 당일` : dir > 0 ? `= ${b} ${n}일 뒤 이후 첫 실행` : `= ${b} ${n}일 전`;
   };
   ['fDays', 'fDir'].forEach(k => { $(k).oninput = daysHint; $(k).onchange = daysHint; });
+  // 종류에 맞는 칸만 보이기 (자동 = 보내는 날·시각·받는 사람 / 직접 = 조건·받는 사람 방식)
+  function kindSync() {
+    const k = kindOf(), man = isManual(k), self = man && $('fToMode').value === 'SELF';
+    document.querySelectorAll('#maForm .ma-kakao-only').forEach(e => e.classList.toggle('hidden', man));
+    document.querySelectorAll('#maForm .ma-manual-only').forEach(e => e.classList.toggle('hidden', !man));
+    $('fMinCountWrap').classList.toggle('hidden', !['KAKAO_UNAPPROVED', 'USB_UNREG', 'AI_RISK'].includes(k));
+    $('fMinDaysWrap').classList.toggle('hidden', k !== 'PI_OFFLINE');
+    $('fChkWrap').classList.toggle('hidden', !CHK[k]);
+    document.querySelector('#maForm .ma-to-wrap').classList.toggle('hidden', self);
+    $('fBase').textContent = k === 'KAKAO_START' ? '신청 시작일' : '신청 종료일';
+    $('fManualNote').textContent = man ? `${NOTE[k] || ''} · 보내는 시각 = 수동 (켜져 있을 때만 목록의 [메일 보내기]로 보냄, 1명당 1통) · 받는 사람 = ${self ? '해당 인원 본인 (아이디@회사 메일, 창에서 고칠 수 있음)' : '아래 받는 사람 칸 (1명당 1통씩 이 주소로)'}` : '';
+    const kd = (st.d.kinds || []).find(x => x.key === k);
+    $('fKindHint').textContent = st.editId ? '대상 종류는 만든 뒤 바꿀 수 없음' : !st.d.condReady ? '24_dlp_mail_rule_cond.sql 적용 전이라 카카오톡 승인 종료만 만들 수 있음'
+      : kd ? (kd.manual ? '직접 보내기 — 대상 월·대상자를 골라 [메일 보내기]' : '자동 — 매일 정한 시각에 보냄') : '';
+    daysHint();
+  }
+  const chkRender = (k, val) => {
+    const c = CHK[k]; if (!c) { $('fChks').innerHTML = ''; return; }
+    const on = (val || c[2]).split(',');
+    $('fChkLabel').textContent = '조건: ' + c[0];
+    $('fChks').innerHTML = c[1].map(o => `<label><input type="checkbox" class="form-check-input" value="${esc(o)}" ${on.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('');
+  };
+  $('fKind').onchange = () => {
+    const k = kindOf(), d = DEF[k];
+    $('fSubject').value = d[0]; $('fBody').value = d[1];
+    $('fMinCount').value = 1; $('fMinDays').value = 7; $('fToMode').value = 'SELF';
+    chkRender(k); renderPh(k); kindSync();
+  };
+  $('fToMode').onchange = kindSync;
   function openForm(r) {
     st.editId = r ? r.mailRuleId : null;
-    st.editAi = !!(r && r.kind === 'AI_HIGH');
-    document.querySelectorAll('#maForm .ma-kakao-only').forEach(e => e.classList.toggle('hidden', st.editAi));
-    document.querySelectorAll('#maForm .ma-ai-only').forEach(e => e.classList.toggle('hidden', !st.editAi));
-    renderPh(st.editAi);
+    const k = r ? r.kind : 'KAKAO_END';
+    $('fKind').innerHTML = (st.d.kinds || [{ key: 'KAKAO_END', name: '카카오톡 승인 종료', manual: false }]).map(x =>
+      `<option value="${x.key}" ${!st.d.condReady && x.key !== 'KAKAO_END' ? 'disabled' : ''}>${esc(x.name)}${x.manual ? ' · 직접 보내기' : ' · 자동'}</option>`).join('');
+    $('fKind').value = k; $('fKind').disabled = !!r;
     $('maFormTitle').textContent = r ? `규칙 수정 - ${r.ruleName}` : '규칙 추가';
     $('fName').value = r ? r.ruleName : '';
     const off = r ? r.offsetDays : 1;
     $('fDir').value = off < 0 ? '-1' : '1'; $('fDays').value = Math.abs(off);
-    $('fTime').value = r ? r.sendTime : '11:00';
+    $('fTime').value = r && !r.manual ? r.sendTime : '11:00';
     $('fTo').value = r ? r.toAddrs : ''; $('fCc').value = r ? (r.ccAddrs || '') : '';
-    $('fSubject').value = r ? r.subjectTpl : DEF_SUBJECT; $('fBody').value = r ? r.bodyTpl : DEF_BODY;
-    daysHint();
-    $('maForm').classList.remove('hidden'); $('maForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('fName').focus();
+    $('fSubject').value = r ? r.subjectTpl : DEF[k][0]; $('fBody').value = r ? r.bodyTpl : DEF[k][1];
+    $('fMinCount').value = r && r.minCount != null ? r.minCount : 1;
+    $('fMinDays').value = r && r.minDays != null ? r.minDays : 7;
+    $('fToMode').value = r && r.toMode === 'FIXED' ? 'FIXED' : 'SELF';
+    chkRender(k, r ? (CHK[k] && r[CHK[k][3]]) : null);
+    renderPh(k); kindSync();
+    $('maForm').classList.remove('hidden'); $('maForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); (r ? $('fName') : $('fKind')).focus();
   }
   const closeForm = () => { st.editId = null; $('maForm').classList.add('hidden'); };
   $('maAddBtn').onclick = () => openForm(null);
@@ -347,17 +410,26 @@
   $('fPh').onmousedown = (e) => { if (e.target.closest('.ma-ph-btn')) e.preventDefault(); };
   $('maFormEl').onsubmit = async (e) => {
     e.preventDefault(); if (!isAdmin) return;
+    const k = kindOf(), man = isManual(k), self = man && $('fToMode').value === 'SELF';
     const days = $('fDays').value.trim();
-    if (!$('fName').value.trim() || !$('fSubject').value.trim() || !$('fBody').value.trim() || days === '' || !$('fTime').value) {
-      toast('규칙 이름·조건·보내는 시각·제목·본문을 입력해 주세요.', 'error'); return;
+    if (!$('fName').value.trim() || !$('fSubject').value.trim() || !$('fBody').value.trim() || (!man && (days === '' || !$('fTime').value))) {
+      toast(man ? '규칙 이름·제목·본문을 입력해 주세요.' : '규칙 이름·조건·보내는 시각·제목·본문을 입력해 주세요.', 'error'); return;
     }
-    // 받는 사람이 없으면 꺼진 상태로만 저장 (나중에 받는 사람을 넣고 켬)
-    const noTo = !st.editAi && !$('fTo').value.trim();
-    const curUse = st.editId ? (st.d.rules.find(x => x.mailRuleId === st.editId)?.useYn || 'Y') : 'Y';
-    const n = parseInt(days, 10);
+    const n = man ? 0 : parseInt(days, 10);
     if (isNaN(n) || n < 0 || n > 90) { toast('일수는 0~90 사이로 입력해 주세요.', 'error'); $('fDays').focus(); return; }
-    const body = { ruleName: $('fName').value.trim(), offsetDays: n * +$('fDir').value, sendTime: $('fTime').value.slice(0, 5),
-      toAddrs: $('fTo').value.trim(), ccAddrs: $('fCc').value.trim(), subjectTpl: $('fSubject').value.trim(), bodyTpl: $('fBody').value, useYn: noTo ? 'N' : curUse };
+    const picks = [...document.querySelectorAll('#fChks input:checked')].map(x => x.value);
+    if (man && CHK[k] && !picks.length) { toast(`${CHK[k][0]}을(를) 1개 이상 골라 주세요.`, 'error'); return; }
+    const minCount = parseInt($('fMinCount').value, 10), minDays = parseInt($('fMinDays').value, 10);
+    if (man && !$('fMinCountWrap').classList.contains('hidden') && !(minCount >= 1)) { toast('건 수는 1 이상으로 입력해 주세요.', 'error'); $('fMinCount').focus(); return; }
+    if (k === 'PI_OFFLINE' && !(minDays >= 0)) { toast('미접속 일수는 0 이상으로 입력해 주세요.', 'error'); $('fMinDays').focus(); return; }
+    // 받는 사람이 없으면 꺼진 상태로만 저장 (나중에 받는 사람을 넣고 켬) · 본인에게 보내는 규칙은 받는 사람 칸을 쓰지 않음
+    const noTo = !self && !$('fTo').value.trim();
+    const curUse = st.editId ? (st.d.rules.find(x => x.mailRuleId === st.editId)?.useYn || 'Y') : 'Y';
+    const body = { ruleName: $('fName').value.trim(), offsetDays: n * +$('fDir').value, sendTime: ($('fTime').value || '11:00').slice(0, 5),
+      toAddrs: self ? '' : $('fTo').value.trim(), ccAddrs: $('fCc').value.trim(), subjectTpl: $('fSubject').value.trim(), bodyTpl: $('fBody').value,
+      useYn: noTo ? 'N' : curUse, targetKind: k, toMode: man ? $('fToMode').value : 'FIXED',
+      minCount: ['KAKAO_UNAPPROVED', 'USB_UNREG', 'AI_RISK'].includes(k) ? minCount : null, minDays: k === 'PI_OFFLINE' ? minDays : null,
+      riskLevels: k === 'AI_RISK' ? picks.join(',') : null, actionFilter: k === 'USB_UNREG' || k === 'PI_OFFLINE' ? picks.join(',') : null };
     $('fSave').disabled = true;
     try {
       await api(st.editId ? `/dlp-leak/mail-rules/${st.editId}` : '/dlp-leak/mail-rules', { method: st.editId ? 'PUT' : 'POST', body });
@@ -370,8 +442,8 @@
     const t = e.target.closest('.ma-toggle'); if (!t || !isAdmin) return;
     const r = st.d.rules.find(x => x.mailRuleId === +t.dataset.id); if (!r) return;
     const on = t.checked;
-    const ai = r.kind === 'AI_HIGH';
-    if (on && !ai && !r.toAddrs) { toast('받는 사람이 없어 켤 수 없습니다. [수정]에서 받는 사람을 넣은 뒤 켜 주세요.', 'error'); t.checked = false; return; }
+    const ai = r.manual;
+    if (on && !(ai && r.toMode === 'SELF') && !r.toAddrs) { toast('받는 사람이 없어 켤 수 없습니다. [수정]에서 받는 사람을 넣은 뒤 켜 주세요.', 'error'); t.checked = false; return; }
     t.disabled = true;
     try {
       await api(`/dlp-leak/mail-rules/${r.mailRuleId}`, { method: 'PUT', body: { ruleName: r.ruleName, offsetDays: r.offsetDays, sendTime: r.sendTime,
@@ -382,7 +454,8 @@
     } catch (err) { toast(err.message, 'error'); t.checked = !on; t.disabled = false; }
   };
   $('maRuleBody').onclick = async (e) => {
-    if (e.target.closest('.ma-ai-send')) { SECLOG_AI_MAIL.open({ ym: sessionStorage.getItem('seclog_dlp_ym') || SECLOG.reviewYm(), onDone: () => { loadRules(); loadLogs(); } }); return; }
+    const snd = e.target.closest('.ma-ai-send');
+    if (snd) { SECLOG_AI_MAIL.open({ ruleId: +snd.dataset.id, ym: sessionStorage.getItem('seclog_dlp_ym') || SECLOG.reviewYm(), onDone: () => { loadRules(); loadLogs(); } }); return; }
     const ed = e.target.closest('.ma-edit');
     if (ed) { openForm(st.d.rules.find(r => r.mailRuleId === +ed.dataset.id)); return; }
     const run = e.target.closest('.ma-run');

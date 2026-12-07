@@ -497,13 +497,15 @@
 | POST | `/dlp-leak/mail-server/test-connection` | [연결 확인] 요청 본문(지금 입력값, 저장 안 함)으로 접속·로그인만 확인 → `{ "result": "연결 확인 성공 - …", "ok": true }` (실패도 200 + `ok:false` + 사유·확인할 점) | ADMIN |
 | POST | `/dlp-leak/mail-server/test-mail` | [테스트 메일 보내기] 요청 본문 + `testTo`(회사 메일 1곳)로 시험 메일 → `{ "result": "테스트 메일 보냄 - …", "ok": true }` (회사 밖 주소는 400) | ADMIN |
 | GET | `/dlp-leak/mail-rules` | **메일 알림 규칙** 목록 (메일 서버 설정 여부 `smtpReady`·보내는 주소, 자리표시 안내 `placeholders`, 규칙별 보내는 날 `offsetText`·보내는 시각·받는 사람·참조·제목·본문·사용 여부·마지막 실행·보낼 대기·보냄·실패 수) | ADMIN, MANAGER, USER |
-| POST | `/dlp-leak/mail-rules` | 규칙 추가 `{ "ruleName": "…", "offsetDays": 1, "sendTime": "11:00", "toAddrs": "a@x.com, b@x.com", "ccAddrs": "", "subjectTpl": "[DLP] … {부서} {이름}", "bodyTpl": "…", "useYn": "Y" }` (일수 -90~90, 주소 최대 20개, 규칙 최대 20개, 보내기 시작일 = 만든 날, **받는 사람·참조 = 회사 메일(`SECLOG_MAIL_ALLOWED_DOMAINS`)만 — 회사 밖 주소 400**, 받는 사람이 비어 있으면 `useYn: "N"` 으로만 저장 가능) | ADMIN |
+| POST | `/dlp-leak/mail-rules` | 규칙 추가 `{ "ruleName": "…", "targetKind": "KAKAO_END", "offsetDays": 1, "sendTime": "11:00", "toAddrs": "a@x.com, b@x.com", "ccAddrs": "", "subjectTpl": "[DLP] … {부서} {이름}", "bodyTpl": "…", "useYn": "Y" }` (일수 -90~90, 주소 최대 20개, 규칙 최대 20개, 보내기 시작일 = 만든 날, **받는 사람·참조 = 회사 메일(`SECLOG_MAIL_ALLOWED_DOMAINS`)만 — 회사 밖 주소 400**, 받는 사람이 비어 있으면 `useYn: "N"` 으로만 저장 가능) | ADMIN |
 | PUT | `/dlp-leak/mail-rules/{id}` | 규칙 수정 (보내는 시각을 바꾸면 서버 재시작 없이 바로 적용) | ADMIN |
 | DELETE | `/dlp-leak/mail-rules/{id}` | 규칙 소프트 삭제 (보낸 기록은 남김) | ADMIN |
 | GET | `/dlp-leak/ai-mail/preview?targetYm=YYYYMM` | **생성형 AI 위험도 상 알림** 보내기 전 미리보기 — 고른 달 보고서 06 상위 10명 중 위험도 '상'(직접 지정 우선, 없으면 자동 제안), 사람마다 본인 주소(아이디@회사 메일 도메인 첫 번째, 아이디에 @ 있으면 그대로)·주소를 못 만든 이유·채운 제목·본문·이 달 보낸 횟수 | ADMIN |
 | POST | `/dlp-leak/ai-mail/send` | 고른 사람 본인에게 1명당 1통 보내기 `{ "targetYm": "202610", "userKeys": ["kimhd"], "toAddrs": { "kimhd": "kim.hd@회사.co.kr" } }` (최대 10명, `toAddrs` = 창에서 직접 입력한 주소 — 형식·회사 도메인 검사 후 사람별로 저장, 자동 주소와 같으면 저장 값 지움, 없으면 저장된 주소 → 아이디@회사 메일 도메인, 보내는 순간 다시 계산해 '상'이 아니면 건너뜀, 다시 보내기 가능, 회사 밖 주소·아이디 없음은 실패로 기록). 응답 `{ result }` (예: '[2026-10] 보냄 1명 · 실패 1명 (…)') | ADMIN |
 | DELETE | `/dlp-leak/ai-mail/addr?userKey=` | 생성형 AI 위험도 상 알림 — 사람별로 저장한 주소 지우기(소프트 삭제, 다음부터 아이디@회사 메일 도메인, 아이디 없으면 빈 칸). 저장 주소 없으면 400 | ADMIN |
 | POST | `/dlp-leak/mail-rules/{id}/run` | [지금 보내기] — 보내는 날이 된 사람 중 아직 안 보낸 사람에게 바로 보냄(사용 안 함이어도 실행). **신청 종료일이 같은 사람은 메일 1통**. 응답 `{ result }` (예: '보냄 2통 (4명)') | ADMIN |
+| GET | `/dlp-leak/mail-rules/{id}/preview?targetYm=YYYYMM` | **직접 보내는 메일 규칙** 보내기 전 미리보기 — 규칙의 대상 종류(카카오톡 미승인 02 / USB 미등록 01 / 장기 미접속 04 / 생성형 AI 위험도 06)·조건에 맞는 사람, 받는 사람(본인 또는 규칙 주소)·채운 제목·본문·이 달 보낸 횟수. 자동 규칙이면 400 | ADMIN |
+| POST | `/dlp-leak/mail-rules/{id}/send` | 직접 보내는 메일 규칙 — 고른 사람 1명당 1통 보내기 `{ "targetYm": "202610", "userKeys": [...], "toAddrs": {...} }` (최대 100명, 규칙이 꺼져 있으면 400, 보내는 순간 조건 다시 계산, 기록 = `sec_log_dlp_ai_mail_log`) | ADMIN |
 | GET | `/dlp-leak/mail-logs?ruleId=` | 보낸 기록 (최근 300건, 규칙으로 거르기) | ADMIN, MANAGER, USER |
 | GET | `/dlp-leak/orgs` | 사업부·부서 목록 `[ { orgId, orgName, useYn, usedCount(승인 대장 건수), depts: [ { orgId, orgName, useYn, usedCount } ] } ]` (사용 안 함 포함, 이름순) | ADMIN, MANAGER, USER |
 | POST | `/dlp-leak/orgs` | 사업부 추가 `{ "orgName": "영업사업부" }` / 부서 추가 `{ "parentOrgId": 1, "orgName": "영업팀" }` (같은 사업부 안 이름 중복 = 409) | ADMIN |
@@ -695,6 +697,7 @@ core의 역할(`core_user_role`)을 그대로 사용합니다. 정보보안담�
 | 21 | `21_dlp_mail_server.sql` | DLP 관리 > 메일 알림 관리 > **메일 서버 설정**: 테이블 1개(`sec_log_dlp_mail_server`, 1행, FK 없음). 관리자가 화면에서 메일 서버(SMTP) 주소·포트·암호화·로그인·보내는 주소·회사 메일 도메인을 등록, 비밀번호는 암호화 저장. 기본 데이터 없음. **앱 배포 전에 먼저 적용** (없으면 메일 서버 설정 조회·저장이 실패) | 가능 (`CREATE TABLE IF NOT EXISTS`) |
 | 22 | `22_dlp_ai_mail.sql` | DLP 관리 > 메일 알림 관리 > **생성형 AI 위험도 상 알림**(수동 전용): 테이블 1개(`sec_log_dlp_ai_mail_log`, 보낼 때마다 1행, FK = 모듈 테이블 `sec_log_dlp_mail_rule` 만) + 규칙 1개(`RULE_KEY = AI_HIGH`, 사용 여부 N, 기본 제목·본문). **앱 배포 전에 먼저 적용** (없으면 메일 알림 규칙 목록 조회가 실패, 규칙이 없으면 [메일 보내기] 창에 '22 적용 필요' 표시) | 가능 (`CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE` + UK, 화면에서 바꾼 규칙은 덮어쓰지 않음) |
 | 23 | `23_dlp_user_mail_addr.sql` | 생성형 AI 위험도 상 알림의 **사람별 메일 주소**: 테이블 1개(`sec_log_dlp_user_mail_addr`, 사용자 키당 1행, FK 없음). [메일 보내기] 창에서 받는 사람 주소를 직접 고쳐 보내면 저장, 다음에 창을 열면 먼저 채움(회사 메일 도메인 주소만). 기본 데이터 없음. **앱 배포 전에 먼저 적용** (없으면 [메일 보내기] 창 조회·보내기가 실패) | 가능 (`CREATE TABLE IF NOT EXISTS`) |
+| 24 | `24_dlp_mail_rule_cond.sql` | 메일 알림 규칙별 **대상 종류·조건**: 테이블 1개(`sec_log_dlp_mail_rule_cond`, 규칙 1개당 1행, FK = 모듈 표 `sec_log_dlp_mail_rule` 만). 이미 있는 규칙은 조건 행을 채움(AI_HIGH = 생성형 AI 위험도 '상' 본인, 그 밖 = 카카오톡 승인 종료). **적용 전에는 '카카오톡 승인 종료' 규칙만 만들 수 있고 나머지는 예전처럼 동작** | 가능 (`CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE`) |
 
 ```bash
 mysql -u <user> -p <database> < sql/module-security_log/01_schema.sql
@@ -720,6 +723,7 @@ mysql -u <user> -p <database> < sql/module-security_log/20_dlp_org.sql
 mysql -u <user> -p <database> < sql/module-security_log/21_dlp_mail_server.sql
 mysql -u <user> -p <database> < sql/module-security_log/22_dlp_ai_mail.sql
 mysql -u <user> -p <database> < sql/module-security_log/23_dlp_user_mail_addr.sql
+mysql -u <user> -p <database> < sql/module-security_log/24_dlp_mail_rule_cond.sql
 ```
 
 **DLP 전용 룰 (`04`)**
@@ -873,6 +877,7 @@ sql/module-security_log/
 ├── 21_dlp_mail_server.sql
 ├── 22_dlp_ai_mail.sql
 ├── 23_dlp_user_mail_addr.sql
+├── 24_dlp_mail_rule_cond.sql
 └── README.md
 ```
 
@@ -1041,6 +1046,7 @@ sql/module-security_log/
 - (추가분) 보고서 작성 > 02 미승인 사용자: 사전승인 칸 아래 **'승인 기간 밖 사용 N일 (대장 …)' 문구를 누르면 그 줄 아래에 승인 기간 밖 로그만 펼침** (발생 일시·컴퓨터 이름·대응 행동·내용·파일 목록·원본 행, 'N일 · N줄 · 대장 기간' 표시, 다시 누르거나 [접기]로 닫음, 처음 펼칠 때만 불러옴, 최대 500줄, [재검토] 때 다시 불러옴). 새 API `GET /dlp-leak/kakao-outside-events` (조회 권한 = 보고서 보기와 같음) + 응답 DTO `DlpKakaoOutsideEventResponse` 추가 → **엔드포인트 78개 → 79개**. 판정 기준은 보고서 02와 같은 함수(부서+이름 매칭, 신청 기간) 사용. DB·SQL 변경 없음, Entity 변경 없음
 - (추가분) 보고서 작성 > 02 미승인 사용자 **'건 수' = 승인 기간 밖에 쓴 날의 로그 수**로 변경 (승인 대장에 없거나 다른 부서로만 있으면 그 달 전체 로그 수). PPT 02의 '건 수'와 '합계'도 같은 숫자. 표는 **건 수 많은 순**(같으면 부서·이름 순). '건 수' 머리글 오른쪽에 ⓘ 정보 아이콘 추가, 마우스를 올리거나 키보드로 고르면 메일 설정 화면과 같은 검은 말풍선(.ms-tip)으로 '승인 기간 밖 로그 수' 표시 (표 감싸개와, 칸 너비를 조절한 표(rp-colfix)의 머리글 칸이 말풍선을 자르지 않게 처리). DB·SQL·API 변경 없음 (엔드포인트 79개 그대로)
 - (추가분) 보고서 작성 > 04 Privacy-I 장기 미접속: 위쪽 숫자 칸 **5칸 → 4칸** (장기 미접속 (7일 이상) / **활성화 완료** / **휴직 및 퇴사**(휴직+퇴사 합계) / 미조치 및 보류(미조치+보류+미선택)). 조치 구분 선택지 **활성화 완료 / 휴직 / 퇴사 / 미조치 / 보류** 5개로 변경 (서버 검사도 같은 5개만 받음). PPT 장기 미접속 장 카드도 같은 4칸. 이미 저장된 예전 값은 DB를 고치지 않고 처리: '조치완료' → '활성화 완료'로 보이고 셈(다음 저장 때 새 이름으로 저장), '휴직 및 퇴사' → 휴직 및 퇴사 칸에 셈('다시 선택 필요' 빨간 안내 삭제), '미조치 및 보류' → 미조치 및 보류 칸에 셈, 목록에는 '(예전 값)' 표시(다시 선택 안내 없음). 응답 DTO `PrivacyiList` 의 `leave`·`quit`·`reselect` → `leaveQuit` 하나로 바꿈. DB·SQL 변경 없음, API 개수 변경 없음 (엔드포인트 79개 그대로)
+- (추가분) DLP 관리 > 메일 알림 관리 — **[규칙 추가]에서 대상 종류를 골라 규칙을 직접 만들기**: `24_dlp_mail_rule_cond.sql` 추가(테이블 1개 `sec_log_dlp_mail_rule_cond`, 모든 컬럼 COMMENT, 재실행 가능, DROP/TRUNCATE/DELETE/ALTER 없음, core FK 없음). 대상 종류 6개 — 자동: ① 카카오톡 승인 종료(신청 종료일 ± N일, 기존) ② 카카오톡 승인 시작(신청 시작일 ± N일, 시작일이 같은 사람 = 1통) / 직접 [메일 보내기]: ③ 카카오톡 미승인(보고서 02, 건 수 N건 이상) ④ USB 미등록(보고서 01, 승인 여부·건 수) ⑤ 장기 미접속(보고서 04, 미접속 N일 이상·조치 구분, 예전 값 '미조치 및 보류'·'휴직 및 퇴사'는 둘 중 하나를 고르면 포함) ⑥ 생성형 AI 위험도(보고서 06, 위험도·건 수). 직접 보내는 종류는 받는 사람 = 본인(기본, 아이디@회사 메일, 23번 사람별 주소 사용) 또는 정한 주소, 1명당 1통, 켜져 있을 때만 보냄, 보낸 기록은 22번 `sec_log_dlp_ai_mail_log`에 함께 남김(RISK 칸 = 위험도, 다른 종류는 '-'). 종류별 기본 제목·본문·자리표시 제공, 대상 종류는 만든 뒤 바꿀 수 없음(조건·받는 사람·제목·본문은 수정 가능), 기존 2개 규칙은 그대로 동작(보고서 06 [메일 보내기] 예전 API 유지). Entity `SecLogDlpMailRuleCond` + Repository 추가, 새 API 2개(`GET /dlp-leak/mail-rules/{id}/preview`, `POST /dlp-leak/mail-rules/{id}/send`) → **엔드포인트 79개 → 81개**. 화면: 규칙 표 '조건' 칸에 종류별 조건 한 줄, 직접 보내기 규칙에 [메일 보내기] 버튼, 공통 [메일 보내기] 창이 규칙에 맞게 제목·머리글·안내를 바꿈. **개발서버 적용 순서: 22 → 23 → 24 → 앱 배포**
 
 | 번호 | 검수 항목 | 결과 | 비고 |
 |---|---|---|---|
@@ -1063,7 +1069,7 @@ sql/module-security_log/
 | 17 | SQL에 무조건 DELETE가 없는가? | 통과 | DELETE 문 없음 |
 | 18 | SQL에 ALTER TABLE DROP COLUMN이 없는가? | 통과 | `03`·`07`·`08` 의 ALTER 는 모두 `ADD COLUMN IF NOT EXISTS` |
 | 19 | core_user, core_menu, core_role 등 core 테이블에 FK를 생성하지 않았는가? | 통과 | SQL 파일의 FK 모두 업무 테이블 간 (information_schema 확인, core 참조 0건, `sec_log_rule_run`·`sec_log_pii_download` 는 sec_log_upload 만, `sec_log_dlp_leak_file`·`sec_log_dlp_leak_event` 는 sec_log_dlp_leak_upload 만 참조, `sec_log_dlp_kakao_approval` 은 FK 없음, `sec_log_dlp_mail_send_log` 는 sec_log_dlp_mail_rule·sec_log_dlp_kakao_approval 만 참조) |
-| 20 | Controller 응답이 ApiResponse<T>로 감싸져 있는가? | 통과 | 79개 엔드포인트 전체 (파일·엑셀은 Base64) |
+| 20 | Controller 응답이 ApiResponse<T>로 감싸져 있는가? | 통과 | 81개 엔드포인트 전체 (파일·엑셀은 Base64) |
 | 21 | Entity를 Controller에서 직접 반환하지 않는가? | 통과 | `from(Entity)` Response DTO 변환 |
 | 22 | RuntimeException, IllegalArgumentException을 직접 throw하지 않는가? | 통과 | 엔진 내부 private 정규식 타임아웃 신호 클래스는 외부로 전파되지 않음 |
 | 23 | ddl-auto에 의존하지 않고 SQL DDL을 제공했는가? | 통과 | |
