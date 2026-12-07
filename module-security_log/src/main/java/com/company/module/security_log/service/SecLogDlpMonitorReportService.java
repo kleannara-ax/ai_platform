@@ -67,6 +67,9 @@ public class SecLogDlpMonitorReportService {
     public static final String S_REINSTALL = "PI_REINSTALL";
     public static final String S_OFFLINE = "PI_OFFLINE";
     public static final String S_AI = "AI_USER";
+    /** 생성형 AI 보안 위험도 키워드 (표지) - ITEM_KEY '중'/'하', VALUE2 쉼표 구분 키워드. '상' = 표지 회사 식별 단어. 그 달까지 마지막 저장 값을 이어서 씀 */
+    public static final String S_RISK_KW = "RISK_KEYWORD";
+    static final List<String> RISK_KW_KEYS = List.of("중", "하");
     public static final String KIND_REINSTALL = "REINSTALL";
     public static final String KIND_OFFLINE = "OFFLINE";
     /** Privacy-I Agent 현황 파일 1개 = 재설치(설치 일시) + 장기 미접속(미접속일) 함께 */
@@ -84,7 +87,7 @@ public class SecLogDlpMonitorReportService {
      *  '휴직 및 퇴사' → 휴직 및 퇴사 칸, '미조치 및 보류' → 미조치 및 보류 칸에 셈 */
     public static final List<String> OFFLINE_LEGACY = List.of("휴직 및 퇴사", "미조치 및 보류", OFFLINE_OLD_DONE);
     public static final List<String> RISKS = List.of("상", "중", "하");
-    private static final Set<String> SECTIONS = Set.of(S_USB, S_KAKAO, S_HEAD, S_REINSTALL, S_OFFLINE, S_AI, S_DIV_ORDER, S_DEPT_ORDER);
+    private static final Set<String> SECTIONS = Set.of(S_USB, S_KAKAO, S_HEAD, S_REINSTALL, S_OFFLINE, S_AI, S_DIV_ORDER, S_DEPT_ORDER, S_RISK_KW);
 
     private static final int TOP = 10;
     private static final int LONG_OFFLINE_DAYS = 7;
@@ -99,7 +102,7 @@ public class SecLogDlpMonitorReportService {
     /** 카카오톡 사용 판정: 대응 행동에 이 글자가 있어야 함 (허용(정책)·허용(예외) 등 모두) */
     static final String KAKAO_ACTION = "허용";
     private static final Pattern FILE_SIZE_SUFFIX = Pattern.compile("\\s*\\([0-9.,]+\\s*[KMGT]?B\\)\\s*$", Pattern.CASE_INSENSITIVE);
-    /** 업무 관련 단어 (파일 이름에 있으면 '중' 제안 · 확장자는 보지 않음) */
+    /** 처음 '중' 키워드 (저장한 적이 없을 때 표지에 미리 채움) */
     private static final Pattern WORK_WORDS = Pattern.compile(
             "보고|계획|기획|매출|실적|예산|정산|마감|견적|계약|발주|제안|회의|업무|프로젝트|설계|사양|품의|결재|고객|거래|단가|원가|재고|인사|급여|교육|점검|분석|현황|자료|양식|명단|리스트|report|plan|budget|sales|contract|invoice|project|spec|meeting",
             Pattern.CASE_INSENSITIVE);
@@ -133,7 +136,7 @@ public class SecLogDlpMonitorReportService {
                 .kakao(kakao(targetYm, events, items))
                 .reinstall(privacyi(targetYm, KIND_REINSTALL, items))
                 .offline(privacyi(targetYm, KIND_OFFLINE, items))
-                .ai(ai(events, items, cover.getCompanyKeywords()))
+                .ai(ai(events, items, cover))
                 .aiCatalogSize(GenAiCatalog.size())
                 .build();
     }
@@ -170,8 +173,25 @@ public class SecLogDlpMonitorReportService {
                 .targetSystem(r != null && r.getTargetSystem() != null ? r.getTargetSystem() : "DLP (Privacy-I)")
                 .writerDept(r != null ? r.getWriterDept() : null)
                 .companyKeywords(r != null ? r.getCompanyKeywords() : null)
+                .midKeywords(riskKeywords(ym, "중"))
+                .lowKeywords(riskKeywords(ym, "하"))
                 .carriedOver(carried)
                 .build();
+    }
+
+    /** 처음 '중' 키워드 = 기본 업무 단어 */
+    static String defaultMidKeywords() {
+        return String.join(", ", WORK_WORDS.pattern().split("\\|"));
+    }
+
+    /** 보안 위험도 키워드 '중'/'하' - 그 달까지 마지막으로 저장한 값 (한 번도 저장 안 했으면 중 = 기본 업무 단어, 하 = 빈 값) */
+    private String riskKeywords(String ym, String level) {
+        for (SecLogDlpReportItem i : itemRepository.findBySectionAndTargetYmLessThanEqualAndDeletedYnOrderByTargetYmDesc(S_RISK_KW, ym, SecLogConstants.DELETED_N)) {
+            if (level.equals(i.getItemKey())) {
+                return i.getValue2() == null ? "" : i.getValue2();
+            }
+        }
+        return "중".equals(level) ? defaultMidKeywords() : "";
     }
 
     // ---- 3. Removable Drive
@@ -490,7 +510,7 @@ public class SecLogDlpMonitorReportService {
     }
 
     // ---- 7·8. 생성형 AI
-    private DlpReportDataResponse.Ai ai(List<SecLogDlpLeakEvent> events, Map<String, SecLogDlpReportItem> items, String companyKeywords) {
+    private DlpReportDataResponse.Ai ai(List<SecLogDlpLeakEvent> events, Map<String, SecLogDlpReportItem> items, DlpReportDataResponse.Cover cover) {
         Map<String, Long> svc = new LinkedHashMap<>();
         Map<String, Map<String, Long>> dept = new LinkedHashMap<>();
         Map<String, long[]> userCnt = new LinkedHashMap<>();
@@ -521,7 +541,7 @@ public class SecLogDlpMonitorReportService {
                 .limit(TOP)
                 .forEach(en -> depts.add(DlpReportDataResponse.AiDeptRow.builder().rank(depts.size() + 1).deptName(en.getKey())
                         .count(sum(en.getValue())).mainService(top(en.getValue())).build()));
-        List<String> kw = keywords(companyKeywords);
+        RiskKw kw = new RiskKw(keywords(cover.getCompanyKeywords()), keywords(cover.getMidKeywords()), keywords(cover.getLowKeywords()));
         // 순위: 건 수 많은 순 → 같으면 보안 위험도 높은 순(상 > 중 > 하, 직접 고른 값 우선) → 같으면 사람 구분 값 순, 10명에서 자름
         Map<String, Integer> riskRank = new HashMap<>();
         for (String k : userCnt.keySet()) {
@@ -554,50 +574,43 @@ public class SecLogDlpMonitorReportService {
         return DlpReportDataResponse.Ai.builder().eventCount(ev).services(services).depts(depts).users(users).build();
     }
 
-    /**
-     * 보안 위험도 자동 제안 (파일 이름 기준, 확장자는 보지 않음)
-     * <ul>
-     *   <li>상 = 이름에 회사 식별 단어(표지 '회사 식별 단어')</li>
-     *   <li>중 = 이름에 업무 단어 (보고·계획·매출·고객·명단 등)</li>
-     *   <li>하 = 그 밖 = 회사 자료가 아닌 개인 파일로 봄</li>
-     * </ul>
-     */
-    static String[] suggestRisk(List<String> files, List<String> companyWords) {
-        for (String f : files) {
-            String w = companyWord(f, companyWords);
-            if (w != null) {
-                return new String[]{"상", "파일 이름에 회사 식별 단어 '" + w + "' (" + f + ")"};
-            }
-        }
-        for (String f : files) {
-            String w = workWord(f);
-            if (w != null) {
-                return new String[]{"중", "파일 이름에 업무 단어 '" + w + "' (" + f + ")"};
-            }
-        }
-        return new String[]{"하", files.isEmpty() ? "파일 정보 없음" : "개인 파일로 보임 - 회사 식별 단어·업무 단어 없음 (" + files.get(0) + ")"};
+    /** 보안 위험도 키워드 (상 = 표지 회사 식별 단어, 중·하 = 표지 위험도 키워드) */
+    record RiskKw(List<String> high, List<String> mid, List<String> low) {
     }
 
-    /** 파일 순서 = 보안 위험도 근거 먼저: 회사 식별 단어 → 업무 단어 → 개인 파일 (같은 묶음 안은 올린 순서) - PPT 06·메일 {주요파일} 용 */
-    static List<String> byRisk(List<String> files, List<String> companyWords) {
+    /**
+     * 보안 위험도 자동 제안 (파일 이름에 키워드가 들어 있는지, 확장자는 보지 않음, 영어 대소문자 무시)
+     * 상 키워드 → 중 키워드 → 하 키워드 순으로 보고 높은 쪽 우선, 어느 키워드에도 안 걸리면 '하' (키워드 없음 = 개인 파일로 봄)
+     */
+    static String[] suggestRisk(List<String> files, RiskKw kw) {
+        String[][] lv = {{"상"}, {"중"}, {"하"}};
+        List<List<String>> lists = List.of(kw.high(), kw.mid(), kw.low());
+        for (int n = 0; n < 3; n++) {
+            for (String f : files) {
+                String w = hit(f, lists.get(n));
+                if (w != null) {
+                    return new String[]{lv[n][0], "파일 이름에 " + lv[n][0] + " 키워드 '" + w + "' (" + f + ")"};
+                }
+            }
+        }
+        return new String[]{"하", files.isEmpty() ? "파일 정보 없음" : "키워드 없음 - 개인 파일로 봄 (" + files.get(0) + ")"};
+    }
+
+    /** 파일 순서 = 보안 위험도 근거 먼저: 상 키워드 → 중 키워드 → 하 키워드 → 키워드 없음 (같은 묶음 안은 올린 순서) - PPT 06·메일 {주요파일} 용 */
+    static List<String> byRisk(List<String> files, RiskKw kw) {
         List<String> out = new ArrayList<>(files);
-        out.sort(Comparator.comparingInt(f -> companyWord(f, companyWords) != null ? 0 : workWord(f) != null ? 1 : 2));
+        out.sort(Comparator.comparingInt(f -> hit(f, kw.high()) != null ? 0 : hit(f, kw.mid()) != null ? 1 : hit(f, kw.low()) != null ? 2 : 3));
         return out;
     }
 
-    private static String companyWord(String f, List<String> companyWords) {
+    private static String hit(String f, List<String> words) {
         String lf = f.toLowerCase(Locale.ROOT);
-        for (String w : companyWords) {
+        for (String w : words) {
             if (lf.contains(w.toLowerCase(Locale.ROOT))) {
                 return w;
             }
         }
         return null;
-    }
-
-    private static String workWord(String f) {
-        java.util.regex.Matcher m = WORK_WORDS.matcher(f);
-        return m.find() ? m.group() : null;
     }
 
     /** 파일 목록 → 파일 이름들 (크기 표기 제거) */
@@ -621,7 +634,7 @@ public class SecLogDlpMonitorReportService {
     private static List<String> keywords(String v) {
         List<String> out = new ArrayList<>();
         if (StringUtils.hasText(v)) {
-            for (String p : v.split(",")) {
+            for (String p : v.split("[,\\n]")) {
                 if (!p.trim().isEmpty()) {
                     out.add(p.trim());
                 }
@@ -666,6 +679,9 @@ public class SecLogDlpMonitorReportService {
             String v1 = blank(i.getValue1());
             String v2 = blank(i.getValue2());
             String key = i.getItemKey().trim();
+            if (S_RISK_KW.equals(section) && (!RISK_KW_KEYS.contains(key) || v1 != null)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "보안 위험도 키워드는 '중' 또는 '하' 칸만 저장할 수 있습니다.");
+            }
             SecLogDlpReportItem it = itemRepository.findByTargetYmAndSectionAndItemKey(targetYm, section, key).orElse(null);
             // 예전 값('휴직 및 퇴사'·'미조치 및 보류'·'조치완료')은 이미 저장된 같은 값을 그대로 다시 보낼 때만 허용 (다른 칸 저장 시 오류 방지, 새로 고를 수는 없음)
             boolean keepLegacy = S_OFFLINE.equals(section) && v1 != null && OFFLINE_LEGACY.contains(v1) && it != null && v1.equals(it.getValue1());
@@ -673,7 +689,8 @@ public class SecLogDlpMonitorReportService {
                 checkValue(section, v1);
             }
             if (it == null) {
-                if (v1 == null && v2 == null) {
+                // 위험도 키워드는 비워도 저장 (그 달부터 '없음'으로 이어짐 - 기본 업무 단어로 되돌아가지 않게)
+                if (v1 == null && v2 == null && !S_RISK_KW.equals(section)) {
                     continue;
                 }
                 itemRepository.save(SecLogDlpReportItem.builder().targetYm(targetYm).section(section).itemKey(key)

@@ -36,8 +36,12 @@ public class DlpReportDataResponse {
         private String reportType;
         private String targetSystem;
         private String writerDept;
-        /** 회사 식별 단어 (쉼표 구분) - 보안 위험도 '상' 자동 제안 */
+        /** 회사 식별 단어 = 보안 위험도 '상' 키워드 (쉼표 구분) */
         private String companyKeywords;
+        /** 보안 위험도 '중' 키워드 (쉼표 구분, 그 달까지 마지막 저장 값 - 없으면 기본 업무 단어) */
+        private String midKeywords;
+        /** 보안 위험도 '하' 키워드 (쉼표 구분, 비어 있으면 상·중에 안 걸린 파일은 모두 '하') */
+        private String lowKeywords;
         /** 이 달 값이 없어 이전 달 값을 이어서 보여 줌 */
         private boolean carriedOver;
     }
