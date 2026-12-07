@@ -87,13 +87,13 @@ public class DlpReportDataResponse {
         /** 올린 목록 파일명 (없으면 null) */
         private String fileName;
         private List<PiRow> rows;
-        /** 장기 미접속 분석: 7일 이상 / 조치완료 / 휴직 / 퇴사 / 미조치 및 보류 */
+        /** 장기 미접속 분석 4칸: 7일 이상 / 활성화 완료 / 휴직 및 퇴사 / 미조치 및 보류 */
         private long longOffline;
+        /** 활성화 완료 (예전 '조치완료' 포함) */
         private long actionDone;
-        private long leave;
-        private long quit;
-        /** 예전 값 '휴직 및 퇴사' 로 저장된 줄 (휴직·퇴사 다시 선택 필요, 어느 숫자에도 넣지 않음) */
-        private long reselect;
+        /** 휴직 + 퇴사 (예전 '휴직 및 퇴사' 포함) */
+        private long leaveQuit;
+        /** 미조치 + 보류 + 예전 '미조치 및 보류' + 아직 안 고름 */
         private long pending;
     }
 
@@ -159,7 +159,7 @@ public class DlpReportDataResponse {
         /** 설치 일시 / 최종 오프라인 일시 */
         private String eventAt;
         private Integer offlineDays;
-        /** 조치 구분 (장기 미접속: 조치완료 / 휴직 / 퇴사 / 미조치 및 보류, 예전 값 '휴직 및 퇴사' 는 다시 선택 필요) */
+        /** 조치 구분 (장기 미접속: 활성화 완료 / 휴직 / 퇴사 / 미조치 / 보류, 예전 값 '휴직 및 퇴사'·'미조치 및 보류' 는 그대로) */
         private String value1;
         /** 검토내용 / 조치 내용 */
         private String value2;
