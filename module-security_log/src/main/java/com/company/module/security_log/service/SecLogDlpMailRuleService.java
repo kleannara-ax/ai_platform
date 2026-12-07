@@ -138,7 +138,7 @@ public class SecLogDlpMailRuleService {
         AI_PLACEHOLDERS.put("{건수}", "생성형 AI 업로드 건 수");
         AI_PLACEHOLDERS.put("{위험도}", "보안 위험도 (상)");
         AI_PLACEHOLDERS.put("{판정이유}", "판정 이유 (보고서 06 과 같은 문구)");
-        AI_PLACEHOLDERS.put("{주요파일}", "주요 업로드 파일 이름 (최대 5개)");
+        AI_PLACEHOLDERS.put("{주요파일}", "주요 업로드 파일 이름 (보안 위험도 근거 파일 먼저, 최대 5개)");
         AI_PLACEHOLDERS.put("{사용서비스}", "사용한 생성형 AI 서비스");
     }
 

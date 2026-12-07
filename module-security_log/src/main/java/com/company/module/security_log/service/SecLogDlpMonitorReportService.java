@@ -99,10 +99,7 @@ public class SecLogDlpMonitorReportService {
     /** 카카오톡 사용 판정: 대응 행동에 이 글자가 있어야 함 (허용(정책)·허용(예외) 등 모두) */
     static final String KAKAO_ACTION = "허용";
     private static final Pattern FILE_SIZE_SUFFIX = Pattern.compile("\\s*\\([0-9.,]+\\s*[KMGT]?B\\)\\s*$", Pattern.CASE_INSENSITIVE);
-    /** 업무 문서로 보는 확장자 (보안 위험도 '중' 제안) */
-    private static final Set<String> WORK_EXT = Set.of("xlsx", "xls", "xlsm", "csv", "doc", "docx", "ppt", "pptx", "pdf",
-            "hwp", "hwpx", "txt", "zip", "7z", "sql", "json", "xml", "java", "py", "js", "ts", "dwg");
-    /** 업무 관련 단어 (파일 이름에 있으면 '중' 제안) */
+    /** 업무 관련 단어 (파일 이름에 있으면 '중' 제안 · 확장자는 보지 않음) */
     private static final Pattern WORK_WORDS = Pattern.compile(
             "보고|계획|기획|매출|실적|예산|정산|마감|견적|계약|발주|제안|회의|업무|프로젝트|설계|사양|품의|결재|고객|거래|단가|원가|재고|인사|급여|교육|점검|분석|현황|자료|양식|명단|리스트|report|plan|budget|sales|contract|invoice|project|spec|meeting",
             Pattern.CASE_INSENSITIVE);
@@ -552,33 +549,55 @@ public class SecLogDlpMonitorReportService {
                             .sorted(Map.Entry.<String, Long>comparingByValue().reversed()).map(Map.Entry::getKey).toList();
                     users.add(DlpReportDataResponse.AiUserRow.builder().itemKey(k).deptName(i[0]).userName(i[1]).userId(i[2])
                             .count(en.getValue()[0]).risk(isManual ? manual : sug[0]).riskSuggested(sug[0]).riskReason(sug[1])
-                            .riskManual(isManual).files(files).services(svcs).build());
+                            .riskManual(isManual).files(files).filesByRisk(byRisk(files, kw)).services(svcs).build());
                 });
         return DlpReportDataResponse.Ai.builder().eventCount(ev).services(services).depts(depts).users(users).build();
     }
 
     /**
-     * 보안 위험도 제안 (사용자 기준)
-     * - 상: 회사명 등 식별정보가 포함된 업무 관련 파일 (파일 이름에 회사 식별 단어)
-     * - 중: 업무 관련 파일이나 회사 식별정보가 없는 경우 (업무 문서 확장자 또는 업무 단어)
-     * - 하: 개인용 또는 회사 업무와 관련성이 낮은 파일 (그 외, 예: 사진·이미지)
+     * 보안 위험도 자동 제안 (파일 이름 기준, 확장자는 보지 않음)
+     * <ul>
+     *   <li>상 = 이름에 회사 식별 단어(표지 '회사 식별 단어')</li>
+     *   <li>중 = 이름에 업무 단어 (보고·계획·매출·고객·명단 등)</li>
+     *   <li>하 = 그 밖 = 회사 자료가 아닌 개인 파일로 봄</li>
+     * </ul>
      */
     static String[] suggestRisk(List<String> files, List<String> companyWords) {
         for (String f : files) {
-            String lf = f.toLowerCase(Locale.ROOT);
-            for (String w : companyWords) {
-                if (lf.contains(w.toLowerCase(Locale.ROOT))) {
-                    return new String[]{"상", "파일 이름에 회사 식별 단어 '" + w + "' (" + f + ")"};
-                }
+            String w = companyWord(f, companyWords);
+            if (w != null) {
+                return new String[]{"상", "파일 이름에 회사 식별 단어 '" + w + "' (" + f + ")"};
             }
         }
         for (String f : files) {
-            String ext = ext(f);
-            if (WORK_EXT.contains(ext) || WORK_WORDS.matcher(f).find()) {
-                return new String[]{"중", "업무 관련 파일로 보임 (" + f + ")"};
+            String w = workWord(f);
+            if (w != null) {
+                return new String[]{"중", "파일 이름에 업무 단어 '" + w + "' (" + f + ")"};
             }
         }
-        return new String[]{"하", files.isEmpty() ? "파일 정보 없음" : "업무 관련성이 낮은 파일로 보임 (" + files.get(0) + ")"};
+        return new String[]{"하", files.isEmpty() ? "파일 정보 없음" : "개인 파일로 보임 - 회사 식별 단어·업무 단어 없음 (" + files.get(0) + ")"};
+    }
+
+    /** 파일 순서 = 보안 위험도 근거 먼저: 회사 식별 단어 → 업무 단어 → 개인 파일 (같은 묶음 안은 올린 순서) - PPT 06·메일 {주요파일} 용 */
+    static List<String> byRisk(List<String> files, List<String> companyWords) {
+        List<String> out = new ArrayList<>(files);
+        out.sort(Comparator.comparingInt(f -> companyWord(f, companyWords) != null ? 0 : workWord(f) != null ? 1 : 2));
+        return out;
+    }
+
+    private static String companyWord(String f, List<String> companyWords) {
+        String lf = f.toLowerCase(Locale.ROOT);
+        for (String w : companyWords) {
+            if (lf.contains(w.toLowerCase(Locale.ROOT))) {
+                return w;
+            }
+        }
+        return null;
+    }
+
+    private static String workWord(String f) {
+        java.util.regex.Matcher m = WORK_WORDS.matcher(f);
+        return m.find() ? m.group() : null;
     }
 
     /** 파일 목록 → 파일 이름들 (크기 표기 제거) */
@@ -597,11 +616,6 @@ public class SecLogDlpMonitorReportService {
             out.add(fileList.trim());
         }
         return out;
-    }
-
-    private static String ext(String f) {
-        int i = f.lastIndexOf('.');
-        return i < 0 ? "" : f.substring(i + 1).toLowerCase(Locale.ROOT).trim();
     }
 
     private static List<String> keywords(String v) {
