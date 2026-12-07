@@ -337,7 +337,8 @@ public class SecLogDlpLeakReportService {
         label(s, "※ 생성형 AI 업로드 파일 내역", "(서비스 이용 빈도 상위 10명)", 40, 72);
         List<String[]> rows = new ArrayList<>();
         for (DlpReportDataResponse.AiUserRow u : a.getUsers()) {
-            List<String> files = u.getFiles();
+            // 보안 위험도 근거 파일 먼저 (회사 식별 단어 → 업무 단어 → 개인 파일), 3개 + '외 N건'
+            List<String> files = u.getFilesByRisk() != null ? u.getFilesByRisk() : u.getFiles();
             String f = files.isEmpty() ? "-" : String.join(", ", files.subList(0, Math.min(3, files.size())))
                     + (files.size() > 3 ? " 외 " + (files.size() - 3) + "건" : "");
             rows.add(new String[]{nz(u.getDeptName()), person(u.getUserName(), null), num(u.getCount()), nz(u.getRisk()),

@@ -198,6 +198,8 @@ public class DlpReportDataResponse {
         /** 사람이 직접 정한 값인지 */
         private boolean riskManual;
         private List<String> files;
+        /** 같은 파일을 보안 위험도 근거 먼저 정렬 (회사 식별 단어 → 업무 단어 → 개인 파일) - PPT 06 · 메일 {주요파일} */
+        private List<String> filesByRisk;
         private List<String> services;
     }
 }

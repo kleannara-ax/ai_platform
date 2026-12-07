@@ -396,7 +396,8 @@ public class SecLogDlpAiMailService {
         v.put("{건수}", String.valueOf(u.getCount()));
         v.put("{위험도}", nz(u.getRisk()));
         v.put("{판정이유}", nz(SecLogDlpLeakReportService.riskWhy(u)));
-        List<String> files = u.getFiles() == null ? List.of() : u.getFiles();
+        // 보안 위험도 근거 파일 먼저 (PPT 06 과 같은 순서), 최대 5개
+        List<String> files = u.getFilesByRisk() != null ? u.getFilesByRisk() : u.getFiles() == null ? List.of() : u.getFiles();
         String f = String.join(", ", files.subList(0, Math.min(MAX_FILES, files.size())))
                 + (files.size() > MAX_FILES ? " 외 " + (files.size() - MAX_FILES) + "개" : "");
         v.put("{주요파일}", nz(f));
