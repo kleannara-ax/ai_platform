@@ -28,6 +28,7 @@ dependencies {
     implementation project(':module-steam-energy')
     implementation project(':module-cckb')
     implementation project(':module-security_log')
+    implementation project(':module-personalinfo')
 
     // MariaDB Driver (런타임)
     runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
