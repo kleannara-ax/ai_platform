@@ -109,18 +109,26 @@
       <tr>${three("cmp")}${three("cur")}${three("eff")}</tr></thead><tbody>${body.join("")}</tbody>`;
   }
 
-  function renderEffect(id, rows, labels, lngMode) {
+  function renderEffect(id, rows, labels, lngMode, combined) {
     const body = rows.map((r) => `<tr class="${r.isSum ? "summary-row" : ""}"><th>${esc(r.label)}</th>`
       + td(r.pP, 0, "cmp", true) + td(r.uP, 3, "cmp") + td(r.gP, 0, "cmp") + td(r.priceP, 1, "cmp") + td(r.fP, 1, "cmp") + td(r.mP, 1, "cmp")
       + td(r.pC, 0, "cur", true) + td(r.uC, 3, "cur") + td(r.gC, 0, "cur") + td(r.priceC, 1, "cur") + td(r.fC, 1, "cur") + td(r.mC, 1, "cur")
-      + td(r.nEff, 1, "eff", true) + td(r.oEff, 1, "eff") + td(r.pEff, 1, "eff") + td(r.totEff, 1, "eff") + "</tr>");
+      + td(r.nEff, 1, "eff", true) + td(r.oEff, 1, "eff") + td(r.pEff, 1, "eff") + td(r.totEff, 1, "eff")
+      + (lngMode ? td(r.bothEff, 1, "ref", true) : "") + "</tr>");
+    if (lngMode && combined) {
+      // 연료비 복합효과 — ③ 합계 + ④ 합계 (엑셀 58행)
+      const five = (g) => blank(g, true) + blank(g) + blank(g) + blank(g) + blank(g);
+      body.push(`<tr class="summary-row"><th>연료비 복합효과</th>` + five("cmp") + td(combined.mP, 1, "cmp") + five("cur") + td(combined.mC, 1, "cur")
+        + td(combined.nEff, 1, "eff", true) + td(combined.oEff, 1, "eff") + td(combined.pEff, 1, "eff") + td(combined.totEff, 1, "eff")
+        + td(combined.bothEff, 1, "ref", true) + "</tr>");
+    }
     const six = (g) => th("생산량<br>(톤)", g, "ms-edge")
       + (lngMode ? th("원단위<br>(㎥/톤)", g) + th("LNG사용량<br>(㎥)", g) + th("LNG단가<br>(원/㎥)", g)
         : th("원단위<br>(스팀톤/톤)", g) + th("스팀사용량<br>(스팀톤)", g) + th("스팀단가<br>(천원/톤)", g))
       + th("연료비<br>(천원/톤)", g) + th("연료비<br>(백만원)", g);
     $(id).innerHTML = `<thead><tr><th rowspan="2">호기</th>
       <th colspan="6" class="ms-g-cmp ms-edge">${esc(labels.cmp)}</th><th colspan="6" class="ms-g-cur ms-edge">${esc(labels.cur)}</th>
-      <th colspan="4" class="ms-g-eff ms-edge">손익효과 (백만원)</th></tr>
+      <th colspan="4" class="ms-g-eff ms-edge">손익효과 (백만원)</th>${lngMode ? `<th rowspan="2" class="ms-g-ref ms-edge">합계<br>(스팀 + LNG)</th>` : ""}</tr>
       <tr>${six("cmp")}${six("cur")}${th("연료비효과", "eff", "ms-edge")}${th("원단위효과", "eff")}${th("단가효과", "eff")}${th("종합효과", "eff")}</tr>
       </thead><tbody>${body.join("")}</tbody>`;
   }
@@ -271,7 +279,7 @@
       renderT1(tables.t1, labels);
       renderT2(tables.t2, labels);
       renderEffect("msT3", tables.t3, labels, false);
-      renderEffect("msT4", tables.t4, labels, true);
+      renderEffect("msT4", tables.t4, labels, true, tables.t4c);
       renderT5(tables.t5, labels);
       renderT6(tables.t6, labels);
 

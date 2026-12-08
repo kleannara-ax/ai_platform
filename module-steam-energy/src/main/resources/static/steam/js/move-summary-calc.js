@@ -1,7 +1,8 @@
 /* ============================================================
    move-summary-calc.js — 운영 최적화 › 연료비 요약 계산 (화면과 떨어진 순수 계산)
 
-   두 달의 값(model)을 받아 에너지 회계비용 › 연료비 요약의 '전월대비 연료비 분석'과 같은 식으로 표 6개를 만든다.
+   두 달의 값(model)을 받아 엑셀 '에너지 회계비용 실적' 의 연료비 요약 시트 '1. 전월대비 연료비 분석'과 같은 식으로 표 6개를 만든다.
+   (식은 엑셀 그대로다 — 시트의 9월 · 10월 값을 넣으면 시트의 계산 칸과 모두 같다: move-summary-calc.test.js 의 엑셀 대조 시험)
      당월    = 운영 최적화가 계산한 값          → planModel(resolved, result)
      비교 월 = 고른 달의 실적(연료비 배분비율 등) → actualModel(src)
 
@@ -166,21 +167,30 @@
     const unit = (model, idx) => (ROWS[idx].sum ? safeDiv(usage(model, idx), prod(model, idx)) : unitOf(model, idx));
     const fuelMan = (model, idx, price) => { const us = usage(model, idx); return fin(us) && fin(price) ? (us * price) / div : null; };
     const fuelTon = (model, idx, price) => { const m = fuelMan(model, idx, price); return m === null ? null : safeDiv(m * 1000, prod(model, idx)); };
+    const sumOf = (values) => { let t = 0, has = false; values.forEach((x) => { if (fin(x)) { t += x; has = true; } }); return has ? t : null; };
     const rows = [];
     ROWS.forEach((r) => {
       const i = r.idx;
-      const pP = prod(cmp, i), uP = unit(cmp, i), gP = usage(cmp, i), fP = fuelTon(cmp, i, priceP), mP = fuelMan(cmp, i, priceP);
-      const pC = prod(cur, i), uC = unit(cur, i), gC = usage(cur, i), fC = fuelTon(cur, i, priceC), mC = fuelMan(cur, i, priceC);
+      const pP = prod(cmp, i), mP = fuelMan(cmp, i, priceP);
+      const pC = prod(cur, i), mC = fuelMan(cur, i, priceC);
+      let uP = unit(cmp, i), gP = usage(cmp, i), fP = fuelTon(cmp, i, priceP), rowPriceP = priceP;
+      let uC = unit(cur, i), gC = usage(cur, i), fC = fuelTon(cur, i, priceC), rowPriceC = priceC;
       let nEff, oEff, pEff;
       if (i === 7) {
-        // 합계는 제지 소계 + 화장지 소계 (식을 합계 줄에 바로 쓰면 맞지 않는다)
+        // 합계 줄 — 엑셀은 생산량 · 연료비(백만원) · 손익효과만 채운다 (스팀 표는 스팀사용량 합도). 원단위 · 단가 · 연료비(천원/톤)는 비워 둔다.
+        // 손익효과는 제지 소계 + 화장지 소계 (N42 = N37 + N41 — 식을 합계 줄에 바로 쓰면 맞지 않는다)
         nEff = add(rows[2].nEff, rows[6].nEff); oEff = add(rows[2].oEff, rows[6].oEff); pEff = add(rows[2].pEff, rows[6].pEff);
+        uP = null; uC = null; fP = null; fC = null; rowPriceP = null; rowPriceC = null;
+        if (lngMode) { gP = null; gC = null; }
       } else {
+        // LNG 표의 소계 줄 연료비(천원/톤)는 호기별 값을 더한 것이다 (엑셀 F51 = SUM(F49:F50), F55 = SUM(F52:F54)).
+        // 스팀 표의 소계는 소계 사용량 × 단가 ÷ 소계 생산량 (F37 = D37 × E37 ÷ B37) — 엑셀 식 그대로 둘이 다르다.
+        if (lngMode && r.sum) { fP = sumOf(r.sum.map((k) => rows[k].fP)); fC = sumOf(r.sum.map((k) => rows[k].fC)); }
         nEff = fin(fP) && fin(fC) && fin(pC) ? ((fP - fC) * pC) / 1000 : null;                              // 연료비효과
         oEff = fin(uP) && fin(uC) && fin(priceP) && fin(pC) ? ((uP - uC) * priceP * pC) / div : null;        // 원단위효과
         pEff = fin(priceP) && fin(priceC) && fin(uC) && fin(pC) ? ((priceP - priceC) * uC * pC) / div : null; // 단가효과
       }
-      rows.push({ idx: i, label: r.label, isSum: !!r.sum, pP, uP, gP, priceP, fP, mP, pC, uC, gC, priceC, fC, mC, nEff, oEff, pEff, totEff: add(oEff, pEff) });
+      rows.push({ idx: i, label: r.label, isSum: !!r.sum, pP, uP, gP, priceP: rowPriceP, fP, mP, pC, uC, gC, priceC: rowPriceC, fC, mC, nEff, oEff, pEff, totEff: add(oEff, pEff) });
     });
     return rows;
   }
@@ -190,6 +200,14 @@
     const steamPriceC = boilerVal(cur, "price", 5), steamPriceP = boilerVal(cmp, "price", 5);
     const t3 = effectTable(cur, cmp, false, steamPriceC, steamPriceP);
     const t4 = effectTable(cur, cmp, true, orNull(cur.lngPrice), orNull(cmp.lngPrice));
+    // ④ 오른쪽 '합계' 열 = 스팀 종합효과 + LNG 종합효과 (엑셀 R49 = Q35 + Q49), 맨 아래 '연료비 복합효과' 줄 = ③ 합계 + ④ 합계 (엑셀 58행)
+    t4.forEach((r, i) => { r.bothEff = add(t3[i].totEff, r.totEff); });
+    const t4c = {
+      mP: add(t3[7].mP, t4[7].mP), mC: add(t3[7].mC, t4[7].mC),
+      nEff: add(t3[7].nEff, t4[7].nEff), oEff: add(t3[7].oEff, t4[7].oEff), pEff: add(t3[7].pEff, t4[7].pEff),
+      totEff: add(t3[7].totEff, t4[7].totEff),
+    };
+    t4c.bothEff = t4c.totEff;
 
     // ① 호기별 총 연료비 손익
     const t1 = [];
@@ -256,7 +274,7 @@
     const a3 = assume("스팀", t3, false), a4 = assume("LNG", t4, true);
     const t6 = { sections: [a3, a4], total: add(a3.sum.fuel, a4.sum.fuel) };
 
-    return { t1, t2, t3, t4, t5, t6 };
+    return { t1, t2, t3, t4, t4c, t5, t6 };
   }
 
   return { ROWS, MACHINE_IDX, BOILER_LABELS, planModel, actualModel, build, machineVal, boilerVal };

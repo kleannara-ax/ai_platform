@@ -2,6 +2,9 @@
  *
  * 실행:  node module-steam-energy/src/test/js/move-summary-calc.test.js
  * (gradle 테스트에는 묶여 있지 않다 — 계산 규칙을 고쳤을 때 손으로 돌린다. Node 18 이상.)
+ *
+ * 기준 자료: "6. 2025년 에너지 회계비용 실적 (10월마감)_20251104.xlsx" 의 연료비 요약(10월) 시트
+ *   '1. 전월대비 연료비 분석' — 시트의 숫자 칸을 fixtures/fuel-summary-2025-10.json 에 옮겨 두었다 (원본 파일은 저장소에 없다).
  */
 "use strict";
 const assert = require("node:assert/strict");
@@ -129,11 +132,23 @@ test("③ · ④ 손익분석 — 원단위효과 + 단가효과 = 연료비효�
   near(t4[3].fC, (74 * 640) / 1000, 1e-9, "LNG 톤당 연료비(천원/톤) = 사용비용 원단위");
   near(t4[3].pEff, ((1200 - 640) * 74 * 660) / 1e6, 1e-9, "LNG 단가효과");
   assert.equal(t4[0].gC, 0);                     // 제지2 는 0
-  [t3, t4].forEach((rows) => rows.forEach((r) => {
-    near(r.totEff, r.nEff, 1e-6, `${r.label} 종합효과 = 연료비효과`);
-  }));
+  // 스팀 표는 모든 줄에서, LNG 표는 호기 줄에서 원단위효과 + 단가효과 = 연료비효과
+  t3.forEach((r) => near(r.totEff, r.nEff, 1e-6, `③ ${r.label} 종합효과 = 연료비효과`));
+  [0, 1, 3, 4, 5].forEach((i) => near(t4[i].totEff, t4[i].nEff, 1e-6, `④ ${t4[i].label} 종합효과 = 연료비효과`));
   near(t3[2].uC, (4400 * 2.2 + 27000 * 1.9) / 31400, 1e-12, "소계 원단위 = 사용량 합 ÷ 생산량 합");
+  near(t3[2].fC, (t3[2].gC * t3[2].priceC) / 31400, 1e-9, "③ 소계 연료비(천원/톤) = 소계 사용량 × 단가 ÷ 소계 생산량");
   near(t3[7].nEff, t3[2].nEff + t3[6].nEff, 1e-9, "합계 효과 = 소계의 합");
+  // LNG 표의 소계 줄 연료비(천원/톤)는 호기별 값을 더한 것 (엑셀 F55 = SUM(F52:F54)) — 연료비효과도 그 값으로 구한다
+  near(t4[6].fC, t4[3].fC + t4[4].fC + t4[5].fC, 1e-9, "④ 화장지 소계 연료비(천원/톤) = 호기별 합");
+  near(t4[6].fP, t4[3].fP + t4[4].fP + t4[5].fP, 1e-9);
+  near(t4[6].nEff, ((t4[6].fP - t4[6].fC) * 3960) / 1000, 1e-9, "④ 화장지 소계 연료비효과");
+  near(t4[6].uC, (660 * 74 + 900 * 52 + 2400 * 64) / 3960, 1e-9, "④ 소계 원단위 = 사용량 합 ÷ 생산량 합");
+  near(t4[7].nEff, t4[2].nEff + t4[6].nEff, 1e-9);
+  // 합계 줄은 원단위 · 단가 · 연료비(천원/톤)를 비운다 (스팀 표는 스팀사용량 합을 보여 주고 LNG 표는 비운다)
+  [t3[7], t4[7]].forEach((r) => { assert.equal(r.uC, null); assert.equal(r.priceC, null); assert.equal(r.fC, null); assert.equal(r.uP, null); assert.equal(r.priceP, null); assert.equal(r.fP, null); });
+  near(t3[7].gC, 4400 * 2.2 + 27000 * 1.9 + 660 * 2.3 + 900 * 2.5 + 2400 * 1.7, 1e-9, "③ 합계 스팀사용량");
+  assert.equal(t4[7].gC, null);
+  near(t4[7].mC, t4[2].mC + t4[6].mC, 1e-9, "④ 합계 연료비(백만원)");
   // ⑤ 는 ③ · ④ 의 소계
   near(t5.sections[0].ps.mC, t3[2].mC, 1e-12); near(t5.sections[1].ts.usageEff, t4[6].oEff, 1e-12);
   near(t5.total.mC, t3[2].mC + t3[6].mC + t4[2].mC + t4[6].mC, 1e-9);
@@ -206,6 +221,72 @@ test("당월 — 운영 최적화 결과를 그대로 옮긴다 (연료비 합�
   assert.equal(nm.meta.hasPlan, false);
   assert.equal(nm.fuel[1], null);
   assert.equal(calc.build(nm, model()).t1[7].fuelC, null);
+});
+
+test("엑셀 연료비 요약(10월) 시트와 같은 값 — 시트의 9월 · 10월 값을 넣으면 계산 칸이 모두 같다", () => {
+  const X = require(path.join(__dirname, "fixtures/fuel-summary-2025-10.json"));
+  const v = (addr) => (typeof X[addr] === "number" ? X[addr] : null);
+  const MR = { 0: 7, 1: 8, 3: 10, 4: 11, 5: 12 };     // ① 호기 줄
+  const SR = { 0: 35, 1: 36, 3: 38, 4: 39, 5: 40 };    // ③ 호기 줄
+  const LR = { 0: 49, 1: 50, 3: 52, 4: 53, 5: 54 };    // ④ 호기 줄
+  // 입력 칸만 읽어 한 달 값을 만든다: 생산량 · 총연료비용(①), 보일러 스팀량 · 단가 · 운영비 · 공정 LNG(②), 스팀 원단위(③), LNG 원단위 · 단가(④)
+  const monthOf = (c) => {
+    const m = { prod: {}, fuel: {}, steamUnit: {}, lngUnit: {}, boiler: [], meta: {} };
+    [0, 1, 3, 4, 5].forEach((i) => {
+      m.prod[i] = v(c.prod + MR[i]); m.fuel[i] = v(c.fuel + MR[i]);
+      m.steamUnit[i] = v(c.unit + SR[i]); m.lngUnit[i] = i === 0 ? 0 : v(c.unit + LR[i]);
+    });
+    for (let b = 0; b < 5; b += 1) m.boiler.push({ usage: v(c.bUse + (20 + b)), price: v(c.bPrice + (20 + b)), cost: v(c.bCost + (20 + b)) });
+    m.procLngCost = v(c.bCost + 26); m.lngPrice = v(c.lngPrice + 49);
+    return m;
+  };
+  const sep = monthOf({ prod: "B", fuel: "D", unit: "C", bUse: "C", bPrice: "D", bCost: "E", lngPrice: "E" });
+  const oct = monthOf({ prod: "E", fuel: "G", unit: "I", bUse: "F", bPrice: "G", bCost: "H", lngPrice: "K" });
+  const t = calc.build(oct, sep);
+
+  const cells = [];   // [시트 칸, 화면 값]
+  [7, 8, 9, 10, 11, 12, 13, 14].forEach((row, i) => { const r = t.t1[i];
+    [["B", r.prodP], ["C", r.unitP], ["D", r.fuelP], ["E", r.prodC], ["F", r.unitC], ["G", r.fuelC], ["H", r.unitDelta], ["I", r.fuelDelta], ["J", r.impact],
+      ["L", r.analyzed], ["M", r.errCost], ["N", r.steamEff], ["O", r.lngEff], ["P", r.usageEff], ["Q", r.refTotal]].forEach(([c, val]) => cells.push([c + row, val])); });
+  [20, 21, 22, 23, 24, 25, 26, 27].forEach((row, i) => { const r = t.t2[i];
+    [["C", r.usageP], ["D", r.priceP], ["E", r.costP], ["F", r.usageC], ["G", r.priceC], ["H", r.costC], ["I", r.usageDelta], ["J", r.priceDelta], ["K", r.costDelta], ["L", r.impact]]
+      .forEach(([c, val]) => cells.push([c + row, val])); });
+  const effect = (rows, first, lng) => rows.forEach((r, i) => {
+    [["B", r.pP], ["C", r.uP], ["D", r.gP], ["E", r.priceP], ["F", r.fP], ["G", r.mP], ["H", r.pC], ["I", r.uC], ["J", r.gC], ["K", r.priceC], ["L", r.fC], ["M", r.mC],
+      ["N", r.nEff], ["O", r.oEff], ["P", r.pEff], ["Q", r.totEff]].concat(lng ? [["R", r.bothEff]] : []).forEach(([c, val]) => cells.push([c + (first + i), val])); });
+  effect(t.t3, 35, false); effect(t.t4, 49, true);
+  [["G", t.t4c.mP], ["M", t.t4c.mC], ["N", t.t4c.nEff], ["O", t.t4c.oEff], ["P", t.t4c.pEff], ["Q", t.t4c.totEff], ["R", t.t4c.bothEff]].forEach(([c, val]) => cells.push([c + 58, val]));
+  const report = (s5, s6, a, b, sum) => {
+    [[s5.ps, s6.ps, a], [s5.ts, s6.ts, b]].forEach(([x, y, row]) => {
+      [["B", x.pC], ["C", x.uC], ["D", x.priceC], ["E", x.mC], ["F", x.pP], ["G", x.uP], ["H", x.priceP], ["I", x.mP], ["K", x.usageEff], ["L", x.priceEff], ["M", x.total],
+        ["O", y.prod], ["P", y.unit], ["Q", y.price], ["R", y.fuel]].forEach(([c, val]) => cells.push([c + row, val])); });
+    [["B", s5.sum.pC], ["E", s5.sum.mC], ["F", s5.sum.pP], ["I", s5.sum.mP], ["K", s5.sum.usageEff], ["L", s5.sum.priceEff], ["M", s5.sum.total], ["O", s6.sum.prod], ["R", s6.sum.fuel]]
+      .forEach(([c, val]) => cells.push([c + sum, val]));
+  };
+  report(t.t5.sections[0], t.t6.sections[0], 66, 67, 68); report(t.t5.sections[1], t.t6.sections[1], 71, 72, 73);
+  [["E", t.t5.total.mC], ["I", t.t5.total.mP], ["K", t.t5.total.usageEff], ["L", t.t5.total.priceEff], ["M", t.t5.total.total], ["R", t.t6.total]].forEach(([c, val]) => cells.push([c + 74, val]));
+
+  let compared = 0;
+  cells.forEach(([addr, mine]) => {
+    const excel = v(addr);
+    if (excel === null) {
+      // 시트가 비워 둔 칸(값이 없거나 '-')은 화면도 비우거나 0 이어야 한다
+      assert.ok(mine === null || mine === undefined || mine === 0, `${addr}: 시트는 빈 칸인데 화면 값 ${mine}`);
+      return;
+    }
+    if (mine === null || mine === undefined) { assert.equal(excel, 0, `${addr}: 시트 ${excel} 인데 화면은 빈 값`); return; }
+    near(mine, excel, 1e-6 * Math.max(1, Math.abs(excel)), addr);
+    compared += 1;
+  });
+  assert.ok(compared >= 500, `대조한 칸 수 ${compared}`);
+  // 눈으로 확인하기 쉬운 값 몇 개 (시트에 보이는 숫자)
+  near(t.t1[7].impact, 203.948, 1e-3, "① 합계 손익영향 J14");
+  near(t.t2[7].costC, 1508.9987, 1e-3, "② 10월 연료비 합계 H27");
+  near(t.t4[6].fC, 169.155, 1e-3, "④ 화장지 소계 연료비(천원/톤) L55 — 호기별 합");
+  near(t.t4[6].nEff, -17.4977, 1e-3, "④ 화장지 소계 연료비효과 N55");
+  near(t.t4c.totEff, -203.9309, 1e-3, "연료비 복합효과 종합 Q58");
+  near(t.t5.total.total, -203.9309, 1e-3, "⑤ 합계 M74");
+  near(t.t6.total, 1305.0677, 1e-3, "⑥ 합계 R74");
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ", some FAILED" : ""}`);
