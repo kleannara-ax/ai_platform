@@ -1,0 +1,29 @@
+/* ============================================================
+   page-move-summary.css — 운영 최적화 › 연료비 요약 (energy-move-summary.html)
+   배치 · 카드 · 표 기본 모양은 page-move-plan.css (data-page-kind="move-plan") 를 그대로 쓴다.
+   여기서는 비교 월 / 당월 / 증감 묶음의 바탕색과 음수 글자색만 정한다.
+   ============================================================ */
+body[data-page="move-summary"] .landing-filter-box + .landing-filter-box { margin-left:8px; }
+body[data-page="move-summary"] select:disabled { opacity:.55; }
+
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table { width:max-content; min-width:100%; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td { text-align:right; padding-right:9px !important; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody th { text-align:left; padding-left:10px !important; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody th.ms-group { text-align:center; padding-left:6px !important; }
+/* 묶음 머리글 — 비교 월(회색) · 당월(파랑) · 증감/효과(노랑) · 참고(연회색) */
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-cmp { background:#e9edf2 !important; color:#3a4b5a; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-cur { background:#d6e8fb !important; color:#123d6b; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-eff { background:#fdf0cf !important; color:#6b4a00; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-ref { background:#f1f3f5 !important; color:#5b6b78; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-cmp { background:#f7f9fb !important; color:#4a5b69; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-cur { background:#f3f8ff !important; color:#143a55; font-weight:600; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-eff { background:#fffbf0 !important; color:#143a55; font-weight:600; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-ref { background:#fafbfc !important; color:#5b6b78; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-neg { color:#c0392b; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-none { color:#a3b1bd; font-weight:400; }
+/* 묶음 사이 굵은 세로선 */
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table :is(th, td).ms-edge { border-left:2px solid #b9c9d8 !important; }
+/* 소계 · 합계 줄은 묶음 바탕색보다 합계 줄 색이 먼저다 */
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody tr.summary-row > td { background:var(--stu-sum, #e8f4ec) !important; color:var(--stu-sum-text, #1f4d38); font-weight:700; }
+body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody tr.summary-row > td.ms-neg { color:#c0392b; }
+.ms-note { margin:8px 2px 0; font-size:12px; line-height:1.55; color:#6b7f90; }

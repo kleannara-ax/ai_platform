@@ -13,7 +13,7 @@
 | 4 | `04_menu_data.sql` | 플랫폼 상위 메뉴 등록 (STEAM_ENERGY_MGMT) + 역할 권한 |
 | 5 | `05_submenus.sql` | 스팀 하위 메뉴(그룹 + 페이지) 전체 재등록 + 역할 권한 |
 | 6 | `06_roles.sql` | 스팀 전용 역할 3종을 공통코드 ROLE 그룹에 등록 |
-| 7 | `07_operation_optimization.sql` | 운영 최적화 표 4개 + 메뉴 `STEAM_MOVE_PLAN` + 역할 권한 (2026-11-25). 01 · 05 에 이미 있는 내용이라 새 DB 에서는 바뀌는 것이 없고, 이미 설치된 DB 에는 이것만 실행해도 된다 |
+| 7 | `07_operation_optimization.sql` | 운영 최적화 표 4개 + 메뉴 3개(그룹 `STEAM_GRP_OPTIMIZE` · `STEAM_MOVE_PLAN` · `STEAM_MOVE_SUMMARY`) + 역할 권한 (2026-11-25, 메뉴 그룹은 2026-12-08). 01 · 05 에 이미 있는 내용이라 새 DB 에서는 바뀌는 것이 없고, 이미 설치된 DB 에는 이것만 실행해도 된다 |
 
 ```bash
 mysql -u {user} -p --default-character-set=utf8mb4 {database} < 01_schema.sql
@@ -33,6 +33,12 @@ mysql -u {user} -p --default-character-set=utf8mb4 {database} < 07_operation_opt
 
 `07_operation_optimization.sql` 만 실행해도 된다. 01 ~ 07 모두 다시 실행해도 안전하므로 헷갈리면 순서대로 전부 실행한다.
 (단, `05_submenus.sql` 은 스팀 하위 메뉴를 지우고 다시 넣는다 — 서버에서 스팀 메뉴를 직접 고친 적이 있으면 07 만 실행한다.)
+
+2026-12-08 반영분도 `07_operation_optimization.sql` 한 번이면 된다 (다시 실행해도 안전):
+
+- 컬럼 1개 추가 — `steam_move_plan_machine.LNG_UNIT_OVERRIDE` (버너 LNG 사용량 원단위 직접 입력). `ADD COLUMN IF NOT EXISTS`
+- 메뉴 — 그룹 `STEAM_GRP_OPTIMIZE`(운영 최적화)를 만들고, 상위 바로 아래에 있던 `STEAM_MOVE_PLAN` 을 그 아래 '최적화'로 옮기고, `STEAM_MOVE_SUMMARY`(연료비 요약)를 넣는다. 세 메뉴에 6개 역할 권한
+- 환경변수 변경 없음. 데이터 이관 없음
 
 ### 옛 셀 저장소를 쓰던 DB 를 옮길 때 (개발서버 등)
 
@@ -269,7 +275,7 @@ DELETE FROM steam_price
 | `steam_fluidized_detail_custom_row` | 유동상 세부 운영내역 (추가 행) — 유동상 운영내역 › 세부 운영내역 — 사용자가 추가한 행 (unit-fluidized-detail.html) (33개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO, SECTION, ROW_KEY)` |
 | `steam_fluidized_daily_log` | 유동상 운전일지 — 유동상 운영내역 › 운전일지 (fluidized-daily-log.html) (75개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_move_plan_month` | 이동계획 월 기준값 — 스팀에너지관리 › 운영 최적화 (energy-move-plan.html) (11개 값 컬럼, 2026-11 신규) | `(YEAR_NO, MONTH_NO)` |
-| `steam_move_plan_machine` | 이동계획 호기별 생산계획 — 생산량 · 가동시간 · 원단위 직접 입력 (4개 값 컬럼, 2026-11 신규) | `(YEAR_NO, MONTH_NO, MACHINE_CODE)` |
+| `steam_move_plan_machine` | 이동계획 호기별 생산계획 — 생산량 · 가동시간 · 스팀 원단위 · 버너 LNG 원단위 직접 입력 (5개 값 컬럼, 2026-11 신규) | `(YEAR_NO, MONTH_NO, MACHINE_CODE)` |
 | `steam_move_plan_boiler` | 이동계획 보일러별 기준값 — 배분 여부 · 하루 최대 · 최소 운용량 · 단가 (5개 값 컬럼, 2026-11 신규) | `(YEAR_NO, MONTH_NO, BOILER_CODE)` |
 | `steam_move_plan_day` | 이동계획 일자별 운휴 — 생산설비 5개 운휴 · 보일러 6개 정비 · 보일러 6개 자체 운휴시간 (18개 값 컬럼, 2026-11 신규) | `(PLAN_DATE)` |
 
@@ -1745,7 +1751,8 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 
 ## 운영 최적화 (2026-11-25 신규 — 처음 이름은 "이동계획 수립")
 
-화면: 스팀에너지관리 › 운영 최적화 (`energy-move-plan.html`, 메뉴 코드 `STEAM_MOVE_PLAN`) — 그룹에 넣지 않고 상위 메뉴 바로 아래, 그룹들 뒤에 둔다
+화면: 스팀에너지관리 › 운영 최적화 › **최적화** (`energy-move-plan.html`, 메뉴 코드 `STEAM_MOVE_PLAN`) · **연료비 요약** (`energy-move-summary.html`, `STEAM_MOVE_SUMMARY`).
+2026-12-08 부터 운영 최적화는 그룹(`STEAM_GRP_OPTIMIZE`, 그룹들 뒤 정렬 7)이다 — 그 전에는 그룹 없이 상위 메뉴 바로 아래 한 화면이었다.
 
 생산계획이 나오면 **호기별 생산량 × 전년 원단위 = 월 필요 스팀량**을 구하고, 그 양을 날짜별로 나눈 뒤
 **폐합성 → 복합 → 유동상 → LNG** 순서로 보일러에 배분해 예상 비용까지 본다. 일별 계획과 월별 요약 두 가지로 본다.
@@ -1775,8 +1782,9 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | 복합보일러 | `BSC 적용단가 × 보증량 + ASC 적용단가 × (스팀량 − 보증량, 0 이상)`. 보증량에 못 미쳐도 보증량만큼 낸다. 정비로 세운 시간만큼 보증량을 줄인다 |
 | 유동상 | `정산 가동시간 × 시간당 정산 스팀량 × 스팀단가 + 운휴 고정비 + 설비개선비`. 도급 정산은 송기량이 아니라 보일러 생산량 기준이라 시간당 정산량(직전 12개월 도급 스팀량 ÷ 가동시간)을 쓴다 |
 | LNG 보일러 | `스팀량 × 스팀 톤당 LNG 사용량 × LNG 단가`. 20톤(#2)을 다 채운 뒤 50톤(#3) |
+| 버너 LNG (공정, 2026-12-08) | 제지3 · 화장지3~5 의 `생산량(톤) × 버너 LNG 사용량 원단위(N㎥/제품톤)` = 월 사용량. 원단위는 직접 입력값, 없으면 전년 같은 달(연료비 배분비율 › 버너 LNG 사용량 원단위), 그것도 없으면 2년 전 같은 달. 제지2 는 버너 LNG 가 없다. 날짜별로는 스팀과 같이 하루 예상량을 고정하고 그 날 가동시간(24 − 설비 운휴)만큼 넣는다. 실적 반영일 안에서 LNG 연료 사용 비용 화면의 버너 실적이 있는 날은 실적을 쓴다. `비용 = 사용량 × LNG 단가` (LNG 보일러와 같은 단가 한 칸). 사용비용 원단위(천원/제품톤) = 원단위 × 단가 ÷ 1,000 은 참고로만 보여 준다. 보일러 배분과는 무관하다 (①-2 표, 일별 계획 표의 'LNG' 버튼, 예상 비용 · 월별 요약의 버너 LNG · 연료비 합계 줄) |
 
-확인: `node module-steam-energy/src/test/js/move-plan-calc.test.js` — 사람이 세운 11월 계획서(스팀생산실적(11월) 시트)와 같은 조건으로 월 합계 · 소각로 운영비가 맞는지 본다.
+확인: `node module-steam-energy/src/test/js/move-plan-calc.test.js` (연료비 요약 계산은 `move-summary-calc.test.js`) — 사람이 세운 11월 계획서(스팀생산실적(11월) 시트)와 같은 조건으로 월 합계 · 소각로 운영비가 맞는지 본다.
 
 ### 매핑표 (화면 입력항목 ↔ 컬럼)
 
@@ -1789,6 +1797,7 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | | | `RUNTIME_HOURS` | DECIMAL(12,4) | 계획 가동시간(Hr) |
 | | | `PLAN_KIND` | VARCHAR(10) | 구분 (예상/실적) — 생산계획 엑셀의 월 머리글 아랫줄 |
 | | | `UNIT_OVERRIDE` | DECIMAL(18,6) | 원단위 직접 입력 |
+| ①-2 생산계획 · 버너 LNG | | `LNG_UNIT_OVERRIDE` | DECIMAL(18,6) | 버너 LNG 사용량 원단위 직접 입력(N㎥/제품톤) — 2026-12-08 추가. 비우면 전년 같은 달 값. 생산계획 엑셀을 다시 올려도 지워지지 않는다 |
 | ② 보일러 기준값 | `steam_move_plan_boiler` | `YEAR_NO` `MONTH_NO` `BOILER_CODE` | INT · INT · VARCHAR(20) | 키 (연 · 월 · 보일러) |
 | | | `USE_YN` | CHAR(1) | 배분 (Y/N, 비우면 폐합성 1호기만 N) |
 | | | `MAX_TON_DAY` | DECIMAL(18,6) | 하루 최대(톤/일) — 비우면 폐합성 2호기 384 · 복합 1,704 · 유동상 432 · LNG 1,680 (사람이 세운 계획서 기준, LNG 는 20 + 50톤/시간 × 24). 직전 12개월 실적(일 상위 10% 평균 / 월 최대)은 참고 열로만 보여 준다 |
@@ -1844,8 +1853,29 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | 유동상 도급 스팀량 · 운휴시간 | 유동상 › 운영실적 — `/fluidized-contract-dailies` | 시간당 정산 스팀량 기본값, 실적일의 운휴 고정비 |
 | LNG 사용량 | LNG 연료 사용 비용 — `/lng-daily-usages` | 스팀 톤당 LNG 사용량 기본값 |
 | 단가 | 단가 입력 — `/prices/year/{연도}` (`waste1_fixed_hr` `waste2_steam` `waste2_fixed_hr` `fluid_steam` `fluid_fixed_hr` `comb_bsc` `comb_bsc_factor` `comb_bsc_guarantee` `comb_asc` `comb_asc_factor` `lng_unit`) | 스팀단가 · 고정비 · 보증량 기본값. 그 달 값이 없으면 가장 가까운 앞 달 |
+| 전년 버너 LNG 사용량 원단위 · LNG 단가 | 연료비 배분비율 › 버너 LNG — `/energy-ratio-burners?year={전년}` (`lngUnitPm3` `lngUnitTm3` `lngUnitTm4` `lngUnitTm5` `lngPrice`) | 버너 LNG 원단위 기본값, 전년 사용비용 원단위(참고 열) |
+| 버너 LNG 일 실적 | LNG 연료 사용 비용 — `/lng-daily-usages` (`burnerPm3` `burnerTm3` `burnerTm4` `burnerTm5`) | 실적일의 버너 LNG 사용량 |
 
 이 화면이 다른 화면의 표를 고치는 일은 없다.
+
+자료를 읽고 기본값을 정하는 부분은 `js/move-plan-data.js`(`window.MovePlanData`)에 있다 — 최적화 화면과 연료비 요약 화면이 같이 써서 두 화면의 당월 값이 같다.
+
+### 연료비 요약 (2026-12-08 신규 — `energy-move-summary.html`)
+
+에너지 회계비용 › 연료비 요약의 '전월대비 연료비 분석'과 같은 모양 · 같은 식의 표 6개를, **당월 = 운영 최적화 값 / 비교 월 = 고른 달의 실적**으로 보여 준다. 읽기 전용이고 저장하는 표가 없다 (DB 변경 없음).
+
+| 항목 | 당월 (운영 최적화) | 비교 월 (실적) |
+|---|---|---|
+| 제품생산량 | 생산계획 생산량 | 연료비 배분비율 제품생산량 (연료비 요약에서 직접 고친 값이 있으면 그 값) |
+| 호기별 총연료비용 | `스팀 비용 × (그 호기 필요 스팀량 ÷ 전체 필요 스팀량) + 그 호기 버너 LNG 비용` — 합계가 최적화 화면의 '연료비 합계'와 같다 | 연료비 배분비율 호기별 연료비 배분 (직접 고친 값 먼저) |
+| 보일러별 스팀량 · 단가 · 운영비 | 일별 배분 결과(실적일은 실적)와 예상 비용. 단가 = 비용 ÷ 스팀량. 폐합성은 1 · 2호기 합. 외부보일러는 실적 스팀량만 | 연료비 배분비율 스팀생산량 · 스팀단가 · 보일러 연료비 (직접 고친 값 먼저) |
+| 공정 LNG 연료비 | 버너 LNG 비용 (실적일 실적 + 남은 날 계획) | 연료비 배분비율 버너 LNG 비용 합계 |
+| 스팀 원단위 · 버너 LNG 원단위 · LNG 단가 | 최적화 화면에 적용된 원단위 · LNG 단가 | 연료비 배분비율 종합 원단위(기타 포함) · 버너 LNG 사용량 원단위 · LNG 단가 |
+
+- 비교 월은 연 · 월을 고른다. 기본은 '전월'(당월을 바꾸면 따라간다). 고른 값은 브라우저에 남는다 (`steamlog:move-summary-compare`).
+- 계산은 `js/move-summary-calc.js`(순수 계산, `node module-steam-energy/src/test/js/move-summary-calc.test.js`), 화면은 `js/move-summary-pages.js`.
+- ③ · ④ 의 당월 사용량은 `생산량 × 원단위`(월 계획)라서, 실적일이 섞인 ② 의 스팀량 · 공정 LNG 연료비와 조금 다를 수 있다 — 그 차이가 ① 의 '오차비용'이다.
+- 사업계획대비 탭은 없다 (전월대비 표만).
 
 ## 메뉴 / 권한
 
@@ -1871,7 +1901,7 @@ DROP TABLE IF EXISTS steam_equipment;
 
 | 항목 | 값 |
 |------|-----|
-| 메뉴명 | 스팀에너지관리 (상위 그룹) + 하위 6그룹(그룹 안 페이지 38개) + 상위 바로 아래 페이지 1개(운영 최적화) |
+| 메뉴명 | 스팀에너지관리 (상위 그룹) + 하위 7그룹(그룹 안 페이지 40개 — 2026-12-08 운영 최적화 그룹: 최적화 · 연료비 요약) |
 | 메뉴 URL | `/steam/{page}.html` (SPA 가 iframe 으로 로드) |
 | API Prefix | `/steam-energy-api` |
 | 등록 SQL | `04_menu_data.sql`(상위) + `05_submenus.sql`(하위) |
@@ -2012,8 +2042,8 @@ DROP TABLE IF EXISTS steam_equipment;
 | `steam_fluidized_detail_custom_row` | 45 | [module-steam-energy] 유동상 세부 운영내역 — 사용자가 추가한 행 (월 · 구역 · 행별, 일자 값 31칸) |
 | `steam_fluidized_daily_log` | 84 | [module-steam-energy] 유동상 운전일지 — 근무자·약품 전일 재고·소각재·전력 지침·유틸리티 전일 사용량·함수율 (일자별) |
 | `steam_move_plan_month` | 21 | [module-steam-energy] 이동계획 월 기준값 |
-| `steam_move_plan_machine` | 15 | [module-steam-energy] 이동계획 호기별 생산계획 |
+| `steam_move_plan_machine` | 16 | [module-steam-energy] 이동계획 호기별 생산계획 |
 | `steam_move_plan_boiler` | 16 | [module-steam-energy] 이동계획 보일러별 기준값 |
-| `steam_move_plan_day` | 27 | [module-steam-energy] 이동계획 일자별 운휴 |
+| `steam_move_plan_day` | 30 | [module-steam-energy] 이동계획 일자별 운휴 |
 
 4-1 매핑표와 DDL 컬럼 일치: 매핑표의 컬럼 행과 `01_schema.sql` 의 DDL 은 같은 명세에서 만들었고(전환 절마다 표 수 · 값 컬럼 수 기재), 이관 SQL 을 로컬 DB 에 적용해 옛 셀의 건수 · 합계와 대조했다.

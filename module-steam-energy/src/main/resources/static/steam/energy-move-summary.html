@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>운영 최적화 - 연료비 요약</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="css/common.css?v=20260608-sticky3" />
+  <link rel="stylesheet" href="css/inc-design.css?v=20260608-sticky3" />
+  <link rel="stylesheet" href="css/page-move-plan.css?v=20261208-mp22" />
+  <link rel="stylesheet" href="css/page-move-summary.css?v=20261208-ms1" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" />
+  <script src="/steam/js/platform-iframe-compat.js?v=20260916-auth3"></script>
+  <script src="/steam/js/steam-negative-sign.js?v=20261030-neg1"></script>
+  <!-- 표 모양 통일 — 페이지 안 <style> 보다 뒤에 읽혀야 한다 -->
+  <link rel="stylesheet" href="/steam/css/steam-table-unified.css?v=20261124-stu1" />
+</head>
+<!-- 운영 최적화 화면과 같은 모양을 쓴다 (page-move-plan.css 는 data-page-kind="move-plan" 기준) -->
+<body class="landing-body" data-page-kind="move-plan" data-page="move-summary">
+  <main class="landing-main">
+    <div class="landing-canvas landing-canvas-table mp-canvas">
+      <div class="landing-page-header">
+        <div class="landing-page-copy">
+          <h1>연료비 요약</h1>
+          <p>당월은 운영 최적화에서 계산한 값(생산계획 · 보일러 배분 · 버너 LNG)이고, 비교 월은 고른 달의 실적(에너지 회계비용 › 연료비 배분비율, 연료비 요약에서 직접 고친 값이 있으면 그 값)입니다.</p>
+        </div>
+        <div class="landing-filter-box">
+          <span class="landing-filter-title">당월</span>
+          <select id="filterYear" aria-label="당월 연도"></select>
+          <span class="landing-filter-dot">.</span>
+          <select id="filterMonth" aria-label="당월 월"></select>
+        </div>
+        <div class="landing-filter-box">
+          <span class="landing-filter-title">비교 월</span>
+          <select id="compareYear" aria-label="비교 연도"></select>
+          <span class="landing-filter-dot">.</span>
+          <select id="compareMonth" aria-label="비교 월"></select>
+          <button type="button" class="landing-filter-action" id="filterSubmit">조회</button>
+        </div>
+      </div>
+
+      <div id="msMessage" class="mp-message" hidden></div>
+
+      <section class="mp-view">
+        <div id="msSummary" class="mp-summary"></div>
+
+        <div class="mp-card">
+          <h3 class="mp-card-title">① 호기별 총 연료비 손익 분석 <span class="mp-card-sub">스팀 비용(보일러 운영비)을 호기별 필요 스팀량 비율로 나누고 버너 LNG 비용을 더했습니다.</span></h3>
+          <div class="mp-table-wrap"><table class="mp-table ms-table" id="msT1"></table></div>
+        </div>
+
+        <div class="mp-card">
+          <h3 class="mp-card-title">② 스팀생산설비 운영단가 비교 <span class="mp-card-sub">당월 스팀단가 = 운영 최적화 예상 비용 ÷ 스팀량. 손익영향 = −(스팀단가 증감) × 당월 스팀사용량. 공정 LNG 연료비 = 버너 LNG 비용.</span></h3>
+          <div class="mp-table-wrap"><table class="mp-table ms-table" id="msT2"></table></div>
+        </div>
+
+        <div class="mp-card">
+          <h3 class="mp-card-title">③ 스팀운영 손익분석 <span class="mp-card-sub">스팀사용량 = 생산량 × 원단위(기타 스팀량 포함), 스팀단가 = ② 소계 단가.</span></h3>
+          <div class="mp-table-wrap"><table class="mp-table ms-table" id="msT3"></table></div>
+        </div>
+
+        <div class="mp-card">
+          <h3 class="mp-card-title">④ LNG운영 손익분석 <span class="mp-card-sub">LNG사용량 = 생산량 × 버너 LNG 사용량 원단위, 연료비 = LNG사용량 × LNG 단가.</span></h3>
+          <div class="mp-table-wrap"><table class="mp-table ms-table" id="msT4"></table></div>
+        </div>
+
+        <div class="mp-card">
+          <h3 class="mp-card-title">⑤ 경영실적 보고용 자료 (연료비 평가분) <span class="mp-card-sub">③ · ④ 의 제지 · 화장지 소계를 당월 · 비교 월 순서로 다시 놓았습니다. 스팀: 원단위 스팀톤/톤, 단가 천원/톤 · LNG: 원단위 ㎥/톤, 단가 원/㎥.</span></h3>
+          <div class="mp-table-wrap"><table class="mp-table ms-table" id="msT5"></table></div>
+        </div>
+
+        <div class="mp-card">
+          <h3 class="mp-card-title"><span id="msT6Title">⑥ 비교 월 원단위 동일 기준</span> <span class="mp-card-sub">당월 생산량에 비교 월의 원단위 · 단가를 넣은 가정 연료비입니다 (원단위 변화의 영향을 따로 볼 때).</span></h3>
+          <div class="mp-table-wrap"><table class="mp-table ms-table" id="msT6"></table></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>if (new URLSearchParams(window.location.search).get("embedded") === "1") document.body.classList.add("embedded-mode");</script>
+  <script src="/steam/js/steam-energy-api.js?v=20261120-spec3"></script>
+  <script src="/steam/js/energy-cell-map.js?v=20261120-spec2"></script>
+  <script src="/steam/js/energy-store.js?v=20261120-spec2"></script>
+  <script src="/steam/js/move-plan-calc.js?v=20261208-mp22"></script>
+  <script src="/steam/js/move-plan-data.js?v=20261208-mp22"></script>
+  <script src="/steam/js/move-summary-calc.js?v=20261208-ms1"></script>
+  <script src="/steam/js/move-summary-pages.js?v=20261208-ms2"></script>
+</body>
+</html>
