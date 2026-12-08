@@ -9,6 +9,9 @@ body.landing-body[data-page-kind="move-plan"] { height:auto; min-height:100vh; a
 body.landing-body[data-page-kind="move-plan"] .landing-main { padding:24px 18px 18px 26px; overflow:visible; height:auto; min-height:100vh; }
 body.landing-body[data-page-kind="move-plan"] .landing-canvas-table { overflow:visible !important; }
 body.landing-body[data-page-kind="move-plan"] .mp-canvas { padding:14px; overflow:visible; }
+/* 셸 iframe 안: compat.js 가 body 에 overflow:auto 를 주는데 높이가 없어 body 는 넘기지 않고 html 이 넘긴다.
+   그러면 머리글 sticky 가 (넘기지 않는) body 에 붙어 고정되지 않는다 — body 를 스크롤 칸에서 빼서 화면(html) 기준으로 붙게 한다. */
+body.platform-embedded[data-page-kind="move-plan"] { overflow:visible !important; }
 body.embedded-mode[data-page-kind="move-plan"] { display:block; min-height:auto; background:transparent; }
 body.embedded-mode[data-page-kind="move-plan"] .landing-page-copy { display:none !important; }
 body.embedded-mode[data-page-kind="move-plan"] .landing-main,
@@ -49,7 +52,12 @@ body.embedded-mode[data-page-kind="move-plan"] .mp-canvas { padding:0; min-heigh
 .mp-table th, .mp-table td { text-align:center; vertical-align:middle; white-space:nowrap; }
 .mp-table thead th { padding:6px 8px; line-height:1.3; }
 .mp-day-table { width:max-content; min-width:100%; }
-.mp-day-wrap { max-height:calc(100vh - 90px); overflow:auto; }   /* 표 안에서 세로로 넘겨 머리글을 고정한다 */
+/* 일별 계획 표 — 세로는 페이지 스크롤 하나만 쓴다.
+   (2026-12-08) 표 안에 세로 스크롤을 따로 두었더니, 페이지를 넘기다 포인터가 표 위에 오면 휠이 표 안쪽으로 넘어갔다 돌아와 화면이 꿀렁였다.
+   · 표가 카드 안에 들어가면(보통): 감싸는 칸을 스크롤 칸으로 만들지 않는다(clip) → 머리글(sticky)이 페이지 스크롤 기준으로 화면 위에 붙는다.
+   · 표가 카드보다 넓으면(.is-wide — move-plan-pages.js 가 붙인다): 가로 스크롤만 둔다. 이때는 머리글이 고정되지 않는다. */
+.mp-day-wrap { overflow:visible; overflow:clip; }
+.mp-day-wrap.is-wide { overflow-x:auto; overflow-y:hidden; }
 
 .mp-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:0 0 10px; font-size:13px; color:#34536b; }
 .mp-controls select { height:30px; padding:0 8px; border:1px solid #c5d6e3; border-radius:8px; background:#fff; color:#173a54; font:inherit; }
@@ -115,8 +123,9 @@ body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody t
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-idle-pick { cursor:pointer; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-idle-pick:hover { box-shadow:inset 0 0 0 2px #f0a99d; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table thead th { position:sticky; top:0; z-index:3; }
-/* 머리글 둘째 줄은 첫 줄 높이만큼 아래에 붙는다 (높이는 그릴 때 --mp-head1 로 넣는다) */
-body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table thead tr:nth-child(2) th { top:var(--mp-head1, 31px); z-index:2; }
+/* 머리글 둘째 줄은 첫 줄 높이만큼 아래에 붙는다 (높이는 그릴 때 --mp-head1 로 넣는다).
+   1px 겹쳐 붙인다 — 딱 맞추면 칸 사이 선 자리(border-collapse)로 아래 줄 글자가 비친다. */
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table thead tr:nth-child(2) th { top:calc(var(--mp-head1, 31px) - 1px); z-index:2; }
 
 /* 월별 표 */
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-month-row { cursor:pointer; }

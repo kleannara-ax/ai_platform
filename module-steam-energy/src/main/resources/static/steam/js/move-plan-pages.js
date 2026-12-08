@@ -403,6 +403,16 @@
     const firstRow = $("mpDayTable").tHead.rows[0];
     const subHead = firstRow.querySelector("th:not([rowspan])");
     if (subHead) $("mpDayTable").style.setProperty("--mp-head1", subHead.getBoundingClientRect().height + "px");
+    fitDayWrap();
+  }
+
+  /**
+   * 일별 표가 카드보다 넓을 때만 가로 스크롤을 켠다 (.is-wide).
+   * 평소에는 감싸는 칸이 스크롤 칸이 아니어서 세로는 페이지 스크롤 하나뿐이고 머리글이 화면 위에 붙는다 (page-move-plan.css).
+   */
+  function fitDayWrap() {
+    const wrap = $("mpDayTable").parentElement;
+    wrap.classList.toggle("is-wide", wrap.scrollWidth > wrap.clientWidth + 1);
   }
 
   /** 일별 표 'LNG' 보기 — 설비별 버너 LNG 사용량(N㎥)과 그 날 LNG 비용 (사용량 × LNG 단가). 설비 운휴 칸은 그대로 고를 수 있다. */
@@ -827,6 +837,7 @@
       }
       saveDays(updates);
     });
+    if (window.ResizeObserver) new ResizeObserver(fitDayWrap).observe($("mpDayTable").parentElement);
     $("mpDayTable").addEventListener("keydown", (event) => {
       const el = event.target;
       if (!(el instanceof HTMLInputElement) || !el.classList.contains("mp-hours")) return;
