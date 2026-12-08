@@ -33,4 +33,7 @@ public class SteamMovePlanMachineSaveRequest {
     @Size(max = 10)
     private String planKind;
     private BigDecimal unitOverride;
+
+    /** 버너 LNG 사용량 원단위 직접 입력(N㎥/제품톤) */
+    private BigDecimal lngUnitOverride;
 }

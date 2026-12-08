@@ -2,14 +2,7 @@
    move-plan-pages.js — 운영 최적화 화면 (energy-move-plan.html)
 
    · 저장하는 것: 호기별 생산계획, 보일러 기준값, 월 기준값, 일자별 운휴 (/steam-energy-api/move-plan-*)
-   · 가져다 쓰는 것 (다른 화면의 값, 읽기만):
-       전년 종합 원단위        /energy-ratio-steam-units        (연료비 배분비율 › 종합 원단위 › 기타 스팀량 포함)
-       보일러별 일 실적        /combo-daily-productions         (복합보일러 › 스팀생산실적)
-       폐합성 2호기 실 스팀량  /incinerator-contract-dailies    (스팀생산실적의 2호 칸이 비어 있을 때)
-       유동상 도급 스팀량      /fluidized-contract-dailies      (정산 톤/시간 기본값)
-       LNG 사용량              /lng-daily-usages                (스팀 톤당 LNG 사용량 기본값)
-       유동상 설비개선비       /fluidized-months                (월별 운영내역 › 도급비 원단위: 설비개선비용 − 차감비 + 추가 지급분, 천원)
-       단가                    /prices/year/{연도}              (단가 입력)
+   · 불러오기와 기본값 채우기는 move-plan-data.js (MovePlanData) — 가져다 쓰는 다른 화면 값은 그 파일 머리말에 적었다.
    · 계산은 move-plan-calc.js 가 한다. 필요 스팀량·배분량·비용은 저장하지 않는다.
    ============================================================ */
 (function () {
@@ -17,9 +10,10 @@
 
   const Api = window.SteamEnergyApi;
   const Calc = window.MovePlanCalc;
+  const Data = window.MovePlanData;
   const yearSelect = document.getElementById("filterYear");
   const monthSelect = document.getElementById("filterMonth");
-  if (!Api || !Calc || !yearSelect || !monthSelect) return;
+  if (!Api || !Calc || !Data || !yearSelect || !monthSelect) return;
 
   const $ = (id) => document.getElementById(id);
   const num = Calc.num;
@@ -27,16 +21,6 @@
   const MACHINES = Calc.MACHINES;
   const BOILERS = Calc.BOILERS;
 
-  /** 기본값 — 하루 최대는 사람이 세운 계획서 기준(폐합성2 384, 복합 1,704, 유동상 432)으로 고정, LNG 는 설비 용량 */
-  const FALLBACK = {
-    maxTonDay: { WASTE1: 0, WASTE2: 384, COMBO: 1704, FLUID: 432, LNG: 1680 },   // LNG = (20 + 50톤/시간) × 24
-    minTonDay: { WASTE1: 0, WASTE2: 336, COMBO: 0, FLUID: 300, LNG: 0 },
-    waste2BillCapTon: 336,
-    fluidBillTonHour: 21.1,
-    lngM3PerTon: 66,
-  };
-  const STEAM_PRICE_CODE = { WASTE2: "waste2_steam", FLUID: "fluid_steam" };
-  const IDLE_PRICE_CODE = { WASTE1: "waste1_fixed_hr", WASTE2: "waste2_fixed_hr", FLUID: "fluid_fixed_hr" };
   /** 일별 계획 표에 보이는 보일러 — 폐합성 1호기는 쓰지 않아 숨긴다 (계산·보일러 기준값·비용 표에는 남는다) */
   const SHOWN_BOILERS = BOILERS.filter((b) => b.code !== "WASTE1");
   const DAY_FIELDS = MACHINES.map((m) => m.down).concat(BOILERS.map((b) => b.stop), BOILERS.map((b) => b.idle), BOILERS.map((b) => b.plan));
@@ -46,8 +30,10 @@
   let activeTab = "daily";
   let compareMode = false;   // 일별 표 '비교' — 실적일에 계획값·실적값·차이를 같이 보여 준다
   let planEditMode = false;  // 일별 표 '계획값 입력' — 계획일 보일러 T/D 칸에 톤을 직접 넣는다
+  let lngView = false;       // 일별 표 'LNG' — 보일러 대신 설비별 버너 LNG 사용량과 비용을 보여 준다
+  const LNG_MACHINES = Calc.LNG_MACHINES;
   let current = null;   // { year, month, yd, prev, resolved, result }
-  const yearCache = new Map();
+  const compute = Data.compute;
 
   // ───────────────────────── 공통 ─────────────────────────
   const fmt0 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? "" : Math.round(v).toLocaleString("ko-KR"));
@@ -73,322 +59,7 @@
   }
 
   // ───────────────────────── 불러오기 ─────────────────────────
-  function loadYear(year) {
-    if (!yearCache.has(year)) yearCache.set(year, fetchYear(year));
-    return yearCache.get(year);
-  }
-
-  async function fetchYear(year) {
-    const failed = [];
-    const get = (path) => Api.get(path).catch((error) => {
-      console.warn("[move-plan] 불러오기 실패", path, error);
-      failed.push(path);
-      return [];
-    });
-    const [machines, boilers, months, days, production, contract, fluidContract, lng, prices, units, fluidMonths] = await Promise.all([
-      get(`/move-plan-machines?year=${year}`),
-      get(`/move-plan-boilers?year=${year}`),
-      get(`/move-plan-months?year=${year}`),
-      get(`/move-plan-days?year=${year}`),
-      get(`/combo-daily-productions?year=${year}`),
-      get(`/incinerator-contract-dailies?year=${year}`),
-      get(`/fluidized-contract-dailies?year=${year}`),
-      get(`/lng-daily-usages?year=${year}`),
-      get(`/prices/year/${year}`),
-      get(`/energy-ratio-steam-units?year=${year}`),
-      get(`/fluidized-months?year=${year}`),
-    ]);
-    const byDate = (rows, field) => {
-      const map = new Map();
-      (rows || []).forEach((row) => map.set(String(row[field || "usageDate"]).slice(0, 10), row));
-      return map;
-    };
-    const priceMap = new Map();
-    (prices || []).forEach((p) => priceMap.set(`${p.itemCode}|${p.monthNo}`, num(p.priceValue)));
-    return {
-      year, failed,
-      machines: new Map((machines || []).map((r) => [`${r.monthNo}|${r.machineCode}`, r])),
-      boilers: new Map((boilers || []).map((r) => [`${r.monthNo}|${r.boilerCode}`, r])),
-      months: new Map((months || []).map((r) => [r.monthNo, r])),
-      days: byDate(days, "planDate"),
-      production: byDate(production),
-      contract: byDate(contract),
-      fluidContract: byDate(fluidContract),
-      lng: byDate(lng),
-      prices: priceMap,
-      units: new Map((units || []).map((r) => [r.monthNo, r])),
-      fluidMonths: new Map((fluidMonths || []).map((r) => [r.monthNo, r])),
-    };
-  }
-
-  /** 원단위만 필요한 해(2년 전) — 종합 원단위 표만 읽는다 */
-  const unitCache = new Map();
-  function loadUnits(year) {
-    if (!unitCache.has(year)) {
-      unitCache.set(year, Api.get(`/energy-ratio-steam-units?year=${year}`)
-        .then((rows) => new Map((rows || []).map((r) => [r.monthNo, r])))
-        .catch((error) => { console.warn("[move-plan] 원단위 불러오기 실패", year, error); return new Map(); }));
-    }
-    return unitCache.get(year);
-  }
-
-  /**
-   * 호기 원단위(기타 스팀량 제외) — 원단위 일지 › 스팀사용 원단위와 같은 식.
-   * 월 원단위(톤/톤) = 그 달 스팀 합(톤) × 1000 ÷ 생산량 합(kg).
-   * 스팀: 제지2 = Main + Coater, 제지3 = Main + Coater + 디스퍼져(공통값) + Ventilation, 화장지 = 스팀.
-   * 반환: Map(월 → { "PM-2": 원단위 | null, … })
-   */
-  const machineUnitCache = new Map();
-  function loadMachineUnits(year) {
-    if (!machineUnitCache.has(year)) {
-      const fail = (path) => (error) => { console.warn("[move-plan] 호기 원단위 불러오기 실패", path, error); return []; };
-      machineUnitCache.set(year, Promise.all([
-        Api.get(`/unit-daily-usages?year=${year}`).catch(fail("unit-daily-usages")),
-        Api.get(`/unit-daily-commons?year=${year}`).catch(fail("unit-daily-commons")),
-      ]).then(([usages, commons]) => {
-        const sums = new Map();   // "월|호기" → { steam, kg }
-        const add = (month, code, steam, kg) => {
-          const key = `${month}|${code}`;
-          const t = sums.get(key) || { steam: 0, kg: 0 };
-          t.steam += steam; t.kg += kg;
-          sums.set(key, t);
-        };
-        (usages || []).forEach((r) => {
-          const month = Number(String(r.usageDate).slice(5, 7));
-          const v = (f) => num(r[f]) || 0;
-          const steam = r.machineCode === "PM-2" ? v("mainSteam") + v("coaterSteam")
-            : r.machineCode === "PM-3" ? v("mainSteam") + v("coaterSteam") + v("ventilationSteam")
-            : v("steam");
-          add(month, r.machineCode, steam, v("productionKg"));
-        });
-        (commons || []).forEach((r) => add(Number(String(r.usageDate).slice(5, 7)), "PM-3", num(r.disperserTotal) || 0, 0));
-        const byMonth = new Map();
-        for (let m = 1; m <= 12; m += 1) {
-          const units = {};
-          MACHINES.forEach((x) => {
-            const t = sums.get(`${m}|${x.code}`);
-            units[x.code] = t && t.kg > 0 && t.steam > 0 ? (t.steam * 1000) / t.kg : null;
-          });
-          byMonth.set(m, units);
-        }
-        return byMonth;
-      }));
-    }
-    return machineUnitCache.get(year);
-  }
-
-  /** 그 날의 보일러별 실적. 값이 하나도 없으면 null. */
-  function actualOf(yd, date) {
-    const p = yd.production.get(date);
-    if (!p) return null;
-    let waste2 = num(p.wasteSteam2);
-    if (waste2 === null) {
-      const c = yd.contract.get(date);   // 스팀생산실적의 2호 칸이 비어 있으면 도급내역 실 스팀량을 따른다
-      if (c) waste2 = num(c.realSteam2);
-    }
-    const contract = yd.contract.get(date) || {};
-    const fluidContract = yd.fluidContract.get(date) || {};
-    const a = {
-      WASTE1: num(p.wasteSteam1), WASTE2: waste2, COMBO: num(p.comboSteam), FLUID: num(p.fluidizedSteam),
-      LNG: num(p.kn20) === null && num(p.kn50) === null ? null : (num(p.kn20) || 0) + (num(p.kn50) || 0), EXT: num(p.externalSteam), fluidRunHours: num(p.runtimeFluidized),
-      // 도급내역 화면에 적힌 운휴시간 — 있으면 그 날의 고정비는 이 시간으로 계산한다
-      idleHours: { WASTE1: num(contract.u1Runtime), WASTE2: num(contract.u2Runtime), FLUID: num(fluidContract.stopHours) },
-    };
-    const has = ["WASTE1", "WASTE2", "COMBO", "FLUID", "LNG", "EXT"].some((k) => a[k] !== null);
-    return has ? a : null;
-  }
-
-  /** 단가 입력 값 — 그 달에 없으면 가장 가까운 앞 달 (최대 24개월) */
-  function priceOf(code, year, month, yd, prev) {
-    let y = year;
-    let m = month;
-    for (let i = 0; i < 24; i += 1) {
-      const source = y === yd.year ? yd : (prev && y === prev.year ? prev : null);
-      if (!source) break;
-      const v = source.prices.get(`${code}|${m}`);
-      if (v !== null && v !== undefined) return { value: v, exact: i === 0, ym: `${y}-${String(m).padStart(2, "0")}` };
-      m -= 1;
-      if (m < 1) { m = 12; y -= 1; }
-    }
-    return { value: null, exact: false, ym: null };
-  }
-
-  /**
-   * 유동상 설비개선비(원/월) 기본값 — 월별 운영내역 › 도급비 원단위의 설비개선비용 − 차감비 + 추가 지급분 (천원 → 원).
-   * 그 달에 세 칸이 모두 비어 있으면 가장 가까운 앞 달 (최대 12개월).
-   */
-  function fluidImprovementOf(year, month, yd, prev) {
-    let y = year;
-    let m = month;
-    for (let i = 0; i < 13; i += 1) {
-      const source = y === yd.year ? yd : (prev && y === prev.year ? prev : null);
-      const row = source && source.fluidMonths ? source.fluidMonths.get(m) : null;
-      if (row) {
-        const imp = num(row.improvementCost), ded = num(row.deductionCost), extra = num(row.extraPayment);
-        if (imp !== null || ded !== null || extra !== null) {
-          return { value: ((imp || 0) - (ded || 0) + (extra || 0)) * 1000, exact: i === 0, ym: `${y}-${String(m).padStart(2, "0")}`,
-            parts: { imp, ded, extra } };
-        }
-      }
-      m -= 1;
-      if (m < 1) { m = 12; y -= 1; }
-    }
-    return { value: null, exact: false, ym: null, parts: null };
-  }
-
-  /** 계획 달 직전 12개월의 실적 요약 — 참고 열(실적)과 정산 기준 기본값의 근거 */
-  function recentStats(year, month, yd, prev) {
-    const daily = {};
-    const monthly = {};
-    BOILERS.forEach((b) => { daily[b.code] = []; monthly[b.code] = new Map(); });
-    let fluidBill = 0, fluidHours = 0, lngM3 = 0, lngSteam = 0;
-    let y = year;
-    let m = month;
-    for (let i = 0; i < 12; i += 1) {
-      m -= 1;
-      if (m < 1) { m = 12; y -= 1; }
-      const source = y === yd.year ? yd : (prev && y === prev.year ? prev : null);
-      if (!source) continue;
-      const dim = Calc.daysInMonth(y, m);
-      for (let d = 1; d <= dim; d += 1) {
-        const date = iso(y, m, d);
-        const a = actualOf(source, date);
-        if (a) {
-          BOILERS.forEach((b) => {
-            const v = a[b.code];
-            if (v === null || v <= 0) return;
-            daily[b.code].push(v);
-            const key = `${y}-${m}`;
-            monthly[b.code].set(key, (monthly[b.code].get(key) || 0) + v);
-          });
-          const contractRow = source.fluidContract.get(date);
-          const billed = contractRow ? num(contractRow.steamTon) : null;
-          if (billed !== null && billed > 0 && a.fluidRunHours !== null && a.fluidRunHours > 0) {
-            fluidBill += billed;
-            fluidHours += a.fluidRunHours;
-          }
-          const lngRow = source.lng.get(date);
-          const steam = a.LNG || 0;
-          if (lngRow && steam > 0) {
-            const gas = (num(lngRow.boiler20t1) || 0) + (num(lngRow.boiler20t2) || 0) + (num(lngRow.boiler50t) || 0);
-            if (gas > 0) { lngM3 += gas; lngSteam += steam; }
-          }
-        }
-      }
-    }
-    const stats = { topAverage: {}, monthMax: {}, days: {} };
-    BOILERS.forEach((b) => {
-      stats.topAverage[b.code] = Calc.topDecileAverage(daily[b.code]);
-      stats.days[b.code] = daily[b.code].length;
-      const sums = Array.from(monthly[b.code].values());
-      stats.monthMax[b.code] = sums.length ? Math.max.apply(null, sums) : null;
-    });
-    stats.fluidBillTonHour = fluidHours > 0 ? fluidBill / fluidHours : null;
-    stats.lngM3PerTon = lngSteam > 0 ? lngM3 / lngSteam : null;
-    return stats;
-  }
-
-  /** 저장값 + 기본값 → 계산에 넣을 값 */
-  function resolve(year, month, yd, prev) {
-    const dim = Calc.daysInMonth(year, month);
-    const stats = recentStats(year, month, yd, prev);
-    const lastYearUnits = prev ? prev.units : new Map();
-    const unitRow = lastYearUnits.get(month) || {};
-
-    const machines = {};
-    MACHINES.forEach((m) => {
-      const saved = yd.machines.get(`${month}|${m.code}`) || {};
-      // 전년 같은 달 → 없으면 2년 전 같은 달 → 그것도 없으면 비워 두고 '입력 필요'로 표시한다 (평균으로 채우지 않음)
-      const positive = (v) => (v !== null && v > 0 ? v : null);
-      let lastYear = positive(num(unitRow[m.unit]));
-      let source = lastYear !== null ? "lastYear" : null;
-      if (lastYear === null && prev && prev.olderUnits) {
-        lastYear = positive(num((prev.olderUnits.get(month) || {})[m.unit]));
-        if (lastYear !== null) source = "twoYearsAgo";
-      }
-      const override = num(saved.unitOverride);
-      // 호기 원단위(기타 제외): 전년 같은 달 → 2년 전 같은 달 → 없으면 종합 원단위 전체를 호기 몫으로 본다
-      let machineUnit = positive(((prev && prev.machineUnits && prev.machineUnits.get(month)) || {})[m.code]);
-      let machineUnitSource = machineUnit !== null ? "lastYear" : null;
-      if (machineUnit === null && prev && prev.olderMachineUnits) {
-        machineUnit = positive((prev.olderMachineUnits.get(month) || {})[m.code]);
-        if (machineUnit !== null) machineUnitSource = "twoYearsAgo";
-      }
-      machines[m.code] = {
-        machineUnit, machineUnitSource,
-        productionTon: num(saved.productionTon), runtimeHours: num(saved.runtimeHours), planKind: saved.planKind || null,
-        unitOverride: override, lastYearUnit: lastYear, lastYearSource: source,
-        unit: override !== null ? override : lastYear,
-      };
-    });
-
-    const boilers = {};
-    BOILERS.forEach((b) => {
-      const saved = yd.boilers.get(`${month}|${b.code}`) || {};
-      const defaults = {
-        use: b.code !== "WASTE1",
-        maxTonDay: FALLBACK.maxTonDay[b.code],
-        minTonDay: FALLBACK.minTonDay[b.code],
-        steamUnitPrice: STEAM_PRICE_CODE[b.code] ? priceOf(STEAM_PRICE_CODE[b.code], year, month, yd, prev).value : null,
-        idleHourPrice: IDLE_PRICE_CODE[b.code] ? priceOf(IDLE_PRICE_CODE[b.code], year, month, yd, prev).value : null,
-      };
-      const pick = (field) => (num(saved[field]) !== null ? num(saved[field]) : defaults[field]);
-      boilers[b.code] = {
-        saved, defaults,
-        use: saved.useYn === "Y" ? true : saved.useYn === "N" ? false : defaults.use,
-        maxTonDay: pick("maxTonDay"), minTonDay: pick("minTonDay"),
-        steamUnitPrice: pick("steamUnitPrice"), idleHourPrice: pick("idleHourPrice"),
-      };
-    });
-
-    const savedMonth = yd.months.get(month) || {};
-    const bsc = priceOf("comb_bsc", year, month, yd, prev).value;
-    const bscFactor = priceOf("comb_bsc_factor", year, month, yd, prev).value;
-    const asc = priceOf("comb_asc", year, month, yd, prev).value;
-    const ascFactor = priceOf("comb_asc_factor", year, month, yd, prev).value;
-    const improvement = fluidImprovementOf(year, month, yd, prev);
-    const settingDefaults = {
-      waste2BillCapTon: FALLBACK.waste2BillCapTon,
-      comboGuaranteeTon: priceOf("comb_bsc_guarantee", year, month, yd, prev).value,
-      comboBscPrice: bsc === null ? null : Math.round(bsc * (bscFactor === null ? 1 : bscFactor)),
-      comboAscPrice: asc === null ? null : Math.round(asc * (ascFactor === null ? 1 : ascFactor)),
-      fluidBillTonHour: stats.fluidBillTonHour !== null ? Number(stats.fluidBillTonHour.toFixed(1)) : FALLBACK.fluidBillTonHour,
-      fluidBillFromActual: stats.fluidBillTonHour !== null,
-      fluidImprovementCost: improvement.value !== null ? Math.max(0, Math.round(improvement.value)) : 0,
-      fluidImprovementSource: improvement,
-      lngM3PerTon: stats.lngM3PerTon !== null ? Number(stats.lngM3PerTon.toFixed(1)) : FALLBACK.lngM3PerTon,
-      lngFromActual: stats.lngM3PerTon !== null,
-      lngUnitPrice: priceOf("lng_unit", year, month, yd, prev).value,
-    };
-    const pickSetting = (field) => (num(savedMonth[field]) !== null ? num(savedMonth[field]) : settingDefaults[field]);
-    const settings = {
-      saved: savedMonth, defaults: settingDefaults,
-      actualUntilDay: num(savedMonth.actualUntilDay),
-      waste2BillCapTon: pickSetting("waste2BillCapTon"),
-      comboGuaranteeTon: pickSetting("comboGuaranteeTon"),
-      comboBscPrice: pickSetting("comboBscPrice"),
-      comboAscPrice: pickSetting("comboAscPrice"),
-      fluidBillTonHour: pickSetting("fluidBillTonHour"),
-      fluidImprovementCost: pickSetting("fluidImprovementCost"),
-      lngM3PerTon: pickSetting("lngM3PerTon"),
-      lngUnitPrice: pickSetting("lngUnitPrice"),
-    };
-
-    const days = {};
-    const actuals = {};
-    for (let d = 1; d <= dim; d += 1) {
-      const date = iso(year, month, d);
-      days[d] = yd.days.get(date) || {};
-      const a = actualOf(yd, date);
-      if (a) actuals[d] = a;
-    }
-    return { year, month, machines, boilers, settings, days, actuals, stats };
-  }
-
-  function compute(year, month, yd, prev) {
-    const resolved = resolve(year, month, yd, prev);
-    return { resolved, result: Calc.computeMonth(resolved) };
-  }
+  // 불러오기 · 기본값 채우기(resolve) · compute 는 move-plan-data.js (MovePlanData) 에 있다 — 연료비 요약 화면과 같이 쓴다.
 
   // ───────────────────────── 저장 ─────────────────────────
   async function saveMachine(code, field, value) {
@@ -401,7 +72,7 @@
     await persist(() => Api.post("/move-plan-machines", {
       yearNo: year, monthNo: month, machineCode: code,
       productionTon: num(row.productionTon), runtimeHours: num(row.runtimeHours),
-      planKind: row.planKind || null, unitOverride: num(row.unitOverride),
+      planKind: row.planKind || null, unitOverride: num(row.unitOverride), lngUnitOverride: num(row.lngUnitOverride),
     }));
   }
 
@@ -502,6 +173,7 @@
     current.result = out.result;
     renderSummary();
     renderMachines();
+    renderLng();
     renderBoilers();
     renderSettings();
     renderControls();
@@ -545,8 +217,13 @@
     if (result.shortageSum > 0.5) {
       cards.push(card("공급 부족", fmt0(result.shortageSum) + " 톤", "모든 보일러를 최대로 돌려도 모자랍니다", "bad"));
     }
-    cards.push(card("예상 비용", result.costTotal > 0 ? fmtN(result.costTotal / 1e6, 1) + " 백만원" : "—",
+    cards.push(card("예상 스팀 비용", result.costTotal > 0 ? fmtN(result.costTotal / 1e6, 1) + " 백만원" : "—",
       result.costKnown ? (result.costPerTon ? `스팀 톤당 ${fmt0(result.costPerTon)} 원` : "") : "단가가 없는 항목은 빠져 있습니다"));
+    const bn = result.burner;
+    if (bn.target !== null || bn.totalM3 > 0.5) {
+      cards.push(card("예상 버너 LNG 비용", bn.cost === null ? "단가 없음" : fmtN(bn.cost / 1e6, 1) + " 백만원",
+        `LNG ${fmt0(bn.totalM3)} N㎥ · 연료비 합계 ${fmtN(result.fuelCostTotal / 1e6, 1)} 백만원`));
+    }
     box.innerHTML = cards.join("");
     function card(label, value, sub, tone) {
       return `<div class="mp-stat${tone ? " mp-stat-" + tone : ""}"><span class="mp-stat-label">${esc(label)}</span>`
@@ -597,6 +274,58 @@
       <th>필요 스팀량(톤)</th><th>하루 예상<br>스팀량(톤)</th>
     </tr></thead><tbody>${rows.join("")}</tbody>`;
 
+  }
+
+  /** ①-2 생산계획 · 버너 LNG — 생산량 × 사용량 원단위 = LNG 사용량, × LNG 단가 = LNG 비용 */
+  function renderLng() {
+    const { result, resolved, year, month } = current;
+    const bn = result.burner;
+    const s = resolved.settings;
+    const noPrice = bn.unitPrice === null;
+    const rows = bn.machines.map((m) => {
+      const r = resolved.machines[m.code];
+      const lastText = r.lastYearLngUnit === null ? "" : fmtN(r.lastYearLngUnit, 3);
+      const need = r.lngUnit === null && r.productionTon !== null;
+      const sourceYear = r.lastYearLngSource === "twoYearsAgo" ? year - 2 : year - 1;
+      const tag = need ? '<span class="mp-tag mp-tag-need">입력 필요</span>'
+        : r.lastYearLngSource === "twoYearsAgo" ? ` <span class="mp-tag" title="${year - 1}년 ${month}월 값이 없어 ${year - 2}년 ${month}월 값을 씁니다">${year - 2}년</span>` : "";
+      // 전년 사용비용 원단위(천원/제품톤) = 전년 원단위 × 그 달 버너 LNG 단가 — 연료비 배분비율 › 버너 LNG 사용비용 원단위와 같은 값
+      const lastCost = r.lastYearLngUnit !== null && r.lastYearLngPrice !== null ? (r.lastYearLngUnit * r.lastYearLngPrice) / 1000 : null;
+      return `<tr>
+        <th>${esc(m.label)}</th>
+        <td class="computed mp-num" title="① 생산계획의 생산량">${m.productionTon === null ? "" : fmt0(m.productionTon)}</td>
+        <td class="computed" title="${sourceYear}년 ${month}월 버너 LNG 사용량 원단위 (연료비 배분비율 › 버너 LNG)">${lastText}${tag}</td>
+        <td${need ? ' class="mp-need-cell"' : ""}>${input("machine", m.code, "lngUnitOverride", plain(r.lngUnitOverride), need ? "입력 필요" : lastText)}</td>
+        <td class="computed mp-num mp-strong" title="생산량 × 원단위">${m.m3 === null ? "" : fmt0(m.m3)}</td>
+        <td class="computed mp-num" title="필요 LNG ÷ ${r.runtimeHours ? "계획 가동시간" : "한 달 시간(가동시간 미입력)"} × 24 — 일별 계획(LNG)의 가동한 날 사용량">${m.dailyM3 === null ? "" : fmt0(m.dailyM3)}</td>
+        <td class="computed mp-num" title="필요 LNG × 예상 LNG 단가">${m.m3 === null ? "" : noPrice ? "단가 없음" : fmtN(m.planCost / 1e6, 1)}</td>
+        <td class="computed mp-num" title="원단위 × 예상 LNG 단가 ÷ 1,000">${m.costPerTon === null ? "" : fmtN(m.costPerTon / 1000, 1)}</td>
+        <td class="computed mp-num" title="${sourceYear}년 ${month}월 버너 LNG 사용비용 원단위 = 그 달 원단위 × 그 달 LNG 단가${r.lastYearLngPrice === null ? "" : ` ${fmtN(r.lastYearLngPrice, 2)}원`}">${lastCost === null ? "" : fmtN(lastCost, 1)}</td>
+      </tr>`;
+    });
+    const withPlan = bn.machines.filter((m) => m.m3 !== null);
+    const production = withPlan.reduce((sum, m) => sum + (m.productionTon || 0), 0);
+    const planCost = noPrice ? null : withPlan.reduce((sum, m) => sum + m.planCost, 0);
+    rows.push(`<tr class="summary-row"><th>합계</th><td>${production ? fmt0(production) : ""}</td>
+      <td>${bn.target !== null && production ? fmtN(bn.target / production, 3) : ""}</td><td></td>
+      <td>${bn.target === null ? "" : fmt0(bn.target)}</td>
+      <td>${bn.target === null ? "" : fmt0(withPlan.reduce((sum, m) => sum + m.dailyM3, 0))}</td>
+      <td>${bn.target === null ? "" : planCost === null ? "단가 없음" : fmtN(planCost / 1e6, 1)}</td>
+      <td>${planCost !== null && production ? fmtN(planCost / production / 1000, 1) : ""}</td><td></td></tr>`);
+    const d = s.defaults;
+    const ref = resolved.burnerRef && resolved.burnerRef.lastYearPrice !== null
+      ? ` · ${year - 1}년 ${month}월 버너 LNG 단가 ${fmtN(resolved.burnerRef.lastYearPrice, 2)}원` : "";
+    const priceRow = `<tr class="mp-lng-price-row">
+      <th colspan="2" class="mp-left">예상 LNG 단가(원/N㎥)</th>
+      <td colspan="2"${noPrice ? ' class="mp-need-cell"' : ""}>${input("setting", "lng", "lngUnitPrice", plain(s.saved.lngUnitPrice), noPrice ? "입력 필요" : fmtN(d.lngUnitPrice, 2))}</td>
+      <td colspan="5" class="computed mp-left mp-muted">비우면 단가 입력의 LNG 단가 — 정산 기준의 'LNG 단가'와 같은 칸입니다${esc(ref)}</td>
+    </tr>`;
+    $("mpLngTable").innerHTML = `<thead><tr>
+      <th rowspan="2">호기</th><th rowspan="2">생산량(톤)</th>
+      <th rowspan="2">${year - 1}년 ${month}월<br>LNG 원단위<br><small>(N㎥/제품톤)</small></th><th rowspan="2">LNG 원단위<br>직접 입력</th>
+      <th rowspan="2">필요 LNG<br>(N㎥)</th><th rowspan="2">하루 예상<br>LNG(N㎥)</th><th rowspan="2">LNG 비용<br>(백만원)</th>
+      <th colspan="2">사용비용 원단위 <small>(천원/제품톤)</small></th>
+    </tr><tr><th>예상</th><th>${year - 1}년 ${month}월</th></tr></thead><tbody>${priceRow}${rows.join("")}</tbody>`;
   }
 
   function input(kind, code, field, value, placeholder, extra) {
@@ -669,7 +398,55 @@
     select.value = saved === null ? "" : String(saved);
   }
 
+  /** 머리글 틀고정: 둘째 줄을 첫 줄 높이만큼 내려 붙인다 */
+  function fixDayHead() {
+    const firstRow = $("mpDayTable").tHead.rows[0];
+    const subHead = firstRow.querySelector("th:not([rowspan])");
+    if (subHead) $("mpDayTable").style.setProperty("--mp-head1", subHead.getBoundingClientRect().height + "px");
+  }
+
+  /** 일별 표 'LNG' 보기 — 설비별 버너 LNG 사용량(N㎥)과 그 날 LNG 비용 (사용량 × LNG 단가). 설비 운휴 칸은 그대로 고를 수 있다. */
+  function renderDaysLng() {
+    const { result, resolved } = current;
+    const bn = result.burner;
+    const head1 = [`<th rowspan="2">일</th>`, `<th rowspan="2">구분</th>`,
+      `<th colspan="${MACHINES.length}">설비 운휴시간</th>`,
+      `<th colspan="${LNG_MACHINES.length}">버너 LNG 사용량 (N㎥)</th>`,
+      `<th rowspan="2">합계<br>(N㎥)</th>`,
+      `<th rowspan="2" title="합계 × LNG 단가${bn.unitPrice === null ? "" : ` ${fmtN(bn.unitPrice, 2)}원/N㎥`}">LNG 비용<br>(원)</th>`];
+    const head2 = MACHINES.map((m) => `<th>${esc(m.label)}</th>`).concat(LNG_MACHINES.map((m) => `<th>${esc(m.label)}</th>`));
+    const body = bn.days.map((x) => {
+      const row = resolved.days[x.day] || {};
+      const anyDown = MACHINES.some((m) => num(row[m.down]) > 0);
+      const cells = [`<th class="mp-day${anyDown ? " mp-day-down" : ""}">${x.day}</th>`,
+        `<td class="mp-kind">${x.isActual ? "실적" : x.noPlan ? "계획 없음" : "계획"}</td>`];
+      MACHINES.forEach((m) => cells.push(hoursCell(x.day, m.down, row[m.down], "down", `${m.label} 운휴시간`)));
+      LNG_MACHINES.forEach((m) => {
+        const v = x.machine[m.code];
+        cells.push(`<td class="computed mp-num"${x.isActual ? ` title="실적 — 계획은 ${fmt0(x.plan[m.code])} N㎥"` : ""}>${x.noPlan ? "" : fmt0(v)}</td>`);
+      });
+      cells.push(`<td class="computed mp-num mp-strong mp-demand">${x.noPlan ? "" : fmt0(x.total)}</td>`,
+        `<td class="computed mp-num">${x.noPlan || x.cost === null ? "" : fmt0(x.cost)}</td>`);
+      return `<tr class="${x.isActual ? "mp-row-actual" : "mp-row-plan"}">${cells.join("")}</tr>`;
+    });
+    const dim = result.daysInMonth;
+    const summary = (label, pick) => {
+      const cells = [`<th colspan="2">${label}</th>`];
+      MACHINES.forEach((m) => {
+        const hours = result.days.reduce((sum, x) => sum + (num((resolved.days[x.day] || {})[m.down]) || 0), 0);
+        cells.push(`<td>${label === "합계" && hours > 0 ? fmt0(hours) : ""}</td>`);
+      });
+      bn.machines.forEach((m) => cells.push(`<td>${m.totalM3 > 0.05 ? fmt0(pick(m.totalM3)) : ""}</td>`));
+      cells.push(`<td>${fmt0(pick(bn.totalM3))}</td>`, `<td>${bn.cost === null ? (bn.totalM3 > 0.5 ? "단가 없음" : "") : fmt0(pick(bn.cost))}</td>`);
+      return `<tr class="summary-row">${cells.join("")}</tr>`;
+    };
+    body.push(summary("합계", (v) => v), summary("일 평균", (v) => v / dim));
+    $("mpDayTable").innerHTML = `<thead><tr>${head1.join("")}</tr><tr>${head2.join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+    fixDayHead();
+  }
+
   function renderDays() {
+    if (lngView) { renderDaysLng(); return; }
     const { result, resolved } = current;
     const showExt = result.extTons > 0.5;
     const head1 = [`<th rowspan="2">일</th>`, `<th rowspan="2">구분</th>`,
@@ -783,10 +560,7 @@
     body.push(summary("합계", (v) => v, 0), summary("일 평균 (T/D)", (v) => v / avgDays, 0), summary("시간 평균 (T/H)", (v) => v / avgDays / 24, 1));
 
     $("mpDayTable").innerHTML = `<thead><tr>${head1.join("")}</tr><tr>${head2.join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
-    // 머리글 틀고정: 둘째 줄을 첫 줄 높이만큼 내려 붙인다
-    const firstRow = $("mpDayTable").tHead.rows[0];
-    const subHead = firstRow.querySelector("th:not([rowspan])");
-    if (subHead) $("mpDayTable").style.setProperty("--mp-head1", subHead.getBoundingClientRect().height + "px");
+    fixDayHead();
   }
 
   /** 비교 칸 — 실적 / 계획 을 작게, 차이(실적 − 계획)를 빨강(많음)·초록(적음)으로 */
@@ -832,6 +606,17 @@
       <td>${blankZero(sum((b) => b.idleHours))}</td><td>${blankZero(sum((b) => b.idleCost))}</td>
       <td>${blankZero(sum((b) => b.extraCost))}</td>
       <td${result.costKnown ? "" : ' title="단가가 없는 항목은 합계에서 빠졌습니다"'}>${fmtN(result.costTotal / 1e6, 1)}</td><td>${result.costPerTon ? fmt0(result.costPerTon) : ""}</td></tr>`);
+    // 버너 LNG(공정 LNG) — 스팀 비용과 따로 계산해 아래에 붙인다
+    const bn = result.burner;
+    if (bn.target !== null || bn.totalM3 > 0.5) {
+      const detail = `LNG 사용량 ${fmt0(bn.totalM3)} N㎥${bn.unitPrice === null ? "" : ` × ${fmtN(bn.unitPrice, 2)} 원/N㎥`}`
+        + (bn.actualDays > 0 ? ` (실적 ${bn.actualDays}일 ${fmt0(bn.actualM3)} N㎥ 포함)` : "");
+      rows.push(`<tr><th class="mp-left">버너 LNG (공정)</th>
+        <td colspan="6" class="computed mp-left mp-muted">${esc(detail)}</td>
+        <td class="computed mp-num mp-strong">${bn.cost === null ? "단가 없음" : fmtN(bn.cost / 1e6, 1)}</td><td class="computed"></td></tr>`);
+      rows.push(`<tr class="summary-row"><th>연료비 합계</th><td colspan="6" class="mp-cost-note">스팀 + 버너 LNG</td>
+        <td${result.costKnown && bn.cost !== null ? "" : ' title="단가가 없는 항목은 합계에서 빠졌습니다"'}>${fmtN(result.fuelCostTotal / 1e6, 1)}</td><td></td></tr>`);
+    }
     $("mpCostTable").innerHTML = `<thead><tr>
       <th>보일러</th><th>스팀량(톤)</th><th>정산량(톤)</th><th>스팀비(원)</th><th>자체<br>운휴(시간)</th><th>운휴 고정비(원)</th>
       <th>설비개선비(원)</th><th>합계(백만원)</th><th>톤당(원/톤)</th>
@@ -850,14 +635,14 @@
     if (!current) return;
     const { year, yd, prev } = current;
     $("mpMonthlyTitle").textContent = `${year}년 월별 요약`;
-    const totals = { paper: 0, tissue: 0, demand: 0, waste: 0, combo: 0, fluid: 0, lng: 0, ext: 0, total: 0, cWaste: 0, cCombo: 0, cFluid: 0, cLng: 0, cost: 0 };
+    const totals = { paper: 0, tissue: 0, demand: 0, waste: 0, combo: 0, fluid: 0, lng: 0, ext: 0, total: 0, cWaste: 0, cCombo: 0, cFluid: 0, cLng: 0, cost: 0, burnerM3: 0, burnerCost: 0, fuel: 0 };
     const rows = [];
     for (let month = 1; month <= 12; month += 1) {
       const { result } = compute(year, month, yd, prev);
       const actualDays = result.days.filter((x) => x.isActual).length;
       const hasPlan = result.demandTarget !== null;
       if (!hasPlan && !actualDays) {
-        rows.push(`<tr class="mp-row-off mp-month-row" data-month="${month}"><th>${month}월</th><td class="mp-kind">—</td>${"<td></td>".repeat(17)}</tr>`);
+        rows.push(`<tr class="mp-row-off mp-month-row" data-month="${month}"><th>${month}월</th><td class="mp-kind">—</td>${"<td></td>".repeat(20)}</tr>`);
         continue;
       }
       const kind = !hasPlan ? "실적" : actualDays === 0 ? "계획" : actualDays >= result.daysInMonth ? "실적" : `실적 ${result.actualUntilDay}일 + 계획`;
@@ -875,6 +660,9 @@
       totals.lng += result.lngTons; totals.ext += result.extTons; totals.total += result.totalSteam;
       totals.cWaste += cWaste; totals.cCombo += byCode.COMBO.cost || 0; totals.cFluid += byCode.FLUID.cost || 0;
       totals.cLng += cLng; totals.cost += result.costTotal;
+      const bn = result.burner;
+      const hasBurner = bn.target !== null || bn.totalM3 > 0.5;
+      totals.burnerM3 += bn.totalM3; totals.burnerCost += bn.cost || 0; totals.fuel += result.fuelCostTotal;
       const share = result.totalSteam > 0 ? (result.lngTons / result.totalSteam) * 100 : 0;
       rows.push(`<tr class="mp-month-row${month === current.month ? " is-current" : ""}" data-month="${month}">
         <th>${month}월</th><td class="mp-kind">${esc(kind)}</td>
@@ -891,6 +679,9 @@
         <td class="computed mp-num">${fmtN((byCode.FLUID.cost || 0) / 1e6, 1)}</td><td class="computed mp-num">${fmtN(cLng / 1e6, 1)}</td>
         <td class="computed mp-num mp-strong">${fmtN(result.costTotal / 1e6, 1)}</td>
         <td class="computed mp-num">${result.costPerTon ? fmt0(result.costPerTon) : ""}</td>
+        <td class="computed mp-num">${hasBurner ? fmt0(bn.totalM3) : ""}</td>
+        <td class="computed mp-num">${!hasBurner ? "" : bn.cost === null ? "단가 없음" : fmtN(bn.cost / 1e6, 1)}</td>
+        <td class="computed mp-num mp-strong">${fmtN(result.fuelCostTotal / 1e6, 1)}</td>
       </tr>`);
     }
     const share = totals.total > 0 ? (totals.lng / totals.total) * 100 : 0;
@@ -900,13 +691,16 @@
       <td>${totals.ext > 0.5 ? fmt0(totals.ext) : ""}</td><td>${fmt0(totals.total)}</td><td></td><td>${share.toFixed(1)}%</td>
       <td>${fmtN(totals.cWaste / 1e6, 1)}</td><td>${fmtN(totals.cCombo / 1e6, 1)}</td><td>${fmtN(totals.cFluid / 1e6, 1)}</td>
       <td>${fmtN(totals.cLng / 1e6, 1)}</td><td>${fmtN(totals.cost / 1e6, 1)}</td>
-      <td>${totals.total > 0 ? fmt0(totals.cost / totals.total) : ""}</td></tr>`);
+      <td>${totals.total > 0 ? fmt0(totals.cost / totals.total) : ""}</td>
+      <td>${totals.burnerM3 > 0.5 ? fmt0(totals.burnerM3) : ""}</td><td>${totals.burnerM3 > 0.5 ? fmtN(totals.burnerCost / 1e6, 1) : ""}</td>
+      <td>${fmtN(totals.fuel / 1e6, 1)}</td></tr>`);
     $("mpMonthlyTable").innerHTML = `<thead>
       <tr><th rowspan="2">월</th><th rowspan="2">구분</th><th colspan="2">생산량(톤)</th><th rowspan="2">필요 스팀량<br>(톤)</th>
         <th colspan="6">보일러별 스팀량(톤)</th><th rowspan="2">필요 대비<br>(톤)</th><th rowspan="2">LNG<br>비중</th>
-        <th colspan="5">예상 비용(백만원)</th><th rowspan="2">톤당<br>(원/톤)</th></tr>
+        <th colspan="5">예상 스팀 비용(백만원)</th><th rowspan="2">톤당<br>(원/톤)</th>
+        <th colspan="2">버너 LNG</th><th rowspan="2">연료비 합계<br>(백만원)</th></tr>
       <tr><th>제지</th><th>화장지</th><th>폐합성</th><th>복합</th><th>유동상</th><th>LNG</th><th>외부</th><th>합계</th>
-        <th>폐합성</th><th>복합</th><th>유동상</th><th>LNG</th><th>합계</th></tr>
+        <th>폐합성</th><th>복합</th><th>유동상</th><th>LNG</th><th>합계</th><th>사용량(N㎥)</th><th>비용(백만원)</th></tr>
     </thead><tbody>${rows.join("")}</tbody>`;
   }
 
@@ -921,6 +715,17 @@
     $("mpPlanEdit").addEventListener("click", () => {
       planEditMode = !planEditMode;
       $("mpPlanEdit").setAttribute("aria-pressed", String(planEditMode));
+      renderDays();
+    });
+    $("mpLngView").addEventListener("click", () => {
+      lngView = !lngView;
+      $("mpLngView").setAttribute("aria-pressed", String(lngView));
+      // LNG 보기에서는 보일러 칸이 없다 — 보일러용 버튼·범례를 잠근다 (끄면 고른 상태 그대로 돌아온다)
+      $("mpCompare").disabled = lngView;
+      $("mpPlanEdit").disabled = lngView;
+      $("mpCompareLegend").hidden = lngView || !compareMode;
+      $("mpDayLegendSteam").hidden = lngView;
+      $("mpDayLegendLng").hidden = !lngView;
       renderDays();
     });
     document.querySelectorAll("[data-mp-tab]").forEach((button) => {
@@ -1068,7 +873,7 @@
       if (!response.ok) throw new Error((await window.ExcelUploadErrors?.message(response)) || "생산계획 엑셀을 올리지 못했습니다.");
       const json = await response.json();
       const data = json && json.data ? json.data : {};
-      yearCache.clear();
+      Data.clearCache();
       await reload();
       const months = (data.months || []).join(", ");
       showMessage(`'${data.sheetName || ""}' 시트에서 ${(data.months || []).length}개 달(${months})의 생산계획을 읽었습니다. 새로 ${data.inserted || 0}건, 바꿈 ${data.updated || 0}건.`, "ok");
@@ -1125,11 +930,7 @@
     const month = Number(monthSelect.value);
     try { localStorage.setItem(PERIOD_KEY, JSON.stringify({ year: yearSelect.value, month: monthSelect.value })); } catch (e) { /* 저장 못 해도 화면은 쓴다 */ }
     try {
-      const [yd, prev, older, machineUnits, olderMachineUnits] = await Promise.all([loadYear(year), loadYear(year - 1), loadUnits(year - 2),
-        loadMachineUnits(year - 1), loadMachineUnits(year - 2)]);
-      prev.olderUnits = older;   // 전년 원단위가 없는 달은 2년 전 같은 달을 쓴다
-      prev.machineUnits = machineUnits;   // 호기 원단위(스팀사용 원단위, 기타 제외)
-      prev.olderMachineUnits = olderMachineUnits;
+      const { yd, prev } = await Data.load(year);
       current = { year, month, yd, prev };
       const failed = yd.failed.concat(prev.failed);
       showMessage(failed.length ? `일부 자료를 불러오지 못했습니다 (${failed.length}건). 해당 값은 빈 값으로 계산했습니다.` : "", failed.length ? "error" : "");

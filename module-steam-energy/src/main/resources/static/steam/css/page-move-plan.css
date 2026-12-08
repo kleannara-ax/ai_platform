@@ -158,3 +158,12 @@ body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody t
   border:1px solid #b9cfe9 !important; border-radius:3px; padding:2px 4px !important; background:#fff !important; color:#1d4f91; font-weight:700; user-select:text;
 }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-plan-cell > input.mp-plan-input::placeholder { color:#9aa7b4; font-weight:400; }
+/* 버너 LNG — 생산계획 아래 표와 일별 표 'LNG' 보기 */
+.mp-col { display:grid; gap:14px; min-width:0; align-content:start; }
+#mpLngView.mp-compare-btn { margin-left:6px; }
+.mp-compare-btn:disabled { opacity:.45; cursor:not-allowed; }
+.mp-legend[hidden] { display:none; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-lng-price-row > th { background:#fff7e8 !important; color:#7a4a00; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-lng-price-row > td { background:#fffaf0 !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-lng-price-row > td.mp-muted { font-size:12px !important; white-space:normal; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.summary-row > td.mp-cost-note { text-align:left; padding-left:10px !important; font-weight:500; }

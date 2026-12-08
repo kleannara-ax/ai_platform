@@ -61,14 +61,14 @@ public class SteamMovePlanExcelService {
         for (ProductionPlanWorkbookReader.PlanRow r : rows) {
             SteamMovePlanMachine active = machineRepository.findActive(r.year(), r.month(), r.machineCode()).orElse(null);
             if (active != null) {
-                active.update(r.productionTon(), r.runtimeHours(), r.planKind(), active.getUnitOverride(), null);
+                active.update(r.productionTon(), r.runtimeHours(), r.planKind(), active.getUnitOverride(), active.getLngUnitOverride(), null);
                 updated += 1;
                 continue;
             }
             SteamMovePlanMachine deleted = machineRepository.findAnyByKey(r.year(), r.month(), r.machineCode()).orElse(null);
             if (deleted != null) {
                 deleted.restore(null);
-                deleted.update(r.productionTon(), r.runtimeHours(), r.planKind(), null, null);
+                deleted.update(r.productionTon(), r.runtimeHours(), r.planKind(), null, null, null);
                 updated += 1;
                 continue;
             }

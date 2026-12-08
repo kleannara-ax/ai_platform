@@ -1737,6 +1737,7 @@ CREATE TABLE IF NOT EXISTS steam_move_plan_machine (
     RUNTIME_HOURS            DECIMAL(12,4) NULL COMMENT '계획 가동시간(Hr)',
     PLAN_KIND                VARCHAR(10)   NULL COMMENT '구분 (예상/실적) — 생산계획 엑셀의 월 머리글 아랫줄',
     UNIT_OVERRIDE            DECIMAL(18,6) NULL COMMENT '스팀 원단위 직접 입력(톤·스팀/톤·제품) — 비우면 전년 같은 달 종합 원단위(기타 스팀량 포함)',
+    LNG_UNIT_OVERRIDE        DECIMAL(18,6) NULL COMMENT '버너 LNG 사용량 원단위 직접 입력(N㎥/제품톤) — 비우면 전년 같은 달 원단위(연료비 배분비율 › 버너 LNG)',
     CREATED_AT               DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY               BIGINT        NULL COMMENT '생성자 사용자 ID',
     UPDATED_AT               DATETIME      NULL COMMENT '수정일시',
@@ -1749,6 +1750,9 @@ CREATE TABLE IF NOT EXISTS steam_move_plan_machine (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='[module-steam-energy] 이동계획 호기별 생산계획';
 CREATE INDEX IF NOT EXISTS IDX_STEAM_MOVE_PLAN_MACHINE_DELETED_YN ON steam_move_plan_machine (DELETED_YN);
+-- 2026-12-08 버너 LNG 사용량 원단위 직접 입력 컬럼 추가 — 위 CREATE 전에 만든 표에도 붙인다 (재실행 안전)
+ALTER TABLE steam_move_plan_machine
+    ADD COLUMN IF NOT EXISTS LNG_UNIT_OVERRIDE DECIMAL(18,6) NULL COMMENT '버너 LNG 사용량 원단위 직접 입력(N㎥/제품톤) — 비우면 전년 같은 달 원단위(연료비 배분비율 › 버너 LNG)' AFTER UNIT_OVERRIDE;
 
 -- steam_move_plan_boiler — 연·월·보일러별 한 행. 비운 칸은 화면이 기본값(최근 실적·단가 입력)을 쓴다.
 CREATE TABLE IF NOT EXISTS steam_move_plan_boiler (

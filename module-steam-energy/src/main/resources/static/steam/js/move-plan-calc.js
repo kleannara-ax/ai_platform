@@ -5,6 +5,8 @@
      → 날짜별 필요 스팀량 (호기별 가동시간 비례, 실적이 있는 날은 실적)
      → 보일러 배분 (폐합성 → 복합 → 유동상 → LNG 순서, 하루 최대·최소 운용량 안에서)
      → 예상 비용 (기존 화면의 정산 규칙)
+   생산계획(호기별 생산량) × 버너 LNG 사용량 원단위 = 월 버너 LNG 사용량
+     → 날짜별 버너 LNG 사용량 (호기별 가동시간 비례, 실적이 있는 날은 실적) × LNG 단가 = 버너 LNG 비용
 
    DOM·네트워크를 쓰지 않는다. 브라우저에서는 window.MovePlanCalc, Node 에서는 require 로 쓴다
    (확인: node module-steam-energy/src/test/js/move-plan-calc.test.js).
@@ -15,14 +17,20 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  /** 생산설비 — down: 일자별 운휴시간 필드, unit: 전년 종합 원단위 필드(energy-ratio-steam-units) */
+  /**
+   * 생산설비 — down: 일자별 운휴시간 필드, unit: 전년 종합 원단위 필드(energy-ratio-steam-units),
+   * lngUnit: 전년 버너 LNG 사용량 원단위 필드(energy-ratio-burners, N㎥/제품톤), burner: 버너 LNG 일 실적 필드(lng-daily-usages).
+   * 제지 2호기는 버너 LNG 를 쓰지 않는다 (lngUnit 없음).
+   */
   const MACHINES = [
     { code: "PM-2", label: "제지2", down: "downPm2", unit: "unitPm2" },
-    { code: "PM-3", label: "제지3", down: "downPm3", unit: "unitPm3" },
-    { code: "TM-3", label: "화장지3", down: "downTm3", unit: "unitTm3" },
-    { code: "TM-4", label: "화장지4", down: "downTm4", unit: "unitTm4" },
-    { code: "TM-5", label: "화장지5", down: "downTm5", unit: "unitTm5" },
+    { code: "PM-3", label: "제지3", down: "downPm3", unit: "unitPm3", lngUnit: "lngUnitPm3", burner: "burnerPm3" },
+    { code: "TM-3", label: "화장지3", down: "downTm3", unit: "unitTm3", lngUnit: "lngUnitTm3", burner: "burnerTm3" },
+    { code: "TM-4", label: "화장지4", down: "downTm4", unit: "unitTm4", lngUnit: "lngUnitTm4", burner: "burnerTm4" },
+    { code: "TM-5", label: "화장지5", down: "downTm5", unit: "unitTm5", lngUnit: "lngUnitTm5", burner: "burnerTm5" },
   ];
+  /** 버너 LNG 를 쓰는 생산설비 */
+  const LNG_MACHINES = MACHINES.filter((m) => m.lngUnit);
 
   /**
    * 보일러 — 배열 순서가 배분 순서다 (앞에서부터 채운다).
@@ -70,13 +78,15 @@
    *
    * input = {
    *   year, month,
-   *   machines: { "PM-2": { productionTon, runtimeHours, unit, machineUnit }, … },  // unit = 종합 원단위(기타 포함), machineUnit = 호기 원단위(기타 제외)
+   *   machines: { "PM-2": { productionTon, runtimeHours, unit, machineUnit, lngUnit }, … },  // unit = 종합 원단위(기타 포함), machineUnit = 호기 원단위(기타 제외),
+   *                                                                                  // lngUnit = 버너 LNG 사용량 원단위(N㎥/제품톤)
    *   boilers:  { WASTE1: { use, maxTonDay, minTonDay, steamUnitPrice, idleHourPrice }, … },
    *   settings: { actualUntilDay, waste2BillCapTon, comboGuaranteeTon, comboBscPrice, comboAscPrice,
    *               fluidBillTonHour, fluidImprovementCost, lngM3PerTon, lngUnitPrice },
    *   days:     { 1: { downPm2, …, stopWaste1, …, idleWaste1, … }, … },     // 시간(0~24). idle* = 자체 운휴(수동)
    *   actuals:  { 1: { WASTE1, WASTE2, COMBO, FLUID, LNG, EXT, fluidRunHours,          // 톤, 없으면 null
-   *                    idleHours: { WASTE1, WASTE2, FLUID } }, … }                              // 도급내역에 적힌 운휴시간
+   *                    idleHours: { WASTE1, WASTE2, FLUID } }, … },                             // 도급내역에 적힌 운휴시간
+   *   burnerActuals: { 1: { "PM-3": N㎥, "TM-3": …, "TM-4": …, "TM-5": … }, … }                // 버너 LNG 일 실적, 없으면 null
    * }
    */
   function computeMonth(input) {
@@ -107,7 +117,12 @@
       const basisHours = planHours !== null && planHours > 0 ? planHours : dim * 24;
       const ratePerHour = machineTon !== null ? machineTon / basisHours : 0;
       const otherDaily = otherTon !== null ? otherTon / dim : 0;
+      // 버너 LNG — 스팀과 같은 방식: 생산량 × 원단위 = 월 사용량, 시간당 사용량은 계획 가동시간으로 고정 (기타 몫은 없다)
+      const lngUnit = m.lngUnit ? num(src.lngUnit) : null;
+      const lngM3 = m.lngUnit && productionTon !== null && lngUnit !== null ? productionTon * lngUnit : null;
+      const lngRatePerHour = lngM3 !== null ? lngM3 / basisHours : 0;
       return {
+        lngUnit, lngM3, lngRatePerHour,
         code: m.code, label: m.label, productionTon, unit, steamTon,
         machineUnit, machineTon, otherTon, otherDaily,
         planHours, runHours, basisHours, ratePerHour,
@@ -406,6 +421,56 @@
     const costKnown = boilerTotals.every((b) => b.cost !== null);
     const costTotal = boilerTotals.reduce((s, b) => s + (b.cost || 0), 0);
 
+    // ── 7. 버너 LNG (공정 LNG) — 설비별 사용량 × LNG 단가 ──
+    // 실적 반영일 안에서 버너 LNG 실적이 있는 날은 실적, 나머지는 계획(시간당 사용량 × 그 날 가동시간).
+    const burnerInput = input.burnerActuals || {};
+    const burnerMachines = machines.filter((m) => LNG_MACHINES.some((x) => x.code === m.code));
+    const burnerTarget = burnerMachines.some((m) => m.lngM3 !== null)
+      ? burnerMachines.reduce((s, m) => s + (m.lngM3 || 0), 0) : null;
+    const burnerDays = [];
+    for (let d = 1; d <= dim; d += 1) {
+      const row = dayInput[d] || {};
+      const a = burnerInput[d];
+      const actual = d <= actualUntilDay && !!a && burnerMachines.some((m) => num(a[m.code]) !== null);
+      const noPlan = !actual && burnerTarget === null;
+      const use = {};
+      const plan = {};
+      let total = 0;
+      let planTotal = 0;
+      for (const m of burnerMachines) {
+        const down = MACHINES.find((x) => x.code === m.code).down;
+        plan[m.code] = m.lngRatePerHour * (24 - clampHours(row[down]));
+        use[m.code] = actual ? Math.max(0, num(a[m.code]) || 0) : plan[m.code];
+        total += use[m.code];
+        planTotal += plan[m.code];
+      }
+      burnerDays.push({
+        day: d, isActual: actual, noPlan, machine: use, plan, total, planTotal,
+        cost: lngUnitPrice === null ? null : total * lngUnitPrice,
+      });
+    }
+    const burnerTotalM3 = burnerDays.reduce((s, x) => s + x.total, 0);
+    const burner = {
+      unitPrice: lngUnitPrice,
+      target: burnerTarget,                                             // 생산량 × 원단위 합 (월 계획)
+      machines: burnerMachines.map((m) => {
+        const totalM3 = burnerDays.reduce((s, x) => s + x.machine[m.code], 0);
+        return {
+          code: m.code, label: m.label, productionTon: m.productionTon, unit: m.lngUnit, m3: m.lngM3,
+          dailyM3: m.lngM3 !== null ? m.lngRatePerHour * 24 : null,     // 하루(24시간) 예상 사용량
+          totalM3,                                                      // 일별 표 합 (실적일 실적 + 계획일 계획, 운휴 반영)
+          cost: lngUnitPrice === null ? null : totalM3 * lngUnitPrice,
+          planCost: m.lngM3 === null || lngUnitPrice === null ? null : m.lngM3 * lngUnitPrice,   // 월 계획(생산량 × 원단위) 기준
+          costPerTon: m.lngUnit === null || lngUnitPrice === null ? null : m.lngUnit * lngUnitPrice,   // 사용비용 원단위(원/제품톤)
+        };
+      }),
+      days: burnerDays,
+      actualDays: burnerDays.filter((x) => x.isActual).length,
+      totalM3: burnerTotalM3,
+      actualM3: burnerDays.reduce((s, x) => s + (x.isActual ? x.total : 0), 0),
+      cost: lngUnitPrice === null ? null : burnerTotalM3 * lngUnitPrice,
+    };
+
     return {
       year, month, daysInMonth: dim,
       machines, demandTarget,
@@ -415,6 +480,8 @@
       shortageSum, lngTons: sumOf((x) => x.lng), extTons,
       days, boilers: boilerTotals, combo,
       costTotal, costKnown, costPerTon: totalSteam > EPS ? costTotal / totalSteam : null,
+      burner,
+      fuelCostTotal: costTotal + (burner.cost || 0),   // 스팀 비용 + 버너 LNG 비용
     };
   }
 
@@ -422,5 +489,5 @@
     return Math.round(value).toLocaleString("ko-KR");
   }
 
-  return { MACHINES, BOILERS, daysInMonth, num, topDecileAverage, computeMonth };
+  return { MACHINES, LNG_MACHINES, BOILERS, daysInMonth, num, topDecileAverage, computeMonth };
 });
