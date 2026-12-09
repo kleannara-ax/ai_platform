@@ -5,7 +5,6 @@ import com.company.core.common.response.ApiResponse;
 import com.company.core.menu.dto.MenuRequest;
 import com.company.core.menu.dto.MenuResponse;
 import com.company.core.menu.service.CoreMenuService;
-import com.company.core.permission.support.RoleProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,9 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,7 +24,6 @@ import java.util.Map;
 public class CoreMenuController {
 
     private final CoreMenuService menuService;
-    private final RoleProvider roleProvider;
 
     /** 전체 메뉴 트리 조회 (활성 메뉴만) */
     @GetMapping
@@ -66,19 +61,11 @@ public class CoreMenuController {
         // IP 헤더 전체 덤프 (디버깅용)
         LogUtil.logAllIpHeaders(request, "메뉴조회");
         String clientIp = LogUtil.getClientIp(request);
-        // 공통코드 명단 역할(KIMS 서울 등)은 요청 값이 아니라 로그인 사용자가 명단에 있을 때만 서버에서 붙인다
-        List<String> codeMemberRoles = roleProvider.getCodeMemberRoleCodes();
         List<String> roles = java.util.Arrays.stream(role.split(","))
                 .map(String::trim)
-                .filter(s -> !s.isEmpty() && !codeMemberRoles.contains(s))
+                .filter(s -> !s.isEmpty())
                 .distinct()
                 .collect(java.util.stream.Collectors.toList());
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
-            roleProvider.getCodeMemberRoles(auth.getName()).stream()
-                    .filter(r -> !roles.contains(r))
-                    .forEach(roles::add);
-        }
         log.info("[메뉴조회] roles={}, clientIp={}", roles, clientIp);
         List<MenuResponse> menus = menuService.getMenuTreeByRoles(roles, clientIp);
         log.info("[메뉴조회] 반환 메뉴 수={}, 메뉴목록={}", menus.size(),

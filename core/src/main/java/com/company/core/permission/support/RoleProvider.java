@@ -21,17 +21,4 @@ public interface RoleProvider {
      * e.g. {"ROLE_ADMIN":"관리자", "ROLE_MANAGER":"매니저", ...}
      */
     Map<String, String> getRoleNameMap();
-
-    /**
-     * 공통코드 명단으로 정해지는 역할 중 이 로그인 ID 가 속한 것 (예: KIMS 서울 → ["KIMS_PERM_SEOUL"]).
-     * 사용자 관리에서 역할을 주지 않아도, 명단에 등록되면 접근 권한 표의 그 열에 체크한 메뉴가 보인다.
-     */
-    default List<String> getCodeMemberRoles(String loginId) {
-        return List.of();
-    }
-
-    /** 공통코드 명단으로 정해지는 역할 코드 전체 (사용자가 직접 보낸 역할 목록에서 걸러내는 데 쓴다) */
-    default List<String> getCodeMemberRoleCodes() {
-        return List.of();
-    }
 }

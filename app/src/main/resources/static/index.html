@@ -1532,7 +1532,6 @@ async function deleteMenu(id,hasChildren){
 
 // ══ Access Control Management (접근 권한) ══
 let allRoleMappings=[];
-let aclRoleNames={};
 async function renderPermissions(){
   const el=document.getElementById('pageContent');
   el.innerHTML='<p style="color:var(--text3)">접근 권한 정보를 불러오는 중...</p>';
@@ -1551,7 +1550,6 @@ async function renderPermissions(){
     const roles=allRoleMappings.map(rm=>rm.role);
     const roleLabels={};
     allRoleMappings.forEach(rm=>{roleLabels[rm.role]=rm.roleDescription||rm.role;});
-    aclRoleNames=roleLabels;   // ROLE 그룹 밖의 열(공통코드 명단 — KIMS 서울 등) 뱃지 이름용
     const roleMaps={};
     allRoleMappings.forEach(rm=>{roleMaps[rm.role]=new Set(rm.menuIds);});
 
@@ -2051,7 +2049,7 @@ function roleColor(role){
 function roleBadge(role){
   if(!role)return'-';
   const r=allRoles.find(r=>r.code===role);
-  const label=r?r.codeName:(aclRoleNames[role]||role.replace('ROLE_',''));
+  const label=r?r.codeName:role.replace('ROLE_','');
   const c=roleColor(role);
   return `<span class="badge" style="background:${c.bg};color:${c.fg};">${esc(label)}</span>`;
 }
