@@ -73,6 +73,7 @@ public class PiContractService {
     private final PiAlertLogRepository alertLogRepository;
     private final PiContactHistoryRepository contactHistoryRepository;
     private final PiAccessScopeResolver accessScope;
+    private final PiServiceCodes serviceCodes;
     private final PiFollowUpRules followUps;
     private final PiPeriodicDestruction periodicDestruction;
 
@@ -255,6 +256,20 @@ public class PiContractService {
                 .withFollowUp(followUps.of(c, LocalDate.now()));
     }
 
+    /** 저장할 서비스구분 코드: 공통코드 PI_SERVICE_LIST 의 사용 중 코드만 (비관리자는 본인 서비스만) */
+    private String serviceFor(String requested) {
+        String v = accessScope.current().deptForSave(trim(requested));
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        String code = serviceCodes.normalize(v);
+        if (code == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE,
+                    "서비스구분은 공통코드 위수탁 서비스 구분(PI_SERVICE_LIST)에 등록된 값만 선택할 수 있습니다: " + v);
+        }
+        return code;
+    }
+
     @Transactional
     public ContractDetailResponse create(ContractSaveRequest r, Long userId) {
         return create(r, userId, null);
@@ -269,7 +284,7 @@ public class PiContractService {
                 .contractName(trim(r.getContractName()))
                 .serviceName(trim(r.getServiceName()))
                 .entrustedTask(trim(r.getEntrustedTask()))
-                .deptName(accessScope.current().deptForSave(trim(r.getDeptName())))
+                .deptName(serviceFor(r.getDeptName()))
                 .managerName(trim(r.getManagerName()))
                 .managerEmail(trim(r.getManagerEmail()))
                 .vendorContactName(trim(r.getVendorContactName()))
@@ -315,7 +330,7 @@ public class PiContractService {
         String[] before = contactValues(c);
         c.update(r.getIsmsScopeYn(), trim(r.getVendorName()), trim(r.getContractName()), trim(r.getServiceName()),
                 trim(r.getEntrustedTask()),
-                accessScope.current().deptForSave(trim(r.getDeptName())), trim(r.getManagerName()), trim(r.getManagerEmail()),
+                serviceFor(r.getDeptName()), trim(r.getManagerName()), trim(r.getManagerEmail()),
                 trim(r.getVendorContactName()), trim(r.getVendorContactEmail()), trim(r.getVendorContactPhone()),
                 r.getContractStartDate(), r.getContractEndDate(), trim(r.getContractPeriodNote()),
                 r.getAutoRenewYn(), trim(r.getAutoRenewNote()), r.getAutoRenewPeriodMonths(), r.getContractDocYn(), r.getContractSignedDate(),

@@ -14,6 +14,8 @@ import com.company.module.personalinfo.dto.PermissionResponse;
 import com.company.module.personalinfo.service.PiAccessScope;
 import com.company.module.personalinfo.service.PiAccessScopeResolver;
 import com.company.module.personalinfo.service.PiAuthorization;
+import com.company.module.personalinfo.service.PiServiceCodes;
+import com.company.module.personalinfo.dto.ServiceCodeResponse;
 import com.company.module.personalinfo.service.PiContractExcelService;
 import com.company.module.personalinfo.service.PiContractService;
 import com.company.module.personalinfo.service.PiRoles;
@@ -52,16 +54,29 @@ public class PiContractController {
     private final PiContractExcelService excelService;
     private final PiAccessScopeResolver accessScope;
     private final PiAuthorization piAuth;
+    private final PiServiceCodes serviceCodes;
     private final com.company.module.personalinfo.service.PiAccessLogService accessLog;
 
     /** 현재 사용자 권한 (화면 버튼 노출용) */
     @GetMapping("/me/permissions")
     public ResponseEntity<ApiResponse<PermissionResponse>> myPermissions(Authentication authentication) {
         PiAccessScope scope = accessScope.current();
+        List<ServiceCodeResponse> all = serviceCodes.list();
+        List<ServiceCodeResponse> mine = scope.all() ? all
+                : all.stream().filter(s -> scope.allowsDept(s.code())).toList();
         return ResponseEntity.ok(ApiResponse.success(piAuth.permissionsOf(authentication).toBuilder()
                 .allDepartments(scope.all())
                 .deptName(scope.all() ? null : scope.deptName())
+                .serviceCodes(all)
+                .myServiceCodes(mine)
                 .build()));
+    }
+
+    /** 서비스구분 선택 목록 (공통코드 PI_SERVICE_LIST) */
+    @GetMapping("/service-codes")
+    @PreAuthorize(PiRoles.CAN_READ)
+    public ResponseEntity<ApiResponse<List<ServiceCodeResponse>>> serviceCodes() {
+        return ResponseEntity.ok(ApiResponse.success(serviceCodes.list()));
     }
 
     /** 목록 상단 요약 (baseYear: 기준 연도, 없으면 올해) */

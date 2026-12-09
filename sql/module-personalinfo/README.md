@@ -207,9 +207,13 @@
 2. **코어 > 사용자 관리** → 메뉴를 쓸 사용자에게 **개인정보 위수탁(`ROLE_PI`)** 역할 부여 → 사용자 재로그인
 3. **공통코드 관리** → 그룹 `ROLE_PI_ADMIN` 선택 → 상세코드 추가: 코드 = 관리자 login_id(대문자), 코드명 = 이름
 
-### 부서별 조회 범위 — 운영자 확인 사항
-- PI 관리자는 전체 계약을 봅니다. 그 밖의 사용자는 **사용자 관리 화면의 부서**가 지정되어 있어야 하고, 계약의 **담당부서** 값이 그 부서 이름(공통코드 `DEPT` 의 코드명) 또는 부서 코드와 같아야 보입니다.
-- 부서를 바꾸면 다음 요청부터 바로 반영됩니다(재로그인 불필요).
+### 서비스구분별 조회 범위 (16_service_list.sql 이후)
+- 계약의 **서비스구분**(이전 '담당부서')은 공통코드 **`PI_SERVICE_LIST`(위수탁 서비스 구분)** 의 상세코드 중에서 선택합니다(등록·수정·검색 모두 선택 목록). 값은 기존 컬럼 `pi_contract.DEPT_NAME` 에 코드(예: `PI_HR`)로 저장하고 화면·엑셀·메일에는 코드명(예: HR 서비스)으로 표시합니다.
+- 사용자별 범위: `PI_SERVICE_LIST` 의 코드와 **같은 이름의 코드 그룹**(`PI_LOGI`·`PI_HL`·`PI_PS`·`PI_HR`·`PI_AX`)의 상세코드 **CODE 에 login_id** 를 등록하면 그 서비스 계약을 조회·등록·수정합니다. login_id 는 **대문자로 바꿔** 비교합니다. 여러 서비스에 등록하면 모두 봅니다.
+- PI 관리자는 전체 서비스 계약을 보고 아무 서비스나 선택합니다. 어느 서비스 그룹에도 등록되지 않은 사용자는 볼 수 있는 계약이 없고 [계약 등록] 버튼도 숨겨집니다.
+- 사용자 관리의 **부서는 더 이상 쓰지 않습니다.**
+- **기존 계약**(예전 담당부서명이 저장된 계약)은 PI 관리자만 보입니다. 수정 화면에서 서비스구분을 다시 선택하면 해당 서비스 사용자에게 보입니다.
+- 공통코드 변경은 다음 요청부터 바로 반영됩니다(재로그인 불필요, 화면 새로고침).
 - 삭제는 소프트 삭제(`DELETED_YN='Y'`, 삭제자·삭제일시 기록)라 DB 에서 복구할 수 있습니다.
 
 ---
@@ -249,6 +253,7 @@
 | 13 | `13_file_content_check.sql` | **업로드 내용 확인 결과** — `pi_contract_file.CONTENT_CHECK`(VARCHAR(10) NULL, COMMENT 포함) 추가(`ADD COLUMN IF NOT EXISTS`). 기존 파일은 NULL(확인 기능 이전). 업무 데이터 변경·삭제 없음. 두 번 실행해도 오류 없음 |
 | 14 | `14_single_menu.sql` | **메뉴 단일화** — `PI_MGMT` 를 최상위 메뉴 `개인정보 위수탁 관리`(`/personalinfo/index.html`)로 UPDATE, 이전 하위 메뉴 `PI_CONTRACT` 는 숨김/비활성화(삭제 없음). 두 번 실행해도 오류 없음 |
 | 15 | `15_role_pi.sql` | **권한 단순화** — 공통코드 `ROLE` 그룹에 `ROLE_PI` 추가(+`PI_MGMT` 메뉴 노출), 공통코드 그룹 `ROLE_PI_ADMIN` 추가(상세코드 CODE = 관리자 login_id 대문자), 기존 `ROLE_PI_ADMIN/USER/VIEWER` 역할 비활성화(삭제 없음). 두 번 실행해도 오류 없음 |
+| 16 | `16_service_list.sql` | **담당부서 → 서비스구분** — 공통코드 그룹 `PI_SERVICE_LIST`(PI_LOGI 물류/PI_HL HL/PI_PS PS/PI_HR HR/PI_AX AX 서비스)와 같은 이름의 코드 그룹 5개(상세코드 CODE = login_id 대문자) 추가, `DEPT_NAME` 컬럼 COMMENT 변경(타입·데이터 변경 없음). 두 번 실행해도 오류 없음 |
 
 ```bash
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/01_schema.sql
@@ -266,6 +271,7 @@ mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/13_file_content_check.sql
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/14_single_menu.sql
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/15_role_pi.sql
+mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/16_service_list.sql
 ```
 
 > ⚠️ `--default-character-set=utf8mb4` 를 꼭 붙이세요. 빠지면 한글 메뉴명이 깨집니다.
@@ -374,7 +380,7 @@ module-personalinfo/
         ├── personalinfo/security-pledge-template.docx      정보보호 및 비밀유지 확약서 양식 ({{수탁업체명}} 등 자리표시자)
         ├── personalinfo/destruction-confirm-template.docx  개인정보 파기 확인서 양식
         └── static/personalinfo/                      화면 (index.html, css, js — personalinfo-table.js: 목록 열 너비·순서 편집)
-sql/module-personalinfo/  01_schema.sql, 02_seed_data.sql, 03_vendor_checklist_upload.sql, 04_contact_history.sql, 05_contact_history_contract_period.sql, 06_contract_file_signed_date.sql, 07_contract_name.sql, 08_form_template.sql, 09_security_followup.sql, 10_destruction_delay_reason.sql, 11_auto_renew_period.sql, 12_periodic_destruction.sql, 13_file_content_check.sql, 14_single_menu.sql, 15_role_pi.sql, README.md
+sql/module-personalinfo/  01_schema.sql, 02_seed_data.sql, 03_vendor_checklist_upload.sql, 04_contact_history.sql, 05_contact_history_contract_period.sql, 06_contract_file_signed_date.sql, 07_contract_name.sql, 08_form_template.sql, 09_security_followup.sql, 10_destruction_delay_reason.sql, 11_auto_renew_period.sql, 12_periodic_destruction.sql, 13_file_content_check.sql, 14_single_menu.sql, 15_role_pi.sql, 16_service_list.sql, README.md
 ```
 
 ---

@@ -34,16 +34,25 @@
   const badge = (code, label) => `<span class="pi-status ${esc(code || 'NONE')}">${esc(label || code || '-')}</span>`;
   /** 계약 표시 이름: 계약명 → 없으면 관련 서비스 */
   const contractLabel = (r) => r.contractName || r.serviceName || '-';
-  /** 비관리자: 소속부서 계약만 조회 가능. 소속부서가 없으면 볼 수 있는 계약 없음 */
+  /** 서비스구분 코드 → 이름 (공통코드 PI_SERVICE_LIST, 목록에 없으면 저장값 그대로) */
+  const svcName = (code) => {
+    if (!code) return '';
+    const key = String(code).trim().toUpperCase();
+    const hit = (perm.serviceCodes || []).find((s) => s.code === key);
+    return hit ? hit.name : code;
+  };
+  /** 선택 가능한 서비스구분 (PI 관리자 = 전체, 그 밖 = 본인 login_id 가 등록된 서비스) */
+  const svcChoices = () => (deptScoped() ? (perm.myServiceCodes || []) : (perm.serviceCodes || []));
+  /** 비관리자: 본인에게 등록된 서비스구분 계약만 조회 가능. 등록된 서비스가 없으면 볼 수 있는 계약 없음 */
   const deptScoped = () => !perm.allDepartments;
   const canCreate = () => perm.canWrite && (perm.allDepartments || !!perm.deptName);
   const deptScopeBanner = () => {
     if (!deptScoped()) return '';
     return perm.deptName
       ? `<div class="pi-dept-scope alert alert-info py-2 px-3 mb-3" id="dept-scope-banner" role="status"><i class="fas fa-building-user me-1"></i>
-          <b>${esc(perm.deptName)}</b> 소속부서의 계약만 표시됩니다. 다른 부서 계약은 보안팀(관리자)에게 문의하세요.</div>`
+          <b>${esc(perm.deptName)}</b> 서비스구분의 계약만 표시됩니다. 다른 서비스 계약은 개인정보 위수탁 관리자에게 문의하세요.</div>`
       : `<div class="pi-dept-scope alert alert-warning py-2 px-3 mb-3" id="dept-scope-banner" role="alert"><i class="fas fa-triangle-exclamation me-1"></i>
-          사용자 정보에 <b>소속부서</b>가 지정되지 않아 볼 수 있는 계약이 없습니다. 관리자에게 사용자 관리에서 부서 지정을 요청하세요.</div>`;
+          등록된 <b>서비스구분</b>이 없어 볼 수 있는 계약이 없습니다. 관리자에게 공통코드 서비스 그룹(PI_LOGI 등)에 로그인 ID 등록을 요청하세요.</div>`;
   };
   const dLabel = (days) => (days == null ? '-' : days < 0 ? `만료 ${-days}일 경과` : days === 0 ? '오늘 만료' : `D-${days}`);
 
@@ -86,10 +95,11 @@
         <form id="contract-search-form" class="row g-2 align-items-end">
           <div class="col-md-3"><label class="form-label small" for="s-keyword">통합검색</label>
             <input class="form-control form-control-sm" id="s-keyword" name="keyword" placeholder="수탁업체/계약명/서비스/위탁업무/재위탁업체" value="${esc(c.keyword)}"></div>
-          <div class="col-md-2"><label class="form-label small" for="s-dept">담당부서</label>
-            ${deptScoped()
-              ? `<input class="form-control form-control-sm" id="s-dept" value="${esc(perm.deptName || '-')}" disabled title="소속부서 계약만 조회됩니다">`
-              : `<input class="form-control form-control-sm" id="s-dept" name="deptName" value="${esc(c.deptName)}">`}</div>
+          <div class="col-md-2"><label class="form-label small" for="s-dept">서비스구분</label>
+            <select class="form-select form-select-sm" id="s-dept" name="deptName">
+              <option value="">전체</option>
+              ${svcChoices().map((o) => `<option value="${esc(o.code)}" ${String(c.deptName || '').toUpperCase() === o.code ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}
+            </select></div>
           <div class="col-md-1"><label class="form-label small" for="s-manager">담당자</label>
             <input class="form-control form-control-sm" id="s-manager" name="managerName" value="${esc(c.managerName)}"></div>
           <div class="col-md-1"><label class="form-label small" for="s-status">계약상태</label>
@@ -273,7 +283,7 @@
     { key: 'cname', label: '계약명', width: 170, min: 80 },
     { key: 'service', label: '관련 서비스', width: 110, min: 70 },
     { key: 'task', label: '위탁업무 내용', width: 240, min: 90 },
-    { key: 'dept', label: '담당부서', width: 110, min: 70 },
+    { key: 'dept', label: '서비스구분', width: 110, min: 70 },
     { key: 'manager', label: '담당자', width: 80, min: 72 },
     { key: 'period', label: '계약기간', width: 190, min: 90 },
     { key: 'dday', label: '만료', width: 72, min: 60 },
@@ -306,7 +316,7 @@
             <td class="pi-cell" title="${esc(r.contractName || '')}">${r.contractName ? esc(r.contractName) : '<span class="text-muted">-</span>'}</td>
             <td class="pi-cell" title="${esc(r.serviceName || '')}">${esc(r.serviceName || '-')}</td>
             <td class="pi-cell" title="${esc(r.entrustedTask)}">${esc(r.entrustedTask)}</td>
-            <td class="pi-cell" title="${esc(r.deptName || '')}">${esc(r.deptName || '-')}</td>
+            <td class="pi-cell" title="${esc(svcName(r.deptName))}">${esc(svcName(r.deptName) || '-')}</td>
             <td class="pi-cell" title="${esc(r.managerName || '')}">${esc(r.managerName || '-')}</td>
             <td class="pi-cell" ${r.autoRenewing && r.autoRenewCount > 0 ? `title="원계약 기간 ${fmtDate(r.contractStartDate)} ~ ${fmtDate(r.contractEndDate)} · ${renewLabel(r.autoRenewPeriodMonths)} 단위 자동연장 ${r.autoRenewCount}회"` : ''}>${r.contractEndDate || r.contractStartDate
               ? fmtDate(r.contractStartDate) + ' ~ ' + fmtDate(r.currentEndDate || r.contractEndDate)
@@ -488,7 +498,7 @@
   // ──────────────── 2·4. 등록 / 수정 화면 ────────────────
   function renderForm(c, presetVendor) {
     if (!perm.canWrite) { notify('등록/수정 권한이 없습니다.', 'warning'); go(c ? '#/contracts/' + c.contractId : '#/contracts'); return; }
-    if (!canCreate()) { notify('소속부서가 지정되지 않아 계약을 등록·수정할 수 없습니다. 관리자에게 부서 지정을 요청하세요.', 'warning'); go('#/contracts'); return; }
+    if (!canCreate()) { notify('등록된 서비스구분이 없어 계약을 등록·수정할 수 없습니다. 관리자에게 공통코드 서비스 그룹(PI_LOGI 등)에 로그인 ID 등록을 요청하세요.', 'warning'); go('#/contracts'); return; }
     const isEdit = !!c;
     const v = c || { ismsScopeYn: 'Y', autoRenewYn: 'N', autoRenewPeriodMonths: 12, periodicDestructionYn: 'N', periodicDestructionCycle: 'QUARTER', periodicDestructionMailYn: 'Y', contractDocYn: 'N', subcontractYn: 'N', alertYn: 'Y', alertDaysBefore: 30, vendorName: presetVendor || '' };
     crumb.innerHTML = `<a href="#/contracts">계약 목록</a> &gt; ${isEdit ? `<a href="#/contracts/${c.contractId}">${esc(c.vendorName)}</a> &gt; 수정` : '계약 등록'}`;
@@ -497,6 +507,22 @@
         <input type="radio" class="btn-check" name="${name}" id="${name}-Y" value="Y" ${value === 'Y' ? 'checked' : ''}><label class="btn btn-outline-primary" for="${name}-Y">Y</label>
         <input type="radio" class="btn-check" name="${name}" id="${name}-N" value="N" ${value !== 'Y' ? 'checked' : ''}><label class="btn btn-outline-primary" for="${name}-N">N</label>
       </div>`;
+    // 서비스구분: 공통코드 PI_SERVICE_LIST 선택 (비관리자는 본인에게 등록된 서비스만)
+    const svcSelect = (value) => {
+      const list = svcChoices();
+      const cur = String(value || '').trim().toUpperCase();
+      const known = list.some((o) => o.code === cur);
+      const pre = known ? cur : (deptScoped() && list.length === 1 ? list[0].code : '');
+      return `<label class="form-label pi-required" for="f-deptName">서비스구분</label>
+        <select class="form-select" id="f-deptName" name="deptName" required aria-describedby="svc-help">
+          <option value="">선택하세요</option>
+          ${list.map((o) => `<option value="${esc(o.code)}" ${o.code === pre ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}
+        </select>
+        <div class="form-text" id="svc-help">${value && !known
+          ? `<span class="text-warning"><i class="fas fa-triangle-exclamation fa-xs me-1"></i>이전 값: ${esc(value)} — 서비스구분을 다시 선택하세요.</span>`
+          : (!list.length ? '<span class="text-danger">공통코드 위수탁 서비스 구분(PI_SERVICE_LIST)에 선택할 수 있는 서비스가 없습니다.</span>'
+            : (deptScoped() ? '<i class="fas fa-lock fa-xs me-1"></i>본인에게 등록된 서비스만 선택할 수 있습니다.' : ''))}</div>`;
+    };
     const input = (name, label, value, attrs = '') =>
       `<label class="form-label ${attrs.includes('required') ? 'pi-required' : ''}" for="f-${name}">${label}</label>
        <input class="form-control" id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}>`;
@@ -532,10 +558,7 @@
 
           <div class="pi-form-section mt-3"><h3>당사 담당 / 수탁사 담당</h3>
             <div class="row g-3">
-              <div class="col-md-3">${deptScoped()
-                ? input('deptName', '담당부서', v.deptName || perm.deptName, 'maxlength="100" readonly aria-describedby="dept-lock-help"')
-                  + '<div class="form-text" id="dept-lock-help"><i class="fas fa-lock fa-xs me-1"></i>소속부서로 고정됩니다. 다른 부서 계약은 관리자에게 요청하세요.</div>'
-                : input('deptName', '담당부서', v.deptName, 'maxlength="100"')}</div>
+              <div class="col-md-3">${svcSelect(v.deptName)}</div>
               <div class="col-md-3">${input('managerName', '계약 담당자', v.managerName, 'maxlength="100"')}</div>
               <div class="col-md-6">${input('managerEmail', '담당자 이메일 (만료 알림 수신)', v.managerEmail, 'type="email" maxlength="200"')}</div>
               <div class="col-md-3">${input('vendorContactName', '수탁사 담당자', v.vendorContactName, 'maxlength="100"')}</div>
@@ -1023,13 +1046,13 @@
   /** 같은 업체 계약 표 (상세 섹션·팝업·등록 안내 공통) */
   function sameVendorTable(list, currentId, opts = {}) {
     return `<div class="table-responsive"><table class="pi-table pi-same-vendor-table"><thead><tr>
-        <th class="pi-sv-name">계약명</th><th>관련 서비스</th><th>위탁업무 내용</th><th class="pi-sv-dept">담당부서 / 담당자</th><th>계약기간</th><th>상태</th><th>최근 점검</th></tr></thead>
+        <th class="pi-sv-name">계약명</th><th>관련 서비스</th><th>위탁업무 내용</th><th class="pi-sv-dept">서비스구분 / 담당자</th><th>계약기간</th><th>상태</th><th>최근 점검</th></tr></thead>
       <tbody>${list.map((r) => `
         <tr data-id="${r.contractId}" class="${r.contractId === currentId ? 'pi-same-current' : ''}" tabindex="0" role="button" title="${r.contractId === currentId ? '지금 보고 있는 계약' : '이 계약 상세로 이동'}">
           <td class="fw-semibold pi-sv-name">${esc(r.contractName || '-')}${r.contractId === currentId ? ' <span class="badge text-bg-primary">이 계약</span>' : ''}${r.vendorName && opts.showVendor ? `<small class="text-muted d-block">${esc(r.vendorName)}</small>` : ''}</td>
           <td>${esc(r.serviceName || '-')}</td>
           <td class="pi-ellipsis" style="max-width:260px" title="${esc(r.entrustedTask)}">${esc(r.entrustedTask)}</td>
-          <td class="pi-sv-dept">${esc([r.deptName, r.managerName].filter(Boolean).join(' / ') || '-')}</td>
+          <td class="pi-sv-dept">${esc([svcName(r.deptName), r.managerName].filter(Boolean).join(' / ') || '-')}</td>
           <td class="text-nowrap" ${r.autoRenewing && r.autoRenewCount > 0 ? `title="원계약 기간 ${fmtDate(r.contractStartDate)} ~ ${fmtDate(r.contractEndDate)} · ${renewLabel(r.autoRenewPeriodMonths)} 단위 자동연장 ${r.autoRenewCount}회"` : ''}>${r.contractStartDate || r.contractEndDate
             ? fmtDate(r.contractStartDate) + ' ~ ' + fmtDate(r.currentEndDate || r.contractEndDate)
               + (r.autoRenewing && r.autoRenewCount > 0 ? ` <span class="pi-term-chip renew" title="자동연장 ${r.autoRenewCount}회 반영"><i class="fas fa-rotate"></i>연장${r.autoRenewCount}</span>` : '')
@@ -1458,7 +1481,7 @@
         <dl class="pi-dl two">
           ${row('계약명', esc(c.contractName || '-'))}${row('관련 서비스', esc(c.serviceName || '-'))}
           ${row('ISMS 범위', yn(c.ismsScopeYn))}${row('', '')}
-          ${row('위탁업무 내용', esc(c.entrustedTask))}${row('담당부서 / 담당자', esc((c.deptName || '-') + ' / ' + (c.managerName || '-')))}
+          ${row('위탁업무 내용', esc(c.entrustedTask))}${row('서비스구분 / 담당자', esc((svcName(c.deptName) || '-') + ' / ' + (c.managerName || '-')))}
           ${row('담당자 이메일', esc(c.managerEmail || '-'))}${row('수탁사 담당자', esc([c.vendorContactName, c.vendorContactPhone, c.vendorContactEmail].filter(Boolean).join(' / ') || '-'))}
           ${row('원계약 기간', fmtDate(c.contractStartDate) + ' ~ ' + fmtDate(c.contractEndDate))}${row('원계약 기간 비고', esc(c.contractPeriodNote || '-'))}
           ${row('현재 계약기간', currentPeriodText(c))}${row('', '')}
@@ -1595,7 +1618,7 @@
       body.innerHTML = `
         <div class="table-responsive"><table class="pi-table" id="contact-history-table"><thead><tr>
           <th>변경일시</th><th>구분</th>${vendorWide ? '<th>계약 (관련 서비스)</th>' : ''}
-          <th>계약기간</th><th>담당부서</th><th>담당자</th><th>담당자 이메일</th><th>변경자</th></tr></thead>
+          <th>계약기간</th><th>서비스구분</th><th>담당자</th><th>담당자 이메일</th><th>변경자</th></tr></thead>
           <tbody>${list.map((h, i) => `
             <tr class="pi-ch-row ${h.currentContract ? '' : 'pi-ch-other'}" data-idx="${i}" tabindex="0" role="button" title="클릭하면 이 이력의 내역을 봅니다">
               <td class="text-nowrap">${fmtDateTime(h.changedAt)}</td>
@@ -1603,7 +1626,7 @@
               ${vendorWide ? `<td>${h.currentContract ? '<b>이 계약</b>' : `<span class="pi-ch-contract-link">${esc(h.vendorName || '')}</span>`}
                 <small class="text-muted d-block">${esc(contractLabel(h))}</small></td>` : ''}
               <td class="text-nowrap">${esc(periodText(h))}${(h.contractStartDate || h.contractEndDate) && h.contractPeriodNote ? `<small class="text-muted d-block">${esc(h.contractPeriodNote)}</small>` : ''}</td>
-              <td>${cell(h, 'DEPT_NAME', h.deptName)}</td>
+              <td>${cell(h, 'DEPT_NAME', svcName(h.deptName))}</td>
               <td>${cell(h, 'MANAGER_NAME', h.managerName)}</td>
               <td>${cell(h, 'MANAGER_EMAIL', h.managerEmail)}</td>
               <td class="text-nowrap">${esc(h.changedByName || (h.changeType === 'INITIAL' ? '시스템' : '-'))}</td>
@@ -1642,7 +1665,7 @@
     const rows = [
       ['계약기간', prev ? periodText(prev) : null, periodText(h)],
       ['계약기간 비고', prev ? prev.contractPeriodNote : null, h.contractPeriodNote],
-      ['담당부서', prev ? prev.deptName : null, h.deptName],
+      ['서비스구분', prev ? svcName(prev.deptName) : null, svcName(h.deptName)],
       ['담당자', prev ? prev.managerName : null, h.managerName],
       ['담당자 이메일', prev ? prev.managerEmail : null, h.managerEmail],
     ];
@@ -1673,7 +1696,7 @@
           ${row('수탁업체 / 계약명', esc(c.vendorName) + ' / ' + esc(contractLabel(c)))}
           ${row('위탁업무 내용', esc(c.entrustedTask || '-'))}
           ${row('원계약 기간', (c.contractStartDate || c.contractEndDate) ? fmtDate(c.contractStartDate) + ' ~ ' + fmtDate(c.contractEndDate) : esc(c.contractPeriodNote || '-'))}
-          ${row('현재 담당부서 / 담당자', esc(c.deptName || '-') + ' / ' + esc(c.managerName || '-') + (c.managerEmail ? ' <small class="text-muted">(' + esc(c.managerEmail) + ')</small>' : ''))}
+          ${row('현재 서비스구분 / 담당자', esc(svcName(c.deptName) || '-') + ' / ' + esc(c.managerName || '-') + (c.managerEmail ? ' <small class="text-muted">(' + esc(c.managerEmail) + ')</small>' : ''))}
           ${row('개인정보처리 위탁계약서 작성 / 체결일', yn(c.contractDocYn) + ' / ' + fmtDate(c.contractSignedDate) + (docs.length ? ` <small class="text-muted">(위수탁 계약서 ${docs.length}건${latestDoc ? ', 최신 ' + esc(latestDoc.originalName) : ''})</small>` : ''))}
           ${row('최근 점검', badge(c.lastInspectionResult || 'NONE', c.lastInspectionResultLabel) + (c.lastInspectionDate ? ' ' + fmtDate(c.lastInspectionDate) : ''))}
           ${c.terminatedYn === 'Y' ? row('종료일 / 사유', fmtDate(c.terminatedDate) + ' / ' + esc(c.terminationReason || '-')) : ''}
@@ -1934,7 +1957,7 @@
             <td><input type="checkbox" class="form-check-input v-check" value="${c.contractId}" ${c.status !== 'TERMINATED' ? 'checked' : ''} aria-label="선택"></td>
             <td>${esc(c.vendorName)}</td><td>${esc(c.contractName || '-')}</td><td>${esc(c.serviceName || '-')}</td>
             <td class="pi-ellipsis" title="${esc(c.entrustedTask)}">${esc(c.entrustedTask)}</td>
-            <td>${esc([c.deptName, c.managerName].filter(Boolean).join(' / ') || '-')}</td>
+            <td>${esc([svcName(c.deptName), c.managerName].filter(Boolean).join(' / ') || '-')}</td>
             <td>${fmtDate(c.contractEndDate)}</td><td>${badge(c.status, c.statusLabel)}</td>
             <td class="text-nowrap">${badge(c.lastInspectionResult || 'NONE', c.lastInspectionResultLabel)} <small class="text-muted">${c.lastInspectionDate ? fmtDate(c.lastInspectionDate) : ''}</small></td>
           </tr>`).join('')}</tbody></table></div>

@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS pi_contact_history (
     CHANGE_TYPE           VARCHAR(20)   NOT NULL DEFAULT 'UPDATE' COMMENT '이력 구분 (CREATE:계약 등록 / UPDATE:담당자 변경 / INITIAL:기존 데이터 이관)',
     VENDOR_NAME           VARCHAR(200)  NULL                    COMMENT '기록 시점 수탁업체명',
     SERVICE_NAME          VARCHAR(200)  NULL                    COMMENT '기록 시점 관련 서비스',
-    DEPT_NAME             VARCHAR(100)  NULL                    COMMENT '당사 담당부서 (변경 후)',
+    DEPT_NAME             VARCHAR(100)  NULL                    COMMENT '서비스구분 (변경 후, 공통코드 PI_SERVICE_LIST 코드)',
     MANAGER_NAME          VARCHAR(100)  NULL                    COMMENT '당사 계약 담당자명 (변경 후)',
     MANAGER_EMAIL         VARCHAR(200)  NULL                    COMMENT '당사 계약 담당자 이메일 (변경 후)',
     VENDOR_CONTACT_NAME   VARCHAR(100)  NULL                    COMMENT '수탁사 담당자명 (변경 후)',
