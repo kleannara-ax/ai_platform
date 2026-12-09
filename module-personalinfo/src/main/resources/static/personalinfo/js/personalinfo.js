@@ -5,7 +5,7 @@
  *   #/contracts/{id}       상세 화면 (계약서 업로드, 체크리스트 다운로드/업로드, 메일 발송)
  *   #/contracts/{id}/edit  수정 화면
  *   #/access-logs          접근 기록 (관리자: 조회·다운로드 기록, 엑셀 사유)
- *   #/forms                양식 관리 (보안팀 관리자·플랫폼 관리자: 체크리스트·확약서·파기 확인서 버전 관리)
+ *   #/forms                양식 관리 (PI 관리자: 체크리스트·확약서·파기 확인서 버전 관리)
  * 업체별 점검 체크리스트 업로드는 팝업(vendor-checklist-modal)으로 연다:
  *   목록의 업체명 클릭, 또는 상세의 [업체 계약 일괄 업로드] 버튼
  * 버튼 노출은 /personalinfo-api/me/permissions 결과로 제어하고,
@@ -119,7 +119,7 @@
               ${perm.canManageForms ? '<button type="button" class="btn btn-sm btn-outline-dark" id="btn-access-logs" title="계약·점검 조회와 계약서·엑셀 다운로드 기록"><i class="fas fa-user-shield me-1"></i>접근 기록</button>' : ''}
               ${perm.canManageForms ? '<button type="button" class="btn btn-sm btn-outline-dark" id="btn-forms" title="보안팀 양식(체크리스트·확약서·파기 확인서) 등록·교체"><i class="fas fa-folder-tree me-1"></i>양식 관리</button>' : ''}
               <button type="button" class="btn btn-sm btn-outline-success" id="btn-excel"><i class="fas fa-download me-1"></i>엑셀 다운로드</button>
-              ${perm.canDelete ? '<button type="button" class="btn btn-sm btn-outline-warning" id="btn-run-alert"><i class="fas fa-bell me-1"></i>알림 실행</button>' : ''}
+              ${perm.canManageForms ? '<button type="button" class="btn btn-sm btn-outline-warning" id="btn-run-alert"><i class="fas fa-bell me-1"></i>알림 실행</button>' : ''}
               ${canCreate() ? '<button type="button" class="btn btn-sm btn-primary" id="btn-new"><i class="fas fa-plus me-1"></i>계약 등록</button>' : ''}
             </div>
           </div>
@@ -1126,7 +1126,7 @@
   async function renderAccessLogs() {
     crumb.innerHTML = '<a href="#/contracts">계약 목록</a> &gt; 접근 기록';
     if (!perm.canManageForms) {
-      view.innerHTML = '<div class="pi-card pi-empty"><i class="fas fa-lock me-1"></i>접근 기록은 보안팀 관리자(ROLE_PI_ADMIN)와 플랫폼 관리자만 볼 수 있습니다.</div>';
+      view.innerHTML = '<div class="pi-card pi-empty"><i class="fas fa-lock me-1"></i>접근 기록은 개인정보 위수탁 관리자(공통코드 ROLE_PI_ADMIN 에 등록된 사용자)만 볼 수 있습니다.</div>';
       return;
     }
     if (!accessActionTypes) accessActionTypes = await PI_API.accessLogActionTypes();
@@ -1207,7 +1207,7 @@
   async function renderForms() {
     crumb.innerHTML = '<a href="#/contracts">계약 목록</a> &gt; 양식 관리';
     if (!perm.canManageForms) {
-      view.innerHTML = '<div class="pi-card pi-empty"><i class="fas fa-lock me-1"></i>양식 관리는 보안팀 관리자(ROLE_PI_ADMIN)와 플랫폼 관리자만 사용할 수 있습니다.</div>';
+      view.innerHTML = '<div class="pi-card pi-empty"><i class="fas fa-lock me-1"></i>양식 관리는 개인정보 위수탁 관리자(공통코드 ROLE_PI_ADMIN 에 등록된 사용자)만 사용할 수 있습니다.</div>';
       return;
     }
     formGroups = await PI_API.listFormTemplates();
@@ -2108,7 +2108,7 @@
     PiTable.setNotify(notify);
     try { perm = await PI_API.permissions(); } catch (e) { fail(e); }
     if (!perm.canRead) {
-      view.innerHTML = '<div class="pi-card pi-empty"><i class="fas fa-lock me-1"></i>개인정보 위수탁 관리 메뉴의 조회 권한이 없습니다. 보안팀에 권한(ROLE_PI_VIEWER 이상)을 요청하세요.</div>';
+      view.innerHTML = '<div class="pi-card pi-empty"><i class="fas fa-lock me-1"></i>개인정보 위수탁 관리 메뉴의 조회 권한이 없습니다. 관리자에게 개인정보 위수탁(ROLE_PI) 역할을 요청하세요.</div>';
       return;
     }
     window.addEventListener('hashchange', route);

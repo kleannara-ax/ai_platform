@@ -13,6 +13,7 @@ import com.company.module.personalinfo.dto.DashboardResponse;
 import com.company.module.personalinfo.dto.PermissionResponse;
 import com.company.module.personalinfo.service.PiAccessScope;
 import com.company.module.personalinfo.service.PiAccessScopeResolver;
+import com.company.module.personalinfo.service.PiAuthorization;
 import com.company.module.personalinfo.service.PiContractExcelService;
 import com.company.module.personalinfo.service.PiContractService;
 import com.company.module.personalinfo.service.PiRoles;
@@ -50,13 +51,14 @@ public class PiContractController {
     private final PiContractService contractService;
     private final PiContractExcelService excelService;
     private final PiAccessScopeResolver accessScope;
+    private final PiAuthorization piAuth;
     private final com.company.module.personalinfo.service.PiAccessLogService accessLog;
 
     /** 현재 사용자 권한 (화면 버튼 노출용) */
     @GetMapping("/me/permissions")
     public ResponseEntity<ApiResponse<PermissionResponse>> myPermissions(Authentication authentication) {
         PiAccessScope scope = accessScope.current();
-        return ResponseEntity.ok(ApiResponse.success(PiRoles.permissionsOf(authentication).toBuilder()
+        return ResponseEntity.ok(ApiResponse.success(piAuth.permissionsOf(authentication).toBuilder()
                 .allDepartments(scope.all())
                 .deptName(scope.all() ? null : scope.deptName())
                 .build()));

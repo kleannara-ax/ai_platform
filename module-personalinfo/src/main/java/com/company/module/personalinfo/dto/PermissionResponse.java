@@ -12,7 +12,7 @@ public class PermissionResponse {
     private boolean canWrite;
     private boolean canDelete;
     private boolean canSendMail;
-    /** 양식 관리(보안팀 양식 등록·교체) 가능 - 관리자 */
+    /** PI 관리자 - 접근 기록·양식 관리·알림 실행 버튼 (공통코드 ROLE_PI_ADMIN 그룹 login_id) */
     private boolean canManageForms;
     /** 전체 부서 계약 조회 가능 (관리자) */
     private boolean allDepartments;
