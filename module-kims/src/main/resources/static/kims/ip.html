@@ -422,7 +422,7 @@
       reclaimModal = new bootstrap.Modal('#reclaimModal');
       changeModal = new bootstrap.Modal('#changeModal');
 
-      // KIMS 서울 전용 사용자(공통코드 KIMS_PERM_SEOUL)는 항상 서울로 강제하고,
+      // KIMS 서울 전용 사용자(사용자 관리 역할 ROLE_KIMS_SEOUL)는 항상 서울로 강제하고,
       // 청주 전환 탭을 숨겨 "다른건 안보여도 돼" 요구를 화면에서도 지킨다.
       // (실제 데이터 차단은 서버(KimsPermission)가 site 파라미터와 무관하게 최종 보장한다.)
       const seoulOnly = await KIMS.isSeoulOnly();

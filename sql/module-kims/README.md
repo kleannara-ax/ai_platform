@@ -26,6 +26,7 @@ KIMS(IT 운영 관리) 모듈의 DB 스크립트. 플랫폼과 **같은 DB** 를
 | 12 | `12_supply_issue_without_request.sql` | 소모품 지급(출고)을 업무요청 없이도 등록 — `supply_issue.REQUEST_ID` NULL 허용, `REQUESTER_NAME`(요청자명) 컬럼 추가 후 기존 지급 내역은 연결된 요청의 요청자명으로 백필. 코드 배포 전 실행 필수(idempotent) |
 | 13 | `13_inventory_transaction_date_issue_link.sql` | 소모품 입출고 이력(`inventory_transaction`)에 입출고일(`TRANSACTION_DATE`)·세부 구분(`SUB_TYPE`)·지급 내역 연결(`ISSUE_ID`) 추가 + 기존 이력 백필. 입고일/출고일 표시, 요청자·지급대상자 표시, 이력 취소·수정에 사용. 코드 배포 전 실행 필수(idempotent) |
 | 14 | `14_ip_address_group_backfill.sql` | PC 관리 화면에서 신규 등록한 IP 의 IP 그룹(`IP_GROUP`)이 비어 저장되던 문제 보정 — IP 주소는 있는데 그룹이 빈 행을 IP 앞 3자리로 채움(목록 정렬·그룹 필터 정상화). 데이터 보정만, 구조 변경 없음(idempotent) |
+| 15 | `15_kims_seoul_role.sql` | "KIMS 서울"을 사용자 관리 역할 `ROLE_KIMS_SEOUL` 로 전환 — 역할 추가, 기존 명단 사용자·접근 권한 체크 이전, `KIMS_PERM_SEOUL` 그룹 비활성화. 코드 배포 전 실행 필수(idempotent) |
 
 ```bash
 mysql -u root --default-character-set=utf8mb4 {db} < 01_schema.sql
@@ -42,6 +43,7 @@ mysql -u root --default-character-set=utf8mb4 {db} < 11_delete_disposed_win7_not
 mysql -u root --default-character-set=utf8mb4 {db} < 12_supply_issue_without_request.sql
 mysql -u root --default-character-set=utf8mb4 {db} < 13_inventory_transaction_date_issue_link.sql
 mysql -u root --default-character-set=utf8mb4 {db} < 14_ip_address_group_backfill.sql
+mysql -u root --default-character-set=utf8mb4 {db} < 15_kims_seoul_role.sql
 ```
 
 ### 기존 KIMS 데이터를 함께 옮길 때
@@ -193,3 +195,4 @@ KIMS 단독 프로젝트 시절의 마이그레이션 SQL(구 01~29번)은 이 �
 | `05_pc_site_column.sql` | PC 관리 사업장(SITE) 구분 도입 — 서울/청주 PC를 별도 관리하기 위해 `ip_address` 에 `SITE varchar(20) NOT NULL DEFAULT '청주'` 컬럼과 `IDX_IP_ADDRESS_SITE` 인덱스를 추가한다. 기존 전체 데이터는 모두 `'청주'`로 채워진다(현행 유지). 조회는 `site` 파라미터가 있으면 해당 사업장만, 없으면 전체(기존 동작 보존)로 동작한다. `01_schema.sql` 은 이 컬럼/인덱스가 이미 반영된 최신 버전이므로, 그 버전으로 신규 설치하는 경우에는 이 파일을 실행해도 아무 변화가 없다(idempotent) — 그보다 이전 버전으로 이미 배포된 DB 에만 실질적인 효과가 있다. |
 | `06_seoul_perm_code.sql` | PC 관리 "KIMS 서울" 권한 그룹 도입 — 공통코드 그룹 `KIMS_PERM_SEOUL`("KIMS 서울") 을 생성한다. 이 그룹에 등록된 로그인 ID는 PC 관리에서 서울 데이터만 조회·수정 가능하고 청주는 차단된다(다른 KIMS 기능은 영향 없음). `KIMS_PERM`(관리자)과 달리 초기 멤버를 자동 부트스트랩하지 않으며, 관리자가 공통코드 관리 화면에서 직접 등록한다. 신규 설치·기존 배포 DB 모두 이 파일을 실행해야 한다(스키마 변경이 아니라 코드 그룹 데이터이므로 `01_schema.sql` 에는 포함되지 않음). |
 | `07_seoul_ip_band_backfill.sql` | PC 관리 "서울" 사업장 IP 대역 확정 — 서울 사업장 IP 대역을 `192.1.17`/`192.1.104`/`192.1.107`/`192.1.117`(각 `.1~.254`)로 정의하고, 이 대역에 해당하는 기존 등록 IP(기본값 '청주')의 `SITE` 를 '서울'로 백필한다. 애플리케이션 코드(`IpAddressService.isSeoulBandIp`)도 신규 등록/엑셀 업로드 시 이 대역이면 자동으로 `SITE='서울'` 을 지정하므로, 이 SQL 은 과거 데이터 보정용이다(idempotent, `SITE <> '서울'` 조건이라 재실행해도 안전). |
+| `15_kims_seoul_role.sql` | "KIMS 서울"을 공통코드 명단(`KIMS_PERM_SEOUL`)에서 사용자 관리 역할 `ROLE_KIMS_SEOUL`("KIMS 서울")로 전환 — ROLE 그룹에 역할 추가, 이전 접근 권한 'KIMS 서울' 열 체크 메뉴를 새 역할로 이전, 명단에 있던 사용자에게 새 역할 부여, `KIMS_PERM_SEOUL` 그룹 비활성화. 이후 KIMS 서울은 사용자 관리 → 역할 변경에서 준다. 코드 배포 전 실행 필수(idempotent). |
