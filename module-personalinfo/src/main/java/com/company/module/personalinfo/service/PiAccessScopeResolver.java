@@ -7,7 +7,6 @@ import com.company.module.personalinfo.entity.PiContract;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
@@ -27,9 +26,11 @@ import java.util.Optional;
 public class PiAccessScopeResolver {
 
     private final ObjectProvider<UserProfileSyncPort> profilePort;
+    private final PiAuthorization piAuth;
 
-    public PiAccessScopeResolver(ObjectProvider<UserProfileSyncPort> profilePort) {
+    public PiAccessScopeResolver(ObjectProvider<UserProfileSyncPort> profilePort, PiAuthorization piAuth) {
         this.profilePort = profilePort;
+        this.piAuth = piAuth;
     }
 
     public PiAccessScope current() {
@@ -37,9 +38,8 @@ public class PiAccessScopeResolver {
         if (auth == null || !auth.isAuthenticated()) {
             return PiAccessScope.ALL;
         }
-        boolean admin = auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
-                .anyMatch(r -> PiRoles.PLATFORM_ADMIN.equals(r) || PiRoles.PI_ADMIN.equals(r));
-        if (admin) {
+        // PI 관리자(공통코드 ROLE_PI_ADMIN 그룹에 login_id 등록)는 전체 계약
+        if (piAuth.isPiAdmin(auth)) {
             return PiAccessScope.ALL;
         }
         if (!(auth.getPrincipal() instanceof CustomUserDetails user) || user.getUserId() == null) {

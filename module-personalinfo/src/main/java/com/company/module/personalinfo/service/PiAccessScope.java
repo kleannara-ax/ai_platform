@@ -13,7 +13,7 @@ import java.util.Set;
  * 현재 사용자가 볼 수 있는 계약 범위.
  *
  * <ul>
- *   <li>관리자(ROLE_ADMIN, ROLE_PI_ADMIN): 전체 계약</li>
+ *   <li>PI 관리자(공통코드 ROLE_PI_ADMIN 그룹에 login_id 등록): 전체 계약</li>
  *   <li>그 밖의 사용자(계약 담당자, 조회 사용자): 계약의 담당부서가 <b>본인 소속부서</b>인 계약만</li>
  *   <li>소속부서가 지정되지 않은 비관리자: 볼 수 있는 계약 없음</li>
  * </ul>

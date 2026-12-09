@@ -19,29 +19,23 @@
 SET NAMES utf8mb4;
 
 -- ------------------------------------------------------------
--- 1) 역할 코드 (공통코드 ROLE 그룹) — 사용자 관리 화면에서 사용자에게 부여
---    ROLE_PI_ADMIN  : 개인정보 위수탁 관리자 (보안팀)  - 전체 기능 + 삭제
---    ROLE_PI_USER   : 개인정보 위수탁 일반 사용자 (계약 담당자) - 등록/수정/조회
---    ROLE_PI_VIEWER : 개인정보 위수탁 조회 사용자 - 조회만
---    (플랫폼 ROLE_ADMIN 은 별도 등록 없이 관리자 권한을 가진다)
+-- 1) 권한
+--    ROLE_PI       : 공통코드 사용자역할(ROLE) — 사용자 관리에서 부여하면 메뉴 사용(조회·등록·수정)
+--    ROLE_PI_ADMIN : 공통코드 그룹 — 상세코드(CODE)에 login_id(대문자) 등록한 사용자만
+--                    접근 기록·양식 관리·알림 실행·삭제·전체 부서 조회
+--    (자세한 내용·기존 역할 비활성화는 15_role_pi.sql)
 -- ------------------------------------------------------------
 INSERT INTO code_detail (GROUP_ID, CODE, CODE_NAME, DESCRIPTION, EXTRA_VALUE1, IS_ACTIVE, SORT_ORDER, CREATED_AT, UPDATED_AT)
-SELECT g.GROUP_ID, 'ROLE_PI_ADMIN', '개인정보위수탁 관리자', '개인정보 위수탁 협력사 관리 - 전체 기능(삭제 포함)', 'pi_admin', 1, 41, NOW(), NOW()
+SELECT g.GROUP_ID, 'ROLE_PI', '개인정보 위수탁', '개인정보 위수탁 관리 메뉴 사용 (조회·등록·수정)', 'pi', 1, 40, NOW(), NOW()
   FROM code_group g
  WHERE g.GROUP_CODE = 'ROLE'
-   AND NOT EXISTS (SELECT 1 FROM code_detail d WHERE d.GROUP_ID = g.GROUP_ID AND d.CODE = 'ROLE_PI_ADMIN');
+   AND NOT EXISTS (SELECT 1 FROM code_detail d WHERE d.GROUP_ID = g.GROUP_ID AND d.CODE = 'ROLE_PI');
 
-INSERT INTO code_detail (GROUP_ID, CODE, CODE_NAME, DESCRIPTION, EXTRA_VALUE1, IS_ACTIVE, SORT_ORDER, CREATED_AT, UPDATED_AT)
-SELECT g.GROUP_ID, 'ROLE_PI_USER', '개인정보위수탁 사용자', '개인정보 위수탁 협력사 관리 - 등록/수정/조회', 'pi_user', 1, 42, NOW(), NOW()
-  FROM code_group g
- WHERE g.GROUP_CODE = 'ROLE'
-   AND NOT EXISTS (SELECT 1 FROM code_detail d WHERE d.GROUP_ID = g.GROUP_ID AND d.CODE = 'ROLE_PI_USER');
-
-INSERT INTO code_detail (GROUP_ID, CODE, CODE_NAME, DESCRIPTION, EXTRA_VALUE1, IS_ACTIVE, SORT_ORDER, CREATED_AT, UPDATED_AT)
-SELECT g.GROUP_ID, 'ROLE_PI_VIEWER', '개인정보위수탁 조회자', '개인정보 위수탁 협력사 관리 - 조회 전용', 'pi_viewer', 1, 43, NOW(), NOW()
-  FROM code_group g
- WHERE g.GROUP_CODE = 'ROLE'
-   AND NOT EXISTS (SELECT 1 FROM code_detail d WHERE d.GROUP_ID = g.GROUP_ID AND d.CODE = 'ROLE_PI_VIEWER');
+INSERT INTO code_group (GROUP_CODE, GROUP_NAME, DESCRIPTION, IS_ACTIVE, SORT_ORDER, CREATED_AT)
+SELECT 'ROLE_PI_ADMIN', '개인정보 위수탁 관리자',
+       '상세코드에 login_id(대문자)를 등록한 사용자만 접근 기록·양식 관리·알림 실행·삭제 가능', 1, 90, NOW()
+  FROM DUAL
+ WHERE NOT EXISTS (SELECT 1 FROM code_group WHERE GROUP_CODE = 'ROLE_PI_ADMIN');
 
 -- ------------------------------------------------------------
 -- 2) 메뉴 (최상위 단일 메뉴: 개인정보 위수탁 관리)
@@ -62,10 +56,11 @@ ON DUPLICATE KEY UPDATE
 -- 3) 역할별 메뉴 노출 (ROLE + MENU_ID UNIQUE → 중복은 무시)
 --    실제 API 권한은 각 API 의 @PreAuthorize 가 역할 코드로 판정한다.
 -- ------------------------------------------------------------
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_ADMIN',     MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_ADMIN',  MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_USER',   MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_VIEWER', MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_ADMIN', MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI',    MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+ MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+  MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
 
 -- ------------------------------------------------------------
 -- 확인용
@@ -74,4 +69,4 @@ SELECT MENU_ID, MENU_CODE, MENU_NAME, PARENT_ID, MENU_URL, IS_VISIBLE, IS_ACTIVE
   FROM core_menu WHERE MENU_CODE IN ('PI_MGMT', 'PI_CONTRACT') ORDER BY MENU_ID;
 SELECT d.CODE, d.CODE_NAME, d.IS_ACTIVE
   FROM code_detail d JOIN code_group g ON g.GROUP_ID = d.GROUP_ID
- WHERE g.GROUP_CODE = 'ROLE' AND d.CODE LIKE 'ROLE_PI_%' ORDER BY d.SORT_ORDER;
+ WHERE g.GROUP_CODE = 'ROLE' AND d.CODE = 'ROLE_PI';
