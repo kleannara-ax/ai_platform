@@ -44,21 +44,11 @@ SELECT g.GROUP_ID, 'ROLE_PI_VIEWER', '개인정보위수탁 조회자', '개인�
    AND NOT EXISTS (SELECT 1 FROM code_detail d WHERE d.GROUP_ID = g.GROUP_ID AND d.CODE = 'ROLE_PI_VIEWER');
 
 -- ------------------------------------------------------------
--- 2) 메뉴 (보안관리 > 개인정보 위수탁 관리)
+-- 2) 메뉴 (최상위 단일 메뉴: 개인정보 위수탁 관리)
+--    상위 메뉴 없이 PI_MGMT 하나만 둔다. (이전 버전의 PI_CONTRACT 는 14번 SQL 이 비활성화)
 -- ------------------------------------------------------------
 INSERT INTO core_menu (MENU_CODE, MENU_NAME, PARENT_ID, MENU_URL, ICON, MENU_TYPE, SORT_ORDER, IS_VISIBLE, IS_ACTIVE, DESCRIPTION, CREATED_AT)
-VALUES ('PI_MGMT', '보안관리', NULL, NULL, 'user-shield', 'MENU', 80, 1, 1, '개인정보 위수탁 협력사 관리 상위 메뉴', NOW())
-ON DUPLICATE KEY UPDATE
-    MENU_NAME   = VALUES(MENU_NAME),
-    ICON        = VALUES(ICON),
-    MENU_TYPE   = VALUES(MENU_TYPE),
-    DESCRIPTION = VALUES(DESCRIPTION);
-
--- 같은 테이블을 참조하므로 파생 테이블로 한 번 감싼다 (MariaDB 제약)
-INSERT INTO core_menu (MENU_CODE, MENU_NAME, PARENT_ID, MENU_URL, ICON, MENU_TYPE, SORT_ORDER, IS_VISIBLE, IS_ACTIVE, DESCRIPTION, CREATED_AT)
-VALUES ('PI_CONTRACT', '개인정보 위수탁 관리',
-        (SELECT MENU_ID FROM (SELECT MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT') AS g),
-        '/personalinfo/index.html', 'file-contract', 'MENU', 1, 1, 1,
+VALUES ('PI_MGMT', '개인정보 위수탁 관리', NULL, '/personalinfo/index.html', 'file-contract', 'MENU', 80, 1, 1,
         '위수탁 계약서 등록/조회, 만료 알림, 점검 체크리스트', NOW())
 ON DUPLICATE KEY UPDATE
     MENU_NAME   = VALUES(MENU_NAME),
@@ -72,10 +62,10 @@ ON DUPLICATE KEY UPDATE
 -- 3) 역할별 메뉴 노출 (ROLE + MENU_ID UNIQUE → 중복은 무시)
 --    실제 API 권한은 각 API 의 @PreAuthorize 가 역할 코드로 판정한다.
 -- ------------------------------------------------------------
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_ADMIN',     MENU_ID FROM core_menu WHERE MENU_CODE IN ('PI_MGMT', 'PI_CONTRACT');
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_ADMIN',  MENU_ID FROM core_menu WHERE MENU_CODE IN ('PI_MGMT', 'PI_CONTRACT');
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_USER',   MENU_ID FROM core_menu WHERE MENU_CODE IN ('PI_MGMT', 'PI_CONTRACT');
-INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_VIEWER', MENU_ID FROM core_menu WHERE MENU_CODE IN ('PI_MGMT', 'PI_CONTRACT');
+INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_ADMIN',     MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_ADMIN',  MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_USER',   MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
+INSERT IGNORE INTO core_role_menu (ROLE, MENU_ID) SELECT 'ROLE_PI_VIEWER', MENU_ID FROM core_menu WHERE MENU_CODE = 'PI_MGMT';
 
 -- ------------------------------------------------------------
 -- 확인용

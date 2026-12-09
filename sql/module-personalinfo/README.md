@@ -232,8 +232,8 @@
 | 항목 | 값 |
 |---|---|
 | 메뉴명 | 개인정보 위수탁 관리 |
-| 메뉴 위치 | 보안관리 > 개인정보 위수탁 관리 (요청서에 위치가 없어 가정. 바꾸려면 `02_seed_data.sql` 의 `PI_MGMT` 이름만 수정) |
-| 메뉴 코드 | 상위 `PI_MGMT`, 페이지 `PI_CONTRACT` |
+| 메뉴 위치 | 최상위 단일 메뉴 `개인정보 위수탁 관리` (상위 메뉴 없음) |
+| 메뉴 코드 | `PI_MGMT` → `/personalinfo/index.html` (이전 하위 메뉴 `PI_CONTRACT` 는 14번 SQL 로 비활성화) |
 | 메뉴 URL | `/personalinfo/index.html` |
 | API Prefix | `/personalinfo-api` |
 | 아이콘 | `user-shield`(상위), `file-contract`(페이지) |
@@ -260,6 +260,7 @@
 | 11 | `11_auto_renew_period.sql` | **자동연장 기간** — `pi_contract.AUTO_RENEW_PERIOD_MONTHS` 컬럼(`ADD COLUMN IF NOT EXISTS`, INT NOT NULL DEFAULT 12, COMMENT 포함) 추가. 기존 계약은 12(1년)로 채워짐. 업무 데이터 변경·삭제 없음. 두 번 실행해도 오류 없음 |
 | 12 | `12_periodic_destruction.sql` | **정기 파기확인** — `pi_contract` 에 `PERIODIC_DESTRUCTION_YN`(CHAR(1) NOT NULL DEFAULT 'N'), `PERIODIC_DESTRUCTION_CYCLE`(VARCHAR(10) NOT NULL DEFAULT 'QUARTER'), `PERIODIC_DESTRUCTION_MAIL_YN`(CHAR(1) NOT NULL DEFAULT 'Y'), `PERIODIC_DESTRUCTION_FROM`(DATE NULL), `pi_contract_file` 에 `DESTRUCTION_PERIOD`(VARCHAR(10) NULL) 추가(`ADD COLUMN IF NOT EXISTS`, COMMENT 포함). 기존 계약은 정기 파기확인 N, 기존 파기 확인서는 계약 종료 파기 확인서로 그대로. 업무 데이터 변경·삭제 없음. 두 번 실행해도 오류 없음 |
 | 13 | `13_file_content_check.sql` | **업로드 내용 확인 결과** — `pi_contract_file.CONTENT_CHECK`(VARCHAR(10) NULL, COMMENT 포함) 추가(`ADD COLUMN IF NOT EXISTS`). 기존 파일은 NULL(확인 기능 이전). 업무 데이터 변경·삭제 없음. 두 번 실행해도 오류 없음 |
+| 14 | `14_single_menu.sql` | **메뉴 단일화** — `PI_MGMT` 를 최상위 메뉴 `개인정보 위수탁 관리`(`/personalinfo/index.html`)로 UPDATE, 이전 하위 메뉴 `PI_CONTRACT` 는 숨김/비활성화(삭제 없음). 두 번 실행해도 오류 없음 |
 
 ```bash
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/01_schema.sql
@@ -275,6 +276,7 @@ mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/11_auto_renew_period.sql
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/12_periodic_destruction.sql
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/13_file_content_check.sql
+mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/14_single_menu.sql
 ```
 
 > ⚠️ `--default-character-set=utf8mb4` 를 꼭 붙이세요. 빠지면 한글 메뉴명이 깨집니다.
@@ -383,7 +385,7 @@ module-personalinfo/
         ├── personalinfo/security-pledge-template.docx      정보보호 및 비밀유지 확약서 양식 ({{수탁업체명}} 등 자리표시자)
         ├── personalinfo/destruction-confirm-template.docx  개인정보 파기 확인서 양식
         └── static/personalinfo/                      화면 (index.html, css, js — personalinfo-table.js: 목록 열 너비·순서 편집)
-sql/module-personalinfo/  01_schema.sql, 02_seed_data.sql, 03_vendor_checklist_upload.sql, 04_contact_history.sql, 05_contact_history_contract_period.sql, 06_contract_file_signed_date.sql, 07_contract_name.sql, 08_form_template.sql, 09_security_followup.sql, 10_destruction_delay_reason.sql, 11_auto_renew_period.sql, 12_periodic_destruction.sql, 13_file_content_check.sql, README.md
+sql/module-personalinfo/  01_schema.sql, 02_seed_data.sql, 03_vendor_checklist_upload.sql, 04_contact_history.sql, 05_contact_history_contract_period.sql, 06_contract_file_signed_date.sql, 07_contract_name.sql, 08_form_template.sql, 09_security_followup.sql, 10_destruction_delay_reason.sql, 11_auto_renew_period.sql, 12_periodic_destruction.sql, 13_file_content_check.sql, 14_single_menu.sql, README.md
 ```
 
 ---
