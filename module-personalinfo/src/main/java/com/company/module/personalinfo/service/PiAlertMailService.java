@@ -90,6 +90,7 @@ public class PiAlertMailService {
     private final PiFollowUpRules followUps;
     private final PiChecklistTemplateService checklistTemplates;
     private final PiPeriodicDestruction periodicDestruction;
+    private final PiServiceCodes serviceCodes;
 
     /** 만료 서류 독촉·조치 지연 알림: 종료(또는 조치 예정일) 후 이 기간까지만 주 1회 보낸다 (오래된 데이터 대량 발송 방지) */
     private final int followUpRemindDays;
@@ -116,6 +117,7 @@ public class PiAlertMailService {
                               PiFollowUpRules followUps,
                               PiChecklistTemplateService checklistTemplates,
                               PiPeriodicDestruction periodicDestruction,
+                              PiServiceCodes serviceCodes,
                               @Value("${personalinfo.alert.follow-up-remind-days:90}") int followUpRemindDays,
                               @Value("${personalinfo.regular-inspection.enabled:true}") boolean regularEnabled,
                               @Value("${personalinfo.regular-inspection.notice-date:04-10}") String regularNoticeDate,
@@ -133,6 +135,7 @@ public class PiAlertMailService {
         this.fileRepository = fileRepository;
         this.inspectionRepository = inspectionRepository;
         this.followUps = followUps;
+        this.serviceCodes = serviceCodes;
         this.checklistTemplates = checklistTemplates;
         this.periodicDestruction = periodicDestruction;
         this.followUpRemindDays = Math.max(followUpRemindDays, 1);
@@ -327,7 +330,7 @@ public class PiAlertMailService {
         List<String[]> info = new ArrayList<>(List.of(
                 new String[]{"수탁업체명", c.getVendorName()},
                 new String[]{"계약명", StringUtils.hasText(c.getContractName()) ? c.getContractName() : nz(c.getServiceName())},
-                new String[]{"담당부서 / 담당자", nz(c.getDeptName()) + " / " + nz(c.getManagerName())},
+                new String[]{"서비스구분 / 담당자", nz(serviceCodes.label(c.getDeptName())) + " / " + nz(c.getManagerName())},
                 new String[]{"종료(만료)일", fmt(base) + " (" + ChronoUnit.DAYS.between(base, today) + "일 경과)"},
                 new String[]{"미수취 서류", String.join(", ", f.getMissingDocs())}));
         if (f.getMissingDocs().contains(PiFollowUpRules.DOC_DESTRUCTION) && f.getConfirmReplyDeadline() != null) {
@@ -389,7 +392,7 @@ public class PiAlertMailService {
         sb.append(infoTable(List.of(
                 new String[]{"수탁업체명", c.getVendorName()},
                 new String[]{"계약명", StringUtils.hasText(c.getContractName()) ? c.getContractName() : nz(c.getServiceName())},
-                new String[]{"담당부서 / 담당자", nz(c.getDeptName()) + " / " + nz(c.getManagerName())})));
+                new String[]{"서비스구분 / 담당자", nz(serviceCodes.label(c.getDeptName())) + " / " + nz(c.getManagerName())})));
         sb.append("<table style=\"border-collapse:collapse;min-width:480px;margin-top:10px\"><tr>");
         for (String h : new String[]{"점검일", "구분", "N 항목", "조치 예정일", "지난 일수"}) {
             sb.append("<th style=\"text-align:left;padding:6px 10px;border:1px solid #ddd;background:#f8fafc\">").append(h).append("</th>");
@@ -448,7 +451,7 @@ public class PiAlertMailService {
                     + (StringUtils.hasText(c.getContractName()) ? " / " + c.getContractName() : "")
                     + " (" + regularInspectionMonth + "월 " + deadline.getDayOfMonth() + "일까지)";
             rows.add(new String[]{c.getVendorName(), StringUtils.hasText(c.getContractName()) ? c.getContractName() : nz(c.getServiceName()),
-                    nz(c.getDeptName()) + " / " + nz(c.getManagerName()),
+                    nz(serviceCodes.label(c.getDeptName())) + " / " + nz(c.getManagerName()),
                     recipients.isEmpty() ? "담당자 이메일 없음" : String.join(", ", recipients),
                     c.getLastInspectionDate() == null ? "-" : fmt(c.getLastInspectionDate())});
             Optional<Long> id = claimOther(c.getContractId(), AlertType.REGULAR_INSPECTION, "REGULAR-" + year, c.getContractEndDate(),
@@ -585,7 +588,7 @@ public class PiAlertMailService {
                 new String[]{"수탁업체명", c.getVendorName()},
                 new String[]{"계약명", StringUtils.hasText(c.getContractName()) ? c.getContractName() : nz(c.getServiceName())},
                 new String[]{"위탁업무 내용", c.getEntrustedTask()},
-                new String[]{"담당부서 / 담당자", nz(c.getDeptName()) + " / " + nz(c.getManagerName())},
+                new String[]{"서비스구분 / 담당자", nz(serviceCodes.label(c.getDeptName())) + " / " + nz(c.getManagerName())},
                 new String[]{"정기 파기확인", cycle + "별 (기간 종료 + " + periodicDestruction.getReplyDays() + "일 안에 수취)"},
                 new String[]{"대상 기간", p.getLabel() + " (" + fmt(p.getStartDate()) + " ~ " + fmt(p.getEndDate()) + ")"},
                 new String[]{"수취 기한", fmt(p.getDueDate())})));
@@ -609,7 +612,7 @@ public class PiAlertMailService {
                 new String[]{"수탁업체명", c.getVendorName()},
                 new String[]{"계약명", StringUtils.hasText(c.getContractName()) ? c.getContractName() : nz(c.getServiceName())},
                 new String[]{"위탁업무 내용", c.getEntrustedTask()},
-                new String[]{"담당부서 / 담당자", nz(c.getDeptName()) + " / " + nz(c.getManagerName())},
+                new String[]{"서비스구분 / 담당자", nz(serviceCodes.label(c.getDeptName())) + " / " + nz(c.getManagerName())},
                 new String[]{"원계약 기간", fmt(c.getContractStartDate()) + " ~ " + fmt(c.getContractEndDate())},
                 new String[]{"자동연장", unit + " 단위" + (c.autoRenewCount(today) > 0 ? " (지금까지 " + c.autoRenewCount(today) + "회 연장)" : "")
                         + (StringUtils.hasText(c.getAutoRenewNote()) ? " · " + c.getAutoRenewNote() : "")},
@@ -634,7 +637,7 @@ public class PiAlertMailService {
                 new String[]{"수탁업체명", c.getVendorName()},
                 new String[]{"계약명", StringUtils.hasText(c.getContractName()) ? c.getContractName() : nz(c.getServiceName())},
                 new String[]{"위탁업무 내용", c.getEntrustedTask()},
-                new String[]{"담당부서 / 담당자", nz(c.getDeptName()) + " / " + nz(c.getManagerName())},
+                new String[]{"서비스구분 / 담당자", nz(serviceCodes.label(c.getDeptName())) + " / " + nz(c.getManagerName())},
                 new String[]{"계약기간", fmt(c.getContractStartDate()) + " ~ " + fmt(c.getContractEndDate())},
                 new String[]{"최근 점검일", fmt(c.getLastInspectionDate())},
                 new String[]{"점검 기한", fmt(deadline)})));
@@ -650,7 +653,7 @@ public class PiAlertMailService {
             sb.append("<p><b>점검 대상이 없습니다.</b></p>");
         } else {
             sb.append("<table style=\"border-collapse:collapse;min-width:640px\"><tr>");
-            for (String h : new String[]{"No", "수탁업체명", "계약명", "담당부서 / 담당자", "발송 대상", "최근 점검일"}) {
+            for (String h : new String[]{"No", "수탁업체명", "계약명", "서비스구분 / 담당자", "발송 대상", "최근 점검일"}) {
                 sb.append("<th style=\"text-align:left;padding:6px 10px;border:1px solid #ddd;background:#f8fafc\">").append(h).append("</th>");
             }
             sb.append("</tr>");
@@ -943,7 +946,7 @@ public class PiAlertMailService {
         }
         rows.add(new String[]{"관련 서비스", c.getServiceName()});
         rows.add(new String[]{"위탁업무 내용", c.getEntrustedTask()});
-        rows.add(new String[]{"담당부서 / 담당자", nz(c.getDeptName()) + " / " + nz(c.getManagerName())});
+        rows.add(new String[]{"서비스구분 / 담당자", nz(serviceCodes.label(c.getDeptName())) + " / " + nz(c.getManagerName())});
         rows.add(new String[]{"계약기간", fmt(c.getContractStartDate()) + " ~ " + fmt(c.getContractEndDate())});
         rows.add(new String[]{"만료까지", dLabel});
         rows.add(new String[]{"자동연장", "Y".equals(c.getAutoRenewYn()) ? "예" + (StringUtils.hasText(c.getAutoRenewNote()) ? " (" + c.getAutoRenewNote() + ")" : "") : "아니오"});

@@ -37,7 +37,7 @@ public class PiContractExcelService {
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final DateTimeFormatter D = DateTimeFormatter.ofPattern("yyyy.MM.dd");
     private static final String[] HEADERS = {
-            "번호", "ISMS\n범위", "수탁업체 명", "계약명", "관련 서비스", "위탁업무 내용", "담당부서", "담당자",
+            "번호", "ISMS\n범위", "수탁업체 명", "계약명", "관련 서비스", "위탁업무 내용", "서비스구분", "담당자",
             "원계약\n시작일", "원계약\n종료일", "현재 계약\n종료일", "원계약 기간 비고", "자동연장", "개인정보처리\n위탁계약서 작성",
             "재위탁 여부", "재위탁 업체 명", "계약상태", "만료까지(일)", "최근 점검일", "최근 점검결과",
             "정기\n파기확인", "정기 파기확인서\n수취 기간", "정기 파기확인서\n미수취 기간"
@@ -46,6 +46,7 @@ public class PiContractExcelService {
 
     private final PiContractService contractService;
     private final PiAccessLogService accessLog;
+    private final PiServiceCodes serviceCodes;
 
     /** 계약 목록 엑셀 (사유 필수, 접근 기록 남김) */
     public PiFileStorage.DownloadFile export(ContractSearchCondition cond, String sort, String reason) {
@@ -65,7 +66,7 @@ public class PiContractExcelService {
         if (c.getFollowUp() != null && !c.getFollowUp().isBlank()) parts.add("확인필요=" + c.getFollowUp());
         if (c.getKeyword() != null && !c.getKeyword().isBlank()) parts.add("검색어=" + c.getKeyword());
         if (c.getStatus() != null && !c.getStatus().isBlank()) parts.add("상태=" + c.getStatus());
-        if (c.getDeptName() != null && !c.getDeptName().isBlank()) parts.add("부서=" + c.getDeptName());
+        if (c.getDeptName() != null && !c.getDeptName().isBlank()) parts.add("서비스구분=" + c.getDeptName());
         return "계약 목록 엑셀" + (parts.isEmpty() ? "" : " (" + String.join(", ", parts) + ")");
     }
 
@@ -95,6 +96,7 @@ public class PiContractExcelService {
 
             int r = 3;
             int no = 1;
+            java.util.Map<String, String> svcNames = serviceCodes.names();
             for (ContractSummaryResponse x : rows) {
                 Row row = sheet.createRow(r++);
                 int col = 0;
@@ -104,7 +106,7 @@ public class PiContractExcelService {
                 set(row, col++, x.getContractName(), body);
                 set(row, col++, x.getServiceName(), body);
                 set(row, col++, x.getEntrustedTask(), body);
-                set(row, col++, x.getDeptName(), body);
+                set(row, col++, PiServiceCodes.label(svcNames, x.getDeptName()), body);
                 set(row, col++, x.getManagerName(), center);
                 set(row, col++, fmt(x.getContractStartDate()), center);
                 set(row, col++, fmt(x.getContractEndDate()), center);
