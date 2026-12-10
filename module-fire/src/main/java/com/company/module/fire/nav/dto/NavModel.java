@@ -22,8 +22,14 @@ public final class NavModel {
     /** 층 하나 — 실제 크기와 그 층의 벽·방·문·통로 점 */
     public record Floor(Long navFloorId, Long floorId, String floorName, String planImagePath,
                         BigDecimal widthM, BigDecimal depthM, BigDecimal floorHeightM, BigDecimal elevationM,
-                        BigDecimal siteXM, BigDecimal siteZM, BigDecimal siteRotationDeg, String note,
-                        List<Wall> walls, List<Room> rooms, List<Door> doors, List<Node> nodes) {
+                        BigDecimal offsetXM, BigDecimal offsetZM, BigDecimal siteXM, BigDecimal siteZM, BigDecimal siteRotationDeg, String note,
+                        List<Wall> walls, List<Room> rooms, List<Door> doors, List<Node> nodes,
+                        List<Furniture> furniture) {
+    }
+
+    /** 집기 — 위치는 평면도 %, 크기(가로·세로·높이)는 실제 m, angleDeg 는 평면도 기준 시계 방향 */
+    public record Furniture(Long id, String furnitureType, String furnitureName, BigDecimal x, BigDecimal y,
+                            BigDecimal widthM, BigDecimal depthM, BigDecimal heightM, BigDecimal angleDeg) {
     }
 
     public record Wall(Long id, BigDecimal x1, BigDecimal y1, BigDecimal x2, BigDecimal y2,
@@ -41,11 +47,14 @@ public final class NavModel {
                        Boolean entrance, String entranceName) {
     }
 
-    /** 계단 — 아래층·위층은 층 마스터 ID(floorId)로 가리킨다 */
+    /**
+     * 계단 — 아래층·위층은 층 마스터 ID(floorId)로 가리킨다.
+     * upperX·upperY 는 같은 첫 단 위치를 위층 평면도에서 본 좌표(%) — 두 층을 이 계단으로 맞물릴 때 쓴다 (없으면 null)
+     */
     public record Stair(Long id, String stairName, Long lowerFloorId, Long upperFloorId, String shape,
                         BigDecimal startX, BigDecimal startY, BigDecimal angleDeg, BigDecimal flightWidthM,
                         BigDecimal runLengthM, Integer stepCount, BigDecimal landingDepthM, String turnDir,
-                        BigDecimal gapM) {
+                        BigDecimal gapM, BigDecimal upperX, BigDecimal upperY) {
     }
 
     /** 통로 점 — 계단 끝이면 stairId(임시 번호 가능)와 stairEnd(BOTTOM/TOP) */

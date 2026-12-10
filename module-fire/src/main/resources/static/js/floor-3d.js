@@ -128,7 +128,7 @@ const state = {
 };
 /** 1인칭 */
 const FP = { x: 0, z: 0, feet: 0, vy: 0, yaw: 0, pitch: -0.05, keys: new Set(), joy: { x: 0, y: 0 }, cur: null, stair: null, mapTick: 0 };
-window.__f3d = { FP, state };   // 확인용 (개발자 도구에서 위치·층 보기)
+window.__f3d = { FP, state, loadBuilding: (...a) => loadBuilding(...a) };   // 확인용 (개발자 도구에서 위치·층 보기)
 
 // ───────────────────────── Three.js 장면 ─────────────────────────
 const viewport = $('viewport');
@@ -252,6 +252,77 @@ const tileCanvas = (() => {
   return c;
 })();
 
+// ── 실제 건물처럼 보이게 하는 무늬·재질 (건물이 바뀌어도 같이 쓴다)
+function canvasTex(size, repeatM, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / repeatM, 1 / repeatM);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+/** 천장 — 60 cm 텍스 + 2.4 m 마다 조명 한 칸 */
+const ceilTex = canvasTex(256, 2.4, (g, n) => {
+  g.fillStyle = '#eceff2'; g.fillRect(0, 0, n, n);
+  g.strokeStyle = '#d9dee4'; g.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * n / 4, 0); g.lineTo(i * n / 4, n); g.moveTo(0, i * n / 4); g.lineTo(n, i * n / 4); g.stroke(); }
+  g.fillStyle = '#ffffff'; g.fillRect(n / 4 + 6, n / 4 + 6, n / 4 - 12, n / 2 - 12);
+  g.strokeStyle = '#c3cad2'; g.strokeRect(n / 4 + 6, n / 4 + 6, n / 4 - 12, n / 2 - 12);
+});
+/** 방 바닥 — 밝은 나무무늬 장판 */
+const woodTex = canvasTex(256, 1.6, (g, n) => {
+  const tones = ['#d9c3a3', '#d3bb99', '#dcc8aa', '#cfb692', '#d6bf9d', '#dbc6a6', '#d1b895', '#d8c2a1'];
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = tones[i]; g.fillRect(0, i * n / 8, n, n / 8);
+    g.strokeStyle = 'rgba(120,90,50,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, i * n / 8); g.lineTo(n, i * n / 8); g.stroke();
+    const j = ((i * 37) % 100) / 100 * n; g.beginPath(); g.moveTo(j, i * n / 8); g.lineTo(j, (i + 1) * n / 8); g.stroke();
+  }
+});
+/** 화장실 바닥 — 20 cm 타일 */
+const smallTileTex = canvasTex(128, 0.8, (g, n) => {
+  g.fillStyle = '#dfe9ee'; g.fillRect(0, 0, n, n);
+  g.strokeStyle = '#b9c7cf'; g.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * n / 4, 0); g.lineTo(i * n / 4, n); g.moveTo(0, i * n / 4); g.lineTo(n, i * n / 4); g.stroke(); }
+});
+MAT.ceiling.map = ceilTex; MAT.ceiling.color.set(0xffffff);
+Object.assign(GEO, { unitCyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 20), unitSphere: new THREE.SphereGeometry(0.5, 16, 12) });
+Object.assign(MAT, {
+  floorRoom: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.7, side: THREE.DoubleSide }),
+  floorToilet: new THREE.MeshStandardMaterial({ map: smallTileTex, roughness: 0.4, side: THREE.DoubleSide }),
+  floorMachine: new THREE.MeshStandardMaterial({ color: 0xb4bbc4, roughness: 0.95, side: THREE.DoubleSide }),
+  baseboard: new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.8 }),
+  frame: new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.5, metalness: 0.5 }),
+  door: new THREE.MeshStandardMaterial({ color: 0xa9825a, roughness: 0.65 }),
+  doorSteel: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.45, metalness: 0.5 }),
+  doorGlass: new THREE.MeshStandardMaterial({ color: 0x9fd8f5, roughness: 0.05, transparent: true, opacity: 0.35 }),
+  exitSign: new THREE.MeshBasicMaterial({ color: 0x16a34a }),
+  stairBody: new THREE.MeshStandardMaterial({ color: 0xcfd5db, roughness: 0.9 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0xc8a57a, roughness: 0.6 }),
+  woodDark: new THREE.MeshStandardMaterial({ color: 0x7c5a3a, roughness: 0.65 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x8a939e, roughness: 0.4, metalness: 0.7 }),
+  fabric: new THREE.MeshStandardMaterial({ color: 0x4f6382, roughness: 0.95 }),
+  fabricLight: new THREE.MeshStandardMaterial({ color: 0x9aa7b8, roughness: 0.95 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf1f3f5, roughness: 0.6 }),
+  plant: new THREE.MeshStandardMaterial({ color: 0x3f8f4f, roughness: 0.9 }),
+  pot: new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.8 }),
+  machine: new THREE.MeshStandardMaterial({ color: 0x66727f, roughness: 0.6, metalness: 0.4 }),
+  machineAccent: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }),
+  cardboard: new THREE.MeshStandardMaterial({ color: 0xc9a66b, roughness: 0.9 }),
+});
+for (const v of [ceilTex, woodTex, smallTileTex, GEO.unitCyl, GEO.unitSphere, ...Object.values(MAT).filter((m) => m.isMaterial)]) SHARED.add(v);
+/** 크기·위치를 준 부품 하나 */
+function part(geo, mat, x, y, z, sx, sy, sz, ry = 0) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); if (ry) m.rotation.y = ry; return m;
+}
+const bx = (mat, x, y, z, sx, sy, sz, ry = 0) => part(GEO.unitBox, mat, x, y, z, sx, sy, sz, ry);
+/** 두 점 사이 막대 (난간·손잡이) */
+function bar(mat, a, b, thick = 0.045) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const m = new THREE.Mesh(GEO.unitBox, mat);
+  m.position.copy(a).addScaledVector(d, 0.5); m.scale.set(len, thick, thick);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
+  return m;
+}
+
 function makeExtinguisher(ext, status) {
   const g = new THREE.Group();
   for (const [geo, mat, x, y, z] of [
@@ -280,11 +351,25 @@ function makeHydrant(h) {
 function loadImage(src) {
   return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error(`평면도를 불러오지 못했습니다: ${src}`)); img.src = src; });
 }
-function floorShape(f, holes) {
-  const W = num(f.nav.widthM, 20), D = num(f.nav.depthM, 12);
-  const shape = new THREE.Shape([new THREE.Vector2(-W / 2, -D / 2), new THREE.Vector2(W / 2, -D / 2), new THREE.Vector2(W / 2, D / 2), new THREE.Vector2(-W / 2, D / 2)]);
-  for (const h of holes) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, p.z))));
+/**
+ * 바닥 범위 — 층마다 크기가 다르다. 편집기에서 '바닥 범위' 방(OUTLINE)을 그렸으면 그 모양이 이 층 바닥이고,
+ * 없으면 평면도 이미지 전체(가로 × 세로)를 바닥으로 본다.
+ */
+function floorOutlines(f) {
+  const outs = (f.nav.rooms || []).filter((r) => r.roomType === 'OUTLINE' && (r.points || []).length >= 3)
+    .map((r) => r.points.map((p) => G.pctToM(f.nav, p.x, p.y)));
+  if (outs.length) return outs;
+  const W = num(f.nav.widthM, 20), D = num(f.nav.depthM, 12), ox = num(f.nav.offsetXM), oz = num(f.nav.offsetZM);
+  return [[{ x: ox - W / 2, z: oz - D / 2 }, { x: ox + W / 2, z: oz - D / 2 }, { x: ox + W / 2, z: oz + D / 2 }, { x: ox - W / 2, z: oz + D / 2 }]];
+}
+const polyCenter = (poly) => ({ x: poly.reduce((a, p) => a + p.x, 0) / poly.length, z: poly.reduce((a, p) => a + p.z, 0) / poly.length });
+function polyShape(poly, holes) {
+  const shape = new THREE.Shape(poly.map((p) => new THREE.Vector2(p.x, p.z)));
+  for (const h of holes) { const c = polyCenter(h); if (inPoly(c.x, c.z, poly)) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, p.z)))); }
   return shape;
+}
+function floorShape(f, holes) {
+  return f.outlines.map((poly) => polyShape(poly, holes));
 }
 /** 바닥 — 평면도·타일 두 가지 무늬. 위층으로 올라오는 계단 자리는 구멍. */
 function buildSlab(f, holes) {
@@ -293,7 +378,8 @@ function buildSlab(f, holes) {
   const top = new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2);
   const pos = top.attributes.position;
   const uv = new Float32Array(pos.count * 2);
-  for (let i = 0; i < pos.count; i++) { uv[i * 2] = pos.getX(i) / W + 0.5; uv[i * 2 + 1] = 1 - (pos.getZ(i) / D + 0.5); }
+  const ox = num(f.nav.offsetXM), oz = num(f.nav.offsetZM);
+  for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pos.getX(i) - ox) / W + 0.5; uv[i * 2 + 1] = 1 - ((pos.getZ(i) - oz) / D + 0.5); }
   top.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   const planTex = new THREE.Texture(f.img);
   planTex.colorSpace = THREE.SRGBColorSpace; planTex.anisotropy = renderer.capabilities.getMaxAnisotropy(); planTex.needsUpdate = true;
@@ -311,28 +397,35 @@ function buildSlab(f, holes) {
 function buildCeiling(f, holes) {
   const geo = new THREE.ShapeGeometry(floorShape(f, holes)).rotateX(Math.PI / 2);
   const m = new THREE.Mesh(geo, MAT.ceiling);
-  m.position.y = num(f.nav.floorHeightM, 3) - 0.01;
+  m.position.y = num(f.nav.floorHeightM, 3) - 0.27;   // 위층 바닥판(두께 0.25 m) 바로 밑
   return m;
 }
-/** 벽 — 문 자리는 끊고 문 위는 상인방(2.1 m 위)만. 바닥에 닿는 조각은 충돌용 선분으로도 둔다. */
+/**
+ * 벽 — 문 자리는 끊고 문 위는 상인방(2.1 m 위)만. 바닥에 닿는 조각은 충돌용 선분으로도 둔다.
+ * 유리벽은 얇은 유리 + 틀, 일반 벽은 걸레받이, 문은 문틀과 열린 문짝까지 만든다 (details — 건물 안에서만 보인다).
+ */
 function buildWalls(f) {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), details = new THREE.Group();
   const colliders = [];
   const H = num(f.nav.floorHeightM, 3);
-  const doors = (f.nav.doors || []).map((d) => ({ p: G.pctToM(f.nav, d.x, d.y), w: num(d.widthM, 0.9) }));
+  const doors = (f.nav.doors || []).map((d) => ({ d, p: G.pctToM(f.nav, d.x, d.y), w: num(d.widthM, 0.9), drawn: false }));
   for (const w of f.nav.walls || []) {
     const a = G.pctToM(f.nav, w.x1, w.y1), b = G.pctToM(f.nav, w.x2, w.y2);
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
     if (len < 0.05) continue;
-    const ux = dx / len, uz = dz / len;
+    const ux = dx / len, uz = dz / len, ry = -Math.atan2(uz, ux);
     const t = num(w.thicknessM, 0.2);
-    const wh = w.heightM != null ? num(w.heightM, H) : (w.wallType === 'RAILING' ? 1.1 : H);
-    const mat = w.wallType === 'EXTERIOR' ? MAT.wallExt : w.wallType === 'GLASS' ? MAT.glass : w.wallType === 'RAILING' ? MAT.railing : MAT.wallInt;
+    const glass = w.wallType === 'GLASS', railing = w.wallType === 'RAILING';
+    const wh = w.heightM != null ? num(w.heightM, H) : (railing ? 1.1 : H);
+    const mat = w.wallType === 'EXTERIOR' ? MAT.wallExt : glass ? MAT.glass : railing ? MAT.railing : MAT.wallInt;
     const cuts = [];
     for (const d of doors) {
       const s = (d.p.x - a.x) * ux + (d.p.z - a.z) * uz;
       const off = Math.abs((d.p.x - a.x) * -uz + (d.p.z - a.z) * ux);
-      if (off < t / 2 + 0.25 && s > -d.w / 2 && s < len + d.w / 2) cuts.push([Math.max(0, s - d.w / 2), Math.min(len, s + d.w / 2)]);
+      if (off < t / 2 + 0.25 && s > -d.w / 2 && s < len + d.w / 2) {
+        cuts.push([Math.max(0, s - d.w / 2), Math.min(len, s + d.w / 2)]);
+        if (!d.drawn && s > 0 && s < len) { d.drawn = true; addDoor(details, d.d, { x: a.x + ux * s, z: a.z + uz * s }, { x: ux, z: uz }, d.w, Math.max(t, 0.1), Math.min(2.1, wh)); }
+      }
     }
     cuts.sort((p, q) => p[0] - q[0]);
     const pieces = [];
@@ -341,44 +434,185 @@ function buildWalls(f) {
     if (cur < len) pieces.push([cur, len, 0, wh]);
     for (const [s0, s1, y0, y1] of pieces) {
       if (s1 - s0 < 0.01) continue;
-      const m = new THREE.Mesh(GEO.unitBox, mat);
-      const mid = (s0 + s1) / 2;
-      m.position.set(a.x + ux * mid, (y0 + y1) / 2, a.z + uz * mid);
-      m.scale.set(s1 - s0, y1 - y0, t);
-      m.rotation.y = -Math.atan2(uz, ux);
+      const mid = (s0 + s1) / 2, L = s1 - s0, cx = a.x + ux * mid, cz = a.z + uz * mid;
+      const m = bx(mat, cx, (y0 + y1) / 2, cz, L, y1 - y0, glass ? 0.03 : t, ry);
       m.userData.wall = { y0, y1 };
       group.add(m);
       if (y0 < 0.3) colliders.push({ ax: a.x + ux * s0, az: a.z + uz * s0, bx: a.x + ux * s1, bz: a.z + uz * s1, half: t / 2 });
+      if (glass) {
+        // 유리 틀: 아래·위 가로대 + 1.5 m 안쪽 간격 세로대
+        const ft = Math.min(Math.max(t, 0.06), 0.1);
+        details.add(bx(MAT.frame, cx, y0 + 0.04, cz, L, 0.08, ft, ry), bx(MAT.frame, cx, y1 - 0.03, cz, L, 0.06, ft, ry));
+        const n = Math.max(1, Math.ceil(L / 1.5));
+        for (let i = 0; i <= n; i++) { const s = s0 + (L * i) / n; details.add(bx(MAT.frame, a.x + ux * s, (y0 + y1) / 2, a.z + uz * s, 0.05, y1 - y0, ft, ry)); }
+      } else if (!railing && y0 === 0) {
+        details.add(bx(MAT.baseboard, cx, 0.05, cz, L, 0.1, t + 0.02, ry));
+      }
     }
   }
-  return { group, colliders };
+  return { group, details, colliders };
 }
-/** 계단 — 한 단씩 쌓고, 참과 양쪽 손잡이 */
+/** 문 — 문틀 + 80° 열린 문짝 (지나다닐 수 있게 열어 둔 모습). OPENING 은 뚫린 통로라 아무것도 없다 */
+function addDoor(group, door, c, u, w, t, h) {
+  const type = door.doorType || 'SINGLE';
+  if (type === 'OPENING') return;
+  const ry = -Math.atan2(u.z, u.x), n = { x: -u.z, z: u.x };
+  for (const sgn of [-1, 1]) group.add(bx(MAT.frame, c.x + u.x * sgn * (w / 2 - 0.025), h / 2, c.z + u.z * sgn * (w / 2 - 0.025), 0.05, h, t + 0.04, ry));
+  group.add(bx(MAT.frame, c.x, h - 0.025, c.z, w, 0.05, t + 0.04, ry));
+  const th = (80 * Math.PI) / 180, mat = type === 'EMERGENCY' ? MAT.doorSteel : MAT.door;
+  const leaf = (sgn, L) => {
+    // 경첩은 문틀 안쪽 끝, 벽 한쪽 면에 붙는다
+    const hx = c.x + u.x * sgn * (w / 2 - 0.05) + n.x * (t / 2), hz = c.z + u.z * sgn * (w / 2 - 0.05) + n.z * (t / 2);
+    const e = { x: -sgn * u.x * Math.cos(th) + n.x * Math.sin(th), z: -sgn * u.z * Math.cos(th) + n.z * Math.sin(th) };
+    const lry = -Math.atan2(e.z, e.x);
+    group.add(bx(mat, hx + e.x * L / 2, (h - 0.06) / 2 + 0.01, hz + e.z * L / 2, L, h - 0.06, 0.04, lry));
+    group.add(bx(MAT.metal, hx + e.x * (L - 0.08), 1.0, hz + e.z * (L - 0.08), 0.12, 0.03, 0.09, lry));
+    if (type === 'DOUBLE') group.add(bx(MAT.doorGlass, hx + e.x * L / 2, 1.45, hz + e.z * L / 2, L * 0.55, 0.7, 0.045, lry));
+  };
+  if (type === 'DOUBLE') { leaf(-1, w / 2 - 0.05); leaf(1, w / 2 - 0.05); } else leaf(-1, w - 0.1);
+  if (type === 'EMERGENCY') group.add(bx(MAT.exitSign, c.x, h + 0.22, c.z, 0.5, 0.18, t + 0.06, ry));
+}
+/** 방 바닥 — 방 종류에 따라 다른 바닥재 (방은 나무무늬, 화장실은 작은 타일, 기계실은 콘크리트) */
+function buildRoomFloors(f) {
+  const g = new THREE.Group();
+  const matOf = { ROOM: MAT.floorRoom, TOILET: MAT.floorToilet, MACHINE: MAT.floorMachine };
+  for (const r of f.nav.rooms || []) {
+    const mat = matOf[r.roomType];
+    if (!mat || (r.points || []).length < 3) continue;
+    const poly = r.points.map((p) => G.pctToM(f.nav, p.x, p.y));
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(polyShape(poly, f.holes)).rotateX(Math.PI / 2), mat);
+    m.position.y = 0.018;
+    g.add(m);
+  }
+  return g;
+}
+/** 집기 — 종류마다 단순한 모양을 조립한다. 높이 0.35 m 이상이면 지나갈 수 없다 */
+function buildFurniture(f) {
+  const g = new THREE.Group(), colliders = [];
+  for (const it of f.nav.furniture || []) {
+    g.add(makeFurniture(f, it));
+    if (num(it.heightM, 0.7) < 0.35) continue;
+    const c = G.furnitureCorners(f.nav, it);
+    for (let i = 0; i < 4; i++) { const p = c[i], q = c[(i + 1) % 4]; colliders.push({ ax: p.x, az: p.z, bx: q.x, bz: q.z, half: 0.02 }); }
+  }
+  return { group: g, colliders };
+}
+function makeFurniture(f, it) {
+  const type = G.FURNITURE[it.furnitureType] ? it.furnitureType : 'BOX', def = G.FURNITURE[type];
+  const W = num(it.widthM, def[1]), D = num(it.depthM, def[2]), H = num(it.heightM, def[3]);
+  const c = G.pctToM(f.nav, it.x, it.y);
+  const g = new THREE.Group();
+  g.position.set(c.x, 0, c.z); g.rotation.y = -(num(it.angleDeg) * Math.PI) / 180;
+  const cyl = (mat, x, y, z, sx, sy, sz) => part(GEO.unitCyl, mat, x, y, z, sx, sy, sz);
+  const legs = (mat, h, inset = 0.06, t = 0.05) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.add(bx(mat, i * (W / 2 - inset), h / 2, j * (D / 2 - inset), t, h, t)); };
+  switch (type) {
+    case 'TABLE':
+      g.add(bx(MAT.wood, 0, H - 0.02, 0, W, 0.04, D)); legs(MAT.metal, H - 0.04); break;
+    case 'DESK':
+      g.add(bx(MAT.wood, 0, H - 0.02, 0, W, 0.04, D)); legs(MAT.metal, H - 0.04);
+      g.add(bx(MAT.woodDark, 0, H * 0.62, -D / 2 + 0.03, W - 0.14, H * 0.5, 0.02));
+      g.add(bx(MAT.white, W / 2 - 0.26, H - 0.04 - 0.26, 0.02, 0.4, 0.52, D - 0.14)); break;
+    case 'ROUND_TABLE':
+      g.add(cyl(MAT.wood, 0, H - 0.02, 0, W, 0.04, D), cyl(MAT.metal, 0, (H - 0.04) / 2, 0, 0.09, H - 0.04, 0.09), cyl(MAT.metal, 0, 0.015, 0, W * 0.55, 0.03, D * 0.55)); break;
+    case 'CHAIR': {
+      const sh = Math.min(0.46, H * 0.55);
+      g.add(bx(MAT.fabric, 0, sh, 0, W, 0.06, D)); legs(MAT.metal, sh - 0.03, 0.04, 0.035);
+      g.add(bx(MAT.fabric, 0, (sh + H) / 2 + 0.03, -D / 2 + 0.03, W, H - sh - 0.06, 0.05)); break;
+    }
+    case 'SOFA': {
+      const sh = Math.min(0.42, H * 0.55), arm = Math.min(0.18, W * 0.12), back = Math.min(0.22, D * 0.28);
+      g.add(bx(MAT.fabric, 0, sh / 2, 0, W, sh, D), bx(MAT.fabric, 0, H / 2, -D / 2 + back / 2, W, H, back));
+      for (const i of [-1, 1]) g.add(bx(MAT.fabric, i * (W / 2 - arm / 2), (sh + 0.2) / 2, 0, arm, sh + 0.2, D));
+      g.add(bx(MAT.fabricLight, 0, sh + 0.04, back / 2, W - arm * 2 - 0.04, 0.08, D - back - 0.04)); break;
+    }
+    case 'CABINET':
+      g.add(bx(MAT.white, 0, H / 2, 0, W, H, D), bx(MAT.metal, 0, H / 2, D / 2 + 0.003, 0.012, H - 0.06, 0.006));
+      for (const i of [-1, 1]) g.add(bx(MAT.metal, i * 0.05, H * 0.55, D / 2 + 0.012, 0.015, 0.14, 0.02)); break;
+    case 'SHELF': {
+      for (const i of [-1, 1]) g.add(bx(MAT.wood, i * (W / 2 - 0.015), H / 2, 0, 0.03, H, D));
+      g.add(bx(MAT.woodDark, 0, H / 2, -D / 2 + 0.008, W - 0.06, H, 0.015));
+      const n = Math.max(2, Math.round(H / 0.38));
+      for (let i = 0; i <= n; i++) g.add(bx(MAT.wood, 0, 0.04 + ((H - 0.06) * i) / n, 0, W - 0.06, 0.025, D)); break;
+    }
+    case 'PARTITION':
+      g.add(bx(MAT.fabricLight, 0, H / 2 + 0.03, 0, W, H - 0.06, Math.max(0.03, D)), bx(MAT.frame, 0, H - 0.015, 0, W, 0.03, Math.max(0.04, D + 0.01)));
+      for (const i of [-1, 1]) g.add(bx(MAT.frame, i * (W / 2 - 0.05), 0.015, 0, 0.08, 0.03, 0.4)); break;
+    case 'COUNTER':
+      g.add(bx(MAT.woodDark, 0, (H - 0.04) / 2, 0, W - 0.04, H - 0.04, D - 0.06), bx(MAT.white, 0, H - 0.02, 0, W, 0.04, D)); break;
+    case 'BED':
+      g.add(bx(MAT.woodDark, 0, H * 0.3, 0, W, H * 0.6, D), bx(MAT.white, 0, H * 0.8, 0, W - 0.06, H * 0.4, D - 0.06));
+      g.add(bx(MAT.woodDark, -W / 2 + 0.03, H * 0.9, 0, 0.06, H * 1.8, D), bx(MAT.fabricLight, -W / 2 + 0.35, H + 0.06, 0, 0.4, 0.12, D * 0.6)); break;
+    case 'PLANT':
+      g.add(cyl(MAT.pot, 0, H * 0.16, 0, W * 0.6, H * 0.32, D * 0.6), cyl(MAT.woodDark, 0, H * 0.45, 0, 0.04, H * 0.3, 0.04));
+      g.add(part(GEO.unitSphere, MAT.plant, 0, H * 0.7, 0, W, H * 0.6, D)); break;
+    case 'MACHINE':
+      g.add(bx(MAT.machine, 0, H / 2, 0, W, H, D), bx(MAT.machineAccent, 0, 0.06, 0, W + 0.01, 0.1, D + 0.01));
+      g.add(bx(MAT.dark, 0, H * 0.7, D / 2 + 0.006, Math.min(0.5, W * 0.5), Math.min(0.35, H * 0.25), 0.012)); break;
+    default:
+      g.add(bx(MAT.cardboard, 0, H / 2, 0, W, H, D));
+  }
+  g.userData.furniture = it;
+  return g;
+}
+/**
+ * 계단 — 실제 콘크리트 계단처럼: 한 줄(flight)마다 옆모습(디딤·챌판 톱니 + 아래쪽 비탈)을 밀어낸 몸통,
+ * 참은 슬래브, 단 끝마다 미끄럼막이, 양옆 난간(난간동자 + 손잡이). 나선은 가운데 기둥 + 얇은 디딤판 + 바깥 난간.
+ */
 function buildStair(stair, lower, upper) {
   const lay = G.stairLayout(stair, lower.nav, upper.nav);
   const g = new THREE.Group();
+  const r = lay.riser, WAIST = 0.2, RAIL = 0.9;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
   for (const st of lay.steps) {
-    const m = new THREE.Mesh(GEO.unitBox, MAT.stair);
-    m.position.set(st.x, st.top / 2, st.z); m.scale.set(st.along, st.top, st.across); m.rotation.y = -st.angle;
-    g.add(m);
-    const nose = new THREE.Mesh(GEO.unitBox, MAT.stairNose);
-    const dirSign = st.flight === 2 ? 1 : -1;
-    nose.position.set(st.x + Math.cos(st.angle) * dirSign * (st.along / 2 - 0.02), st.top + 0.004, st.z + Math.sin(st.angle) * dirSign * (st.along / 2 - 0.02));
-    nose.scale.set(0.04, 0.008, st.across * 0.96); nose.rotation.y = -st.angle;
-    g.add(nose);
+    // 단 앞 끝(내려다볼 때 보이는 모서리) 미끄럼막이 — angle 은 그 단에서 오르는 방향
+    g.add(bx(MAT.stairNose, st.x - Math.cos(st.angle) * (st.along / 2 - 0.025), st.top + 0.004, st.z - Math.sin(st.angle) * (st.along / 2 - 0.025), 0.05, 0.008, st.across * 0.96, -st.angle));
   }
-  if (lay.landing) {
-    const l = lay.landing;
-    const m = new THREE.Mesh(GEO.unitBox, MAT.stair);
-    m.position.set(l.x, l.top / 2, l.z); m.scale.set(l.along, l.top, l.across); m.rotation.y = -l.angle;
-    g.add(m);
-  }
-  for (const flight of [1, 2]) {
-    const steps = lay.steps.filter((s) => s.flight === flight);
-    if (steps.length < 2) continue;
-    for (const sideSign of [-1, 1]) {
-      const pts = steps.map((s) => new THREE.Vector3(s.x + -Math.sin(s.angle) * sideSign * (s.across / 2 - 0.05), s.top + 0.9, s.z + Math.cos(s.angle) * sideSign * (s.across / 2 - 0.05)));
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.025, 6), MAT.railing));
+  if (lay.center) {
+    // 나선: 얇은 디딤판 + 가운데 기둥 + 바깥쪽 난간
+    const outer = [];
+    for (const st of lay.steps) {
+      g.add(bx(MAT.stairBody, st.x, st.top - 0.03, st.z, st.along, 0.06, st.across, -st.angle));
+      const side = [-1, 1].map((sg) => ({ x: st.x - Math.sin(st.angle) * sg * (st.across / 2 - 0.04), z: st.z + Math.cos(st.angle) * sg * (st.across / 2 - 0.04) }))
+        .sort((p, q) => Math.hypot(q.x - lay.center.x, q.z - lay.center.z) - Math.hypot(p.x - lay.center.x, p.z - lay.center.z))[0];
+      outer.push(V(side.x, st.top + RAIL, side.z));
+      g.add(bar(MAT.railing, V(side.x, st.top, side.z), V(side.x, st.top + RAIL, side.z), 0.025));
+    }
+    if (outer.length > 1) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outer), outer.length * 3, 0.025, 6), MAT.railing));
+    g.add(part(GEO.unitCyl, MAT.railing, lay.center.x, (lay.rise + 1.1) / 2, lay.center.z, G.SPIRAL_POST * 2, lay.rise + 1.1, G.SPIRAL_POST * 2));
+  } else {
+    const flights = new Map();
+    for (const st of lay.steps) { if (!flights.has(st.flight)) flights.set(st.flight, []); flights.get(st.flight).push(st); }
+    for (const steps of flights.values()) {
+      const s0 = steps[0], n = steps.length, tread = s0.along, w = s0.across, a = s0.angle;
+      const ux = Math.cos(a), uz = Math.sin(a), vx = -uz, vz = ux;
+      const y0 = s0.top - r, Lh = n * tread, Rv = n * r, slope = Rv / Lh;
+      const A = { x: s0.x - ux * tread / 2, z: s0.z - uz * tread / 2 };
+      // 옆모습: 위는 톱니, 아래는 비탈 (바닥 아래로는 내려가지 않게 자른다)
+      const prof = [new THREE.Vector2(0, y0)];
+      for (let i = 0; i < n; i++) prof.push(new THREE.Vector2(i * tread, y0 + (i + 1) * r), new THREE.Vector2((i + 1) * tread, y0 + (i + 1) * r));
+      prof.push(new THREE.Vector2(Lh, Math.max(0, y0 + Rv - r - WAIST)));
+      if (y0 - WAIST >= 0) prof.push(new THREE.Vector2(0, y0 - WAIST));
+      else { const sx = Math.min(Lh, ((WAIST - y0) * Lh) / Rv); prof.push(new THREE.Vector2(sx, 0), new THREE.Vector2(0, 0)); }
+      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(prof), { depth: w, bevelEnabled: false });
+      geo.applyMatrix4(new THREE.Matrix4().makeBasis(V(ux, 0, uz), V(0, 1, 0), V(vx, 0, vz)).setPosition(A.x - vx * w / 2, 0, A.z - vz * w / 2));
+      g.add(new THREE.Mesh(geo, MAT.stairBody));
+      // 난간: 양옆 손잡이(단 끝 선에서 0.9 m 위) + 두 단마다 난간동자
+      for (const sg of [-1, 1]) {
+        const off = sg * (w / 2 - 0.05);
+        const at = (s, y) => V(A.x + ux * s + vx * off, y, A.z + uz * s + vz * off);
+        const topY = y0 + Rv + RAIL, railY = (s) => Math.min(topY, y0 + r + RAIL + s * slope);
+        g.add(bar(MAT.railing, at(0, railY(0)), at(Lh - tread, topY), 0.05), bar(MAT.railing, at(Lh - tread, topY), at(Lh, topY), 0.05));
+        g.add(bar(MAT.railing, at(0, y0), at(0, railY(0)), 0.04), bar(MAT.railing, at(Lh, y0 + Rv), at(Lh, topY), 0.04));
+        for (let i = 1; i < n; i += 2) { const s = (i + 0.5) * tread; g.add(bar(MAT.railing, at(s, y0 + (i + 1) * r), at(s, railY(s)), 0.025)); }
+      }
+    }
+    if (lay.landing) {
+      const l = lay.landing, th = Math.min(l.top, WAIST);
+      g.add(bx(MAT.stairBody, l.x, l.top - th / 2, l.z, l.along, th, l.across, -l.angle));
+      for (const [p, q] of lay.landingRails || []) {
+        g.add(bar(MAT.railing, V(p.x, l.top + RAIL, p.z), V(q.x, l.top + RAIL, q.z), 0.05), bar(MAT.railing, V(p.x, l.top + 0.45, p.z), V(q.x, l.top + 0.45, q.z), 0.025));
+        for (const e of [p, q]) g.add(bar(MAT.railing, V(e.x, l.top, e.z), V(e.x, l.top + RAIL, e.z), 0.04));
+      }
     }
   }
   g.userData = { stair, layout: lay };
@@ -387,36 +621,21 @@ function buildStair(stair, lower, upper) {
 
 /**
  * 계단실 — 실제 계단처럼 둘레를 막는다 (충돌용 선분 + 위층 구멍 둘레 난간).
- *   아래층: 첫 단 입구만 열고 나머지 둘레와 두 줄 사이 틈은 막는다 → 참에서 돌아서야 두 번째 줄로 오른다.
- *   위층  : 계단 구멍 둘레에 난간을 두르고, 다 올라와 나오는 쪽만 연다.
+ * 막는 선은 모양마다 NavGeom.stairLayout 이 준다 (아래층은 첫 단 입구만, 위층은 다 오른 출구만 열린다).
  */
 function addStairwell(s, lower, upper, lay) {
-  const w = lay.width, f0 = lay.footprint[0];
-  const at = (a, c) => ({ x: f0.x + lay.dir.x * a + lay.left.x * (c + w / 2), z: f0.z + lay.dir.z * a + lay.left.z * (c + w / 2) });
-  const L = num(s.runLengthM, 3.6), ld = num(s.landingDepthM, 1.2), gap = num(s.gapM, 0.2);
-  const seg = (p, q) => ({ ax: p.x, az: p.z, bx: q.x, bz: q.z, half: 0.05 });
-  const lowerSegs = [], upperSegs = [];
-  if (s.shape === 'STRAIGHT') {
-    const sides = [seg(at(0, -w / 2), at(L, -w / 2)), seg(at(0, w / 2), at(L, w / 2))];
-    lowerSegs.push(...sides, seg(at(L, -w / 2), at(L, w / 2)));
-    upperSegs.push(...sides, seg(at(0, -w / 2), at(0, w / 2)));
-  } else {
-    const off = w + gap, far = L + ld;
-    const sides = [seg(at(0, -w / 2), at(far, -w / 2)), seg(at(far, -w / 2), at(far, off + w / 2)), seg(at(far, off + w / 2), at(0, off + w / 2))];
-    lowerSegs.push(...sides, seg(at(0, w / 2), at(0, off + w / 2)), seg(at(0, off / 2), at(L, off / 2)));
-    upperSegs.push(...sides, seg(at(0, -w / 2), at(0, off - w / 2)), seg(at(0, off / 2), at(L, off / 2)));
-  }
+  const seg = ([p, q]) => ({ ax: p.x, az: p.z, bx: q.x, bz: q.z, half: 0.05 });
+  const offAt = num(lower.nav.elevationM) + lay.rise - 0.9;
+  const lowerSegs = lay.guards.lower.map((g) => ({ ...seg(g), maxFeet: offAt })), upperSegs = lay.guards.upper.map(seg);
   lower.colliders.push(...lowerSegs);
   upper.colliders.push(...upperSegs);
   // 위층 구멍 둘레 난간 (보이게)
   for (const c of upperSegs) {
     const len = Math.hypot(c.bx - c.ax, c.bz - c.az);
     if (len < 0.05) continue;
-    const m = new THREE.Mesh(GEO.unitBox, MAT.railing);
-    m.position.set((c.ax + c.bx) / 2, 0.55, (c.az + c.bz) / 2);
-    m.scale.set(len, 1.1, 0.05);
-    m.rotation.y = -Math.atan2(c.bz - c.az, c.bx - c.ax);
-    upper.group.add(m);
+    const ry = -Math.atan2(c.bz - c.az, c.bx - c.ax), mx = (c.ax + c.bx) / 2, mz = (c.az + c.bz) / 2;
+    upper.group.add(bx(MAT.railing, mx, 1.08, mz, len, 0.05, 0.06, ry), bx(MAT.railing, mx, 0.06, mz, len, 0.05, 0.04, ry), bx(MAT.doorGlass, mx, 0.57, mz, len, 0.95, 0.015, ry));
+    for (const [ex, ez] of [[c.ax, c.az], [c.bx, c.bz]]) upper.group.add(bx(MAT.railing, ex, 0.55, ez, 0.05, 1.1, 0.05, ry));
   }
 }
 
@@ -465,21 +684,27 @@ async function loadBuilding(b) {
     state.floors = built;
     if (!built.length) { $('loading').textContent = '이 건물에는 3D 로 만들 평면도가 없습니다.'; renderSide(); return; }
     const byFloorId = new Map(built.map((f) => [String(f.floorId), f]));
-    const stairsOf = (pred) => (state.model?.stairs || []).filter(pred)
-      .filter((s) => byFloorId.get(String(s.lowerFloorId)) && byFloorId.get(String(s.upperFloorId)))
+    // 아래층이 위층보다 높게 저장된 계단(위에서 아래로 그린 옛 자료)은 편집기에서 열어 저장하면 바로잡힌다 — 그 전에는 만들지 않는다
+    const okStair = (s) => { const lo = byFloorId.get(String(s.lowerFloorId)), up = byFloorId.get(String(s.upperFloorId)); return lo && up && num(up.nav.elevationM) > num(lo.nav.elevationM) + 0.3; };
+    const stairsOf = (pred) => (state.model?.stairs || []).filter(pred).filter(okStair)
       .map((s) => G.stairLayout(s, byFloorId.get(String(s.lowerFloorId)).nav, byFloorId.get(String(s.upperFloorId)).nav).footprint);
     for (const f of built) {
       f.group = new THREE.Group();
       f.group.userData.floor = f;
       f.holes = stairsOf((s) => String(s.upperFloorId) === String(f.floorId));
+      f.outlines = floorOutlines(f);
       const slab = buildSlab(f, f.holes);
       f.plane = slab.plane; f.slab = slab.body;
       const walls = buildWalls(f);
-      f.walls = walls.group; f.colliders = walls.colliders;
+      f.walls = walls.group; f.details = walls.details; f.colliders = walls.colliders;
       f.ceiling = buildCeiling(f, stairsOf((s) => String(s.lowerFloorId) === String(f.floorId)));
-      f.group.add(slab.plane, slab.body, f.walls, f.ceiling);
+      f.roomFloors = buildRoomFloors(f);
+      const furn = buildFurniture(f);
+      f.furniture = furn.group; f.colliders.push(...furn.colliders);
+      f.group.add(slab.plane, slab.body, f.walls, f.details, f.ceiling, f.roomFloors, f.furniture);
       f.roomTags = [];
       for (const r of f.nav.rooms || []) {
+        if (r.roomType === 'OUTLINE') continue;
         const c = r.labelX != null ? { x: r.labelX, y: r.labelY } : G.centroid(r.points || []);
         const m = G.pctToM(f.nav, c.x, c.y);
         const el = document.createElement('div'); el.className = 'f3d-room-tag'; el.textContent = r.roomName;
@@ -488,13 +713,13 @@ async function loadBuilding(b) {
       }
       const tagEl = document.createElement('div'); tagEl.className = 'f3d-floor-tag';
       f.tagEl = tagEl; f.tag = new CSS2DObject(tagEl);
-      f.tag.position.set(-num(f.nav.widthM) / 2 - 0.5, 0.6, -num(f.nav.depthM) / 2);
+      f.tag.position.set(num(f.nav.offsetXM) - num(f.nav.widthM) / 2 - 0.5, 0.6, num(f.nav.offsetZM) - num(f.nav.depthM) / 2);
       f.group.add(f.tag);
       buildingRoot.add(f.group);
     }
     for (const s of state.model?.stairs || []) {
       const lower = byFloorId.get(String(s.lowerFloorId)), upper = byFloorId.get(String(s.upperFloorId));
-      if (!lower || !upper) continue;
+      if (!okStair(s)) continue;
       const mesh = buildStair(s, lower, upper);
       lower.group.add(mesh);
       const lay = mesh.userData.layout;
@@ -571,18 +796,20 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches || 'ontouch
 
 function applyVisibility() {
   const walk = state.mode === 'walk';
-  const showHyd = $('optHydrants').checked, showLabels = $('optLabels').checked, planFloor = $('optPlanFloor').checked || !walk;
+  const showHyd = $('optHydrants').checked, showLabels = $('optLabels').checked, planOpt = $('optPlanFloor').checked;
   const focus = state.focusFloorId;
   for (const f of state.floors) {
     let full, dim = false;
     if (walk) {
-      full = f === FP.cur || (FP.stair && (f === FP.stair.lower || f === FP.stair.upper));
+      full = f === FP.cur || (!!FP.stair && (f === FP.stair.lower || f === FP.stair.upper));
     } else {
       dim = focus != null && String(f.floorId) !== String(focus);
       full = f.visible;
     }
-    f.group.visible = full;
+    f.group.visible = !!full;
     const mat = f.plane.material;
+    // 평면도는 참고용: 모델이 있는 층은 다시 만든 바닥을 보이고, 모델이 없는 층만 평면도를 깐다
+    const planFloor = planOpt || !f.hasModel;
     const want = planFloor ? f.plane.userData.planTex : f.plane.userData.tileTex;
     if (mat.map !== want) { mat.map = want; mat.needsUpdate = true; }
     mat.opacity = dim ? 0.12 : 1;
@@ -590,6 +817,9 @@ function applyVisibility() {
     f.slab.visible = !walk || f !== FP.cur || !!FP.stair;
     f.ceiling.visible = walk;
     f.walls.visible = $('optWalls').checked && !dim;
+    f.details.visible = f.walls.visible && (walk || $('optFullWalls').checked);
+    f.roomFloors.visible = !planFloor && !dim;
+    f.furniture.visible = !dim;
     for (const m of f.walls.children) {
       const { y0, y1 } = m.userData.wall;
       const top = (walk || $('optFullWalls').checked) ? y1 : Math.min(y1, CUT_H);
@@ -632,10 +862,20 @@ function spawn() {
   }
   const st = state.stairs.find((s) => s.lower === f1);
   if (st) {
-    const back = { x: st.lay.bottom.x - st.lay.dir.x * 1.6, z: st.lay.bottom.z - st.lay.dir.z * 1.6 };
-    return placePlayer(f1, back.x, back.z, Math.atan2(-st.lay.dir.x, -st.lay.dir.z));
+    return standAtStairBottom(st, 1.6);
   }
-  placePlayer(f1, 0, 0, 0);
+  const c = G.pctToM(f1.nav, 50, 50);
+  placePlayer(f1, c.x, c.z, 0);
+}
+/** 계단 앞(아래층)에 서서 계단 쪽을 본다 */
+function standAtStairBottom(st, back = 1.0) {
+  const d = st.lay.entryDir;
+  placePlayer(st.lower, st.lay.bottom.x - d.x * back, st.lay.bottom.z - d.z * back, Math.atan2(-d.x, -d.z));
+}
+/** 계단을 다 올라 위층에 서서 나가는 쪽을 본다 */
+function standAtStairTop(st) {
+  const d = st.lay.exitDir;
+  placePlayer(st.upper, st.lay.top.x + d.x * 0.4, st.lay.top.z + d.z * 0.4, Math.atan2(-d.x, -d.z));
 }
 function placePlayer(f, x, z, yaw) {
   FP.x = x; FP.z = z; FP.feet = num(f.nav.elevationM); FP.vy = 0;
@@ -657,8 +897,7 @@ function groundAt(x, z) {
   for (const f of state.floors) {
     const e = num(f.nav.elevationM);
     if (e > FP.feet + STEP_UP) continue;
-    const W = num(f.nav.widthM), D = num(f.nav.depthM);
-    if (Math.abs(x) > W / 2 || Math.abs(z) > D / 2) continue;
+    if (!f.outlines.some((o) => inPoly(x, z, o))) continue;
     if (f.holes.some((h) => inPoly(x, z, h))) continue;
     best = Math.max(best, e);
   }
@@ -687,6 +926,7 @@ function pushOutWalls(x, z) {
   for (let iter = 0; iter < 3; iter++) {
     for (const f of active) {
       for (const c of f.colliders) {
+        if (c.maxFeet != null && FP.feet > c.maxFeet) continue;
         const dx = c.bx - c.ax, dz = c.bz - c.az, L2 = dx * dx + dz * dz || 1;
         const t = Math.max(0, Math.min(1, ((x - c.ax) * dx + (z - c.az) * dz) / L2));
         const px = c.ax + dx * t, pz = c.az + dz * t;
@@ -824,7 +1064,8 @@ function drawMinimap() {
   const g = mini.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
   g.globalAlpha = 0.85; g.drawImage(f.img, 0, 0, cw, ch); g.globalAlpha = 1;
-  const toPx = (x, z) => [(x / W + 0.5) * cw, (z / D + 0.5) * ch];
+  const ox = num(f.nav.offsetXM), oz = num(f.nav.offsetZM);
+  const toPx = (x, z) => [((x - ox) / W + 0.5) * cw, ((z - oz) / D + 0.5) * ch];
   for (const m of f.markers) {
     const [px, py] = toPx(m.position.x, m.position.z);
     g.fillStyle = STATUS[m.userData.status].color; g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill();
@@ -845,7 +1086,8 @@ function drawMinimap() {
 mini.addEventListener('click', (ev) => {
   const f = FP.cur; if (!f) return;
   const r = mini.getBoundingClientRect();
-  const x = ((ev.clientX - r.left) / r.width - 0.5) * num(f.nav.widthM), z = ((ev.clientY - r.top) / r.height - 0.5) * num(f.nav.depthM);
+  const x = num(f.nav.offsetXM) + ((ev.clientX - r.left) / r.width - 0.5) * num(f.nav.widthM);
+  const z = num(f.nav.offsetZM) + ((ev.clientY - r.top) / r.height - 0.5) * num(f.nav.depthM);
   placePlayer(f, x, z, null);
 });
 function goFloor(f) {
@@ -853,11 +1095,8 @@ function goFloor(f) {
   if (state.mode !== 'walk') setMode('walk');
   // 그 층 계단 끝 → 없으면 같은 자리
   const st = state.stairs.find((s) => s.upper === f) || state.stairs.find((s) => s.lower === f);
-  if (st) {
-    const p = st.upper === f ? st.lay.top : st.lay.bottom;
-    const back = st.upper === f ? { x: p.x - st.lay.dir.x * 0.8, z: p.z - st.lay.dir.z * 0.8 } : { x: p.x - st.lay.dir.x * 1.2, z: p.z - st.lay.dir.z * 1.2 };
-    placePlayer(f, back.x, back.z, null);
-  } else placePlayer(f, FP.x, FP.z, null);
+  if (st) { if (st.upper === f) standAtStairTop(st); else standAtStairBottom(st); }
+  else placePlayer(f, FP.x, FP.z, null);
 }
 
 // ───────────────────────── 선택 · 정보 창 ─────────────────────────
@@ -1039,8 +1278,7 @@ $('stairButtons').addEventListener('click', (ev) => {
   const i = ev.target.closest('[data-stair-go]')?.dataset.stairGo; if (i == null) return;
   const s = state.stairs[Number(i)];
   if (state.mode !== 'walk') setMode('walk');
-  const back = { x: s.lay.bottom.x - s.lay.dir.x * 1.6, z: s.lay.bottom.z - s.lay.dir.z * 1.6 };
-  placePlayer(s.lower, back.x, back.z, Math.atan2(-s.lay.dir.x, -s.lay.dir.z));
+  standAtStairBottom(s, 1.6);
   FP.pitch = -0.1;
   viewport.focus();
 });

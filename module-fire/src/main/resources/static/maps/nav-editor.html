@@ -65,6 +65,14 @@
     .handle { fill:#fff; stroke:#94a3b8; }
     .handle.live { stroke:#f43f5e; }
     .guide { stroke:#ec4899; stroke-dasharray:6 4; pointer-events:none; }
+    .refwall { stroke:#22d3ee; stroke-opacity:.75; stroke-dasharray:6 3; stroke-linecap:round; pointer-events:none; }
+    .grid { stroke:#1e293b; } .grid5 { stroke:#334155; }
+    .stair.ghost { fill:rgba(245,158,11,.07); cursor:move; }
+    .room.OUTLINE { fill:none; stroke:#10b981; stroke-dasharray:10 5; }
+    .furn { fill:rgba(20,184,166,.28); stroke:#14b8a6; }
+    .furn.sel { stroke:#f43f5e !important; }
+    .furn-back { stroke:#0f766e; stroke-linecap:round; pointer-events:none; }
+    .linkbox { border:1px solid #fde68a; background:#fffbeb; border-radius:8px; padding:8px; margin-bottom:8px; }
     .marquee { fill:rgba(59,130,246,.12); stroke:#3b82f6; stroke-dasharray:5 3; }
   </style>
 </head>
@@ -83,16 +91,19 @@
     <nav class="tools" aria-label="그리기 도구">
       <button class="btn" data-tool="select" type="button" title="눌러 선택 · 빈 곳을 끌어 네모 선택 (V)">선택 (V)</button>
       <button class="btn" data-tool="move" type="button" title="끌어 옮기기 · □ 손잡이로 늘이기 (M)">이동 (M)</button>
+      <button class="btn" data-tool="size" type="button" title="평면도 실제 크기·위치를 끌어서 맞추기 (K)">도면 크기 (K)</button>
       <button class="btn" data-tool="wall" type="button">벽</button>
       <button class="btn" data-tool="door" type="button">문</button>
       <button class="btn" data-tool="room" type="button">방</button>
       <button class="btn" data-tool="stair" type="button">계단</button>
       <button class="btn" data-tool="path" type="button">통로</button>
+      <button class="btn" data-tool="furn" type="button" title="테이블·의자·캐비닛 등 집기 놓기 (F)">집기 (F)</button>
       <hr>
       <button id="btnDraft" class="btn" type="button" title="이 층의 벽·문을 지우고 평면도의 선을 읽어 다시 그린다">평면도에서 벽 읽기</button>
       <button id="btnCleanup" class="btn" type="button" title="끊긴 벽을 잇고, 모서리를 맞추고, 문 폭만큼 빈 곳은 문으로">벽 정리</button>
       <button id="btnFit" class="btn" type="button">화면 맞춤</button>
-      <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input id="optPlan" type="checkbox" checked> 평면도</label>
+      <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input id="optPlan" type="checkbox" checked> 평면도 (밑그림)</label>
+      <label style="display:grid;gap:2px;font-weight:700;font-size:12px" title="평면도는 참고용 밑그림입니다. 흐리게 하면 그린 모델이 잘 보입니다.">밑그림 진하기<input id="planOpacity" type="range" min="10" max="100" value="60" style="width:100%"></label>
       <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input id="optExt" type="checkbox" checked> 소화기</label>
     </nav>
     <div class="canvas-wrap">
@@ -107,7 +118,18 @@
         <div class="row"><label for="fDepth">세로(m)</label><input id="fDepth" type="number" step="0.1" min="1"></div>
         <div class="row"><label for="fHeight">층고(m)</label><input id="fHeight" type="number" step="0.05" min="2" placeholder="3"></div>
         <div class="row"><label for="fElev">바닥 높이(m)</label><input id="fElev" type="number" step="0.05"></div>
-        <p class="note">가로·세로는 이 층 평면도 이미지 전체가 실제로 몇 m 인지입니다. 평면도가 실제 비율과 달라도 이 값에 맞춰 늘이고 줄입니다. 소화기 좌표(%)는 바뀌지 않습니다.</p>
+        <div class="row"><label for="fOffX">위치 X(m)</label><input id="fOffX" type="number" step="0.1"></div>
+        <div class="row"><label for="fOffZ">위치 Z(m)</label><input id="fOffZ" type="number" step="0.1"></div>
+        <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:4px 0"><input id="chkRatio" type="checkbox" checked> 가로·세로 비율 고정</label>
+        <div class="row"><label for="refFloorSel">겹쳐 볼 층</label><select id="refFloorSel"></select></div>
+        <p class="note">층마다 평면도가 담은 범위·크기가 다릅니다. 가로·세로는 이 층 평면도 이미지 전체가 실제로 몇 m 인지, 위치는 건물 안에서 그 평면도 중심이 어디인지입니다.
+          <b>도면 크기(K)</b> 도구에서 평면도를 끌어 늘이고 옮겨, 겹쳐 본 층(하늘색)의 벽과 맞추세요. 소화기 좌표(%)는 바뀌지 않습니다.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+          <button id="btnOutline" class="btn" type="button" title="이 층 바닥이 있는 범위를 다각형으로 그린다. 3D 의 바닥·천장 모양이 된다">바닥 범위 그리기</button>
+          <button id="btnFitLinks" class="btn" type="button" title="연동된 계단 2개 이상에 맞춰 이 층의 크기와 위치를 자동으로 맞춘다">계단에 맞춰 크기 자동</button>
+        </div>
+        <p id="baseFloorNote" class="note"></p>
+        <div class="row"><label for="scaleAll">건물 전체 배율</label><div style="display:flex;gap:4px"><input id="scaleAll" type="number" step="5" min="10" value="100"><button id="btnScaleAll" class="btn" type="button">%로 적용</button></div></div>
       </section>
       <section class="card" id="selCard" hidden>
         <h3 id="selTitle">선택한 항목</h3>
@@ -115,19 +137,57 @@
         <div style="display:flex;gap:6px;margin-top:8px"><button id="btnDelete" class="btn" type="button">삭제 (Del)</button></div>
       </section>
       <section class="card">
+        <h3>그리기 설정</h3>
+        <div class="row"><label for="newWallType">그릴 벽 종류</label><select id="newWallType">
+          <option value="INTERIOR">내벽</option>
+          <option value="EXTERIOR">외벽</option>
+          <option value="GLASS">유리벽</option>
+          <option value="RAILING">난간 (1.1 m)</option>
+        </select></div>
+        <div class="row"><label for="newFurnType">놓을 집기</label><select id="newFurnType">
+          <option value="TABLE">테이블</option>
+          <option value="ROUND_TABLE">원형 테이블</option>
+          <option value="DESK">책상</option>
+          <option value="CHAIR">의자</option>
+          <option value="SOFA">소파</option>
+          <option value="CABINET">캐비닛</option>
+          <option value="SHELF">선반</option>
+          <option value="PARTITION">칸막이</option>
+          <option value="COUNTER">카운터</option>
+          <option value="BED">침대</option>
+          <option value="PLANT">화분</option>
+          <option value="MACHINE">설비</option>
+          <option value="BOX">상자</option>
+        </select></div>
+        <p class="note">벽 도구(W)는 고른 종류로 그립니다. 이미 그린 벽은 선택해서 종류를 바꿉니다. 집기 도구(F)는 고른 집기를 클릭한 자리에 놓습니다.</p>
+      </section>
+      <section class="card">
         <h3>이 층 요약</h3>
         <div id="summary" class="note"></div>
       </section>
       <section class="card">
         <h3>계단</h3>
+        <div class="row"><label for="newStairShape">그릴 모양</label><select id="newStairShape">
+          <option value="U_TURN">U자 (중간 참에서 되돌아 오름)</option>
+          <option value="L_TURN">ㄱ자 (참에서 90° 꺾음)</option>
+          <option value="STRAIGHT_LANDING">일자 + 중간 참</option>
+          <option value="STRAIGHT">일자</option>
+          <option value="SPIRAL">나선 (원형)</option>
+        </select></div>
+        <div class="row"><label for="newStairTo">이어지는 층</label><select id="newStairTo">
+          <option value="up">위층으로 올라감</option>
+          <option value="down">아래층으로 내려감</option>
+        </select></div>
+        <p id="stairNotice" class="note" style="color:#b45309;font-weight:700" hidden></p>
         <ul id="stairList" class="list"></ul>
-        <p class="note">계단 도구로 첫 단을 클릭하고, 오르는 방향으로 한 줄 끝(중간 참 앞)을 클릭합니다. 단 높이는 (위층 바닥 높이 − 아래층 바닥 높이) ÷ 단 수로 계산합니다.</p>
+        <p class="note"><b>그리기</b> — 계단 도구로 첫 단을 클릭하고, 오르는(내려가는) 방향으로 한 줄 끝(중간 참 앞)을 클릭합니다. 단 높이는 (위층 바닥 높이 − 아래층 바닥 높이) ÷ 단 수.<br>
+          <b>층 연동</b> — 층마다 평면도 크기·범위가 달라 같은 계단이 다른 자리에 보입니다. 계단을 그린 뒤 이어지는 층 탭으로 가면 그 계단이 <b>점선</b>으로 보입니다. 이동 도구로 점선 계단을 그 층 평면도의 계단 그림 위로 끌어다 놓으면, 두 층의 위치가 그 계단을 기준으로 맞춰지고 이후에도 계속 붙어 다닙니다.</p>
       </section>
     </aside>
   </div>
 </div>
 <script src="/js/csrf.js"></script>
-<script src="/js/nav-geom.js?v=20261210-ed2"></script>
-<script src="/js/nav-editor.js?v=20261210-ed8"></script>
+<script src="/js/nav-geom.js?v=20261210-ed4"></script>
+<script src="/js/nav-editor.js?v=20261210-ed11"></script>
 </body>
 </html>

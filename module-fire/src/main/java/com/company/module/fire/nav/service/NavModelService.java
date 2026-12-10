@@ -28,11 +28,13 @@ import java.util.stream.Collectors;
 public class NavModelService {
 
     private static final Set<String> WALL_TYPES = Set.of("EXTERIOR", "INTERIOR", "GLASS", "RAILING");
-    private static final Set<String> ROOM_TYPES = Set.of("ROOM", "CORRIDOR", "TOILET", "STAIR", "MACHINE", "OUTDOOR");
+    private static final Set<String> ROOM_TYPES = Set.of("ROOM", "CORRIDOR", "TOILET", "STAIR", "MACHINE", "OUTDOOR", "OUTLINE");
     private static final Set<String> DOOR_TYPES = Set.of("SINGLE", "DOUBLE", "OPENING", "EMERGENCY");
+    private static final Set<String> FURNITURE_TYPES = Set.of("TABLE", "ROUND_TABLE", "DESK", "CHAIR", "SOFA", "CABINET",
+            "SHELF", "PARTITION", "COUNTER", "BED", "PLANT", "MACHINE", "BOX");
     private static final Set<String> NODE_TYPES = Set.of("PATH", "DOOR", "STAIR", "ENTRANCE", "GATE");
     private static final Set<String> EDGE_TYPES = Set.of("WALK", "STAIR", "OUTDOOR", "LINK");
-    private static final Set<String> STAIR_SHAPES = Set.of("STRAIGHT", "U_TURN");
+    private static final Set<String> STAIR_SHAPES = Set.of("STRAIGHT", "STRAIGHT_LANDING", "L_TURN", "U_TURN", "SPIRAL");
 
     private final BuildingRepository buildingRepository;
     private final FloorRepository floorRepository;
@@ -41,6 +43,7 @@ public class NavModelService {
     private final NavRoomRepository roomRepo;
     private final NavRoomPointRepository pointRepo;
     private final NavDoorRepository doorRepo;
+    private final NavFurnitureRepository furnitureRepo;
     private final NavStairRepository stairRepo;
     private final NavNodeRepository nodeRepo;
     private final NavEdgeRepository edgeRepo;
@@ -74,6 +77,7 @@ public class NavModelService {
         Map<Long, List<NavRoomPoint>> points = roomList.isEmpty() ? Map.of()
                 : group(pointRepo.findAllByNavRoomIdInOrderByNavRoomIdAscPointSeqAsc(roomList.stream().map(NavRoom::getNavRoomId).toList()), NavRoomPoint::getNavRoomId);
         Map<Long, List<NavDoor>> doors = group(doorRepo.findAllByNavFloorIdIn(navIds), NavDoor::getNavFloorId);
+        Map<Long, List<NavFurniture>> furniture = group(furnitureRepo.findAllByNavFloorIdIn(navIds), NavFurniture::getNavFloorId);
         List<NavNode> nodeList = nodeRepo.findAllByNavFloorIdIn(navIds);
         Map<Long, List<NavNode>> nodes = group(nodeList, NavNode::getNavFloorId);
         List<NavStair> stairs = stairRepo.findAllTouching(navIds);
@@ -82,7 +86,7 @@ public class NavModelService {
         List<NavModel.Floor> floorDtos = floors.stream().map(f -> new NavModel.Floor(
                 f.getNavFloorId(), f.getFloorId(), floorNames.getOrDefault(f.getFloorId(), ""), f.getPlanImagePath(),
                 f.getWidthM(), f.getDepthM(), f.getFloorHeightM(), f.getElevationM(),
-                f.getSiteXM(), f.getSiteZM(), f.getSiteRotationDeg(), f.getNote(),
+                f.getOffsetXM(), f.getOffsetZM(), f.getSiteXM(), f.getSiteZM(), f.getSiteRotationDeg(), f.getNote(),
                 walls.getOrDefault(f.getNavFloorId(), List.of()).stream().map(w -> new NavModel.Wall(w.getNavWallId(),
                         w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getThicknessM(), w.getHeightM(), w.getWallType())).toList(),
                 rooms.getOrDefault(f.getNavFloorId(), List.of()).stream().map(r -> new NavModel.Room(r.getNavRoomId(),
@@ -91,12 +95,15 @@ public class NavModelService {
                 doors.getOrDefault(f.getNavFloorId(), List.of()).stream().map(d -> new NavModel.Door(d.getNavDoorId(),
                         d.getX(), d.getY(), d.getWidthM(), d.getAngleDeg(), d.getDoorType(), "Y".equals(d.getEntranceYn()), d.getEntranceName())).toList(),
                 nodes.getOrDefault(f.getNavFloorId(), List.of()).stream().map(n -> new NavModel.Node(n.getNavNodeId(),
-                        n.getX(), n.getY(), n.getNodeType(), n.getNodeName(), n.getNavStairId(), n.getStairEnd())).toList()
+                        n.getX(), n.getY(), n.getNodeType(), n.getNodeName(), n.getNavStairId(), n.getStairEnd())).toList(),
+                furniture.getOrDefault(f.getNavFloorId(), List.of()).stream().map(u -> new NavModel.Furniture(u.getNavFurnitureId(),
+                        u.getFurnitureType(), u.getFurnitureName(), u.getX(), u.getY(), u.getWidthM(), u.getDepthM(),
+                        u.getHeightM(), u.getAngleDeg())).toList()
         )).toList();
         List<NavModel.Stair> stairDtos = stairs.stream().map(s -> new NavModel.Stair(s.getNavStairId(), s.getStairName(),
                 floorIdOfNav.get(s.getLowerNavFloorId()), floorIdOfNav.get(s.getUpperNavFloorId()), s.getShape(),
                 s.getStartX(), s.getStartY(), s.getAngleDeg(), s.getFlightWidthM(), s.getRunLengthM(), s.getStepCount(),
-                s.getLandingDepthM(), s.getTurnDir(), s.getGapM())).toList();
+                s.getLandingDepthM(), s.getTurnDir(), s.getGapM(), s.getUpperX(), s.getUpperY())).toList();
         List<NavModel.Edge> edgeDtos = edges.stream().map(e -> new NavModel.Edge(e.getNavEdgeId(), e.getFromNodeId(),
                 e.getToNodeId(), e.getEdgeType(), "Y".equals(e.getOneWayYn()))).toList();
         return new NavModel.Building(buildingId, building.getBuildingName(), floorDtos, stairDtos, edgeDtos);
@@ -123,7 +130,7 @@ public class NavModelService {
                 navByFloorId.put(rf.floorId(), f);
             }
             f.update(trim(rf.planImagePath(), 300), positive(rf.widthM(), "가로 길이"), positive(rf.depthM(), "세로 길이"),
-                    positive(rf.floorHeightM(), "층고"), nz(rf.elevationM()), nz(rf.siteXM()), nz(rf.siteZM()),
+                    positive(rf.floorHeightM(), "층고"), nz(rf.elevationM()), nz(rf.offsetXM()), nz(rf.offsetZM()), nz(rf.siteXM()), nz(rf.siteZM()),
                     nz(rf.siteRotationDeg()), trim(rf.note(), 500), userId);
         }
         Set<Long> navIds = navByFloorId.values().stream().map(NavFloor::getNavFloorId).collect(Collectors.toSet());
@@ -134,6 +141,8 @@ public class NavModelService {
             saveWalls(navId, rf.walls(), userId);
             saveRooms(navId, rf.rooms(), userId);
             saveDoors(navId, rf.doors(), userId);
+            // 집기 목록이 아예 없는 요청(옛 화면)은 기존 집기를 건드리지 않는다
+            if (rf.furniture() != null) saveFurniture(navId, rf.furniture(), userId);
         }
 
         // 3) 계단 (임시 번호 → 실제 번호)
@@ -152,7 +161,9 @@ public class NavModelService {
             s.update(trim(rs.stairName(), 100), lower.getNavFloorId(), upper.getNavFloorId(), shape,
                     pct(rs.startX()), pct(rs.startY()), nz(rs.angleDeg()), positive(rs.flightWidthM(), "계단 폭"),
                     positive(rs.runLengthM(), "계단 길이"), steps, positive(rs.landingDepthM(), "참 깊이"),
-                    "RIGHT".equals(rs.turnDir()) ? "RIGHT" : "LEFT", nz(rs.gapM()), userId);
+                    "RIGHT".equals(rs.turnDir()) ? "RIGHT" : "LEFT", nz(rs.gapM()),
+                    rs.upperX() == null || rs.upperY() == null ? null : linkPct(rs.upperX()),
+                    rs.upperX() == null || rs.upperY() == null ? null : linkPct(rs.upperY()), userId);
             s = stairRepo.save(s);
             keptStairs.add(s.getNavStairId());
             if (rs.id() != null) stairIdMap.put(rs.id(), s.getNavStairId());
@@ -264,6 +275,20 @@ public class NavModelService {
         existing.values().stream().filter(d -> !kept.contains(d.getNavDoorId())).forEach(d -> d.delete(userId));
     }
 
+    private void saveFurniture(Long navId, List<NavModel.Furniture> reqs, Long userId) {
+        Map<Long, NavFurniture> existing = byId(furnitureRepo.findAllByNavFloorIdIn(List.of(navId)), NavFurniture::getNavFurnitureId);
+        Set<Long> kept = new HashSet<>();
+        for (NavModel.Furniture r : reqs) {
+            NavFurniture u = r.id() != null ? existing.get(r.id()) : null;
+            if (u == null) u = NavFurniture.create(navId, userId);
+            u.update(pick(r.furnitureType(), FURNITURE_TYPES, "BOX", "집기 종류"), trim(r.furnitureName(), 100),
+                    pct(r.x()), pct(r.y()), positive(r.widthM(), "집기 가로"), positive(r.depthM(), "집기 세로"),
+                    positive(r.heightM(), "집기 높이"), nz(r.angleDeg()), userId);
+            kept.add(furnitureRepo.save(u).getNavFurnitureId());
+        }
+        existing.values().stream().filter(u -> !kept.contains(u.getNavFurnitureId())).forEach(u -> u.delete(userId));
+    }
+
     // ───────────────────────── 도우미 ─────────────────────────
 
     private static Long resolveNode(Long id, Map<Long, Long> map, Set<Long> valid) {
@@ -301,6 +326,12 @@ public class NavModelService {
     private static BigDecimal pct(BigDecimal v) {
         if (v == null) throw invalid("좌표가 비어 있습니다.");
         if (v.compareTo(new BigDecimal("-20")) < 0 || v.compareTo(new BigDecimal("120")) > 0) throw invalid("좌표는 -20 ~ 120 % 범위여야 합니다.");
+        return v.setScale(4, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** 계단 연동 좌표 — 위층 평면도가 아래층보다 작으면 평면도 밖(0~100 % 밖)에 놓일 수 있어 넓게 받는다 */
+    private static BigDecimal linkPct(BigDecimal v) {
+        if (v.compareTo(new BigDecimal("-900")) < 0 || v.compareTo(new BigDecimal("1000")) > 0) throw invalid("계단 연동 좌표가 범위를 벗어났습니다.");
         return v.setScale(4, java.math.RoundingMode.HALF_UP);
     }
 

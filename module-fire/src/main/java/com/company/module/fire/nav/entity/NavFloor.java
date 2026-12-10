@@ -42,6 +42,13 @@ public class NavFloor extends NavBaseEntity {
     @Column(name = "ELEVATION_M", nullable = false, precision = 8, scale = 2)
     private BigDecimal elevationM;
 
+    /** 건물 기준 이 층 평면도 중심 위치(m) — 층마다 평면도가 담은 범위가 달라 위아래 층을 맞출 때 쓴다 */
+    @Column(name = "OFFSET_X_M", nullable = false, precision = 9, scale = 2)
+    private BigDecimal offsetXM;
+
+    @Column(name = "OFFSET_Z_M", nullable = false, precision = 9, scale = 2)
+    private BigDecimal offsetZM;
+
     @Column(name = "SITE_X_M", nullable = false, precision = 9, scale = 2)
     private BigDecimal siteXM;
 
@@ -62,6 +69,8 @@ public class NavFloor extends NavBaseEntity {
         f.depthM = new BigDecimal("12");
         f.floorHeightM = new BigDecimal("4");
         f.elevationM = BigDecimal.ZERO;
+        f.offsetXM = BigDecimal.ZERO;
+        f.offsetZM = BigDecimal.ZERO;
         f.siteXM = BigDecimal.ZERO;
         f.siteZM = BigDecimal.ZERO;
         f.siteRotationDeg = BigDecimal.ZERO;
@@ -70,13 +79,15 @@ public class NavFloor extends NavBaseEntity {
     }
 
     public void update(String planImagePath, BigDecimal widthM, BigDecimal depthM, BigDecimal floorHeightM,
-                       BigDecimal elevationM, BigDecimal siteXM, BigDecimal siteZM, BigDecimal siteRotationDeg,
+                       BigDecimal elevationM, BigDecimal offsetXM, BigDecimal offsetZM, BigDecimal siteXM, BigDecimal siteZM, BigDecimal siteRotationDeg,
                        String note, Long userId) {
         this.planImagePath = planImagePath;
         this.widthM = widthM;
         this.depthM = depthM;
         this.floorHeightM = floorHeightM;
         this.elevationM = elevationM;
+        this.offsetXM = offsetXM;
+        this.offsetZM = offsetZM;
         this.siteXM = siteXM;
         this.siteZM = siteZM;
         this.siteRotationDeg = siteRotationDeg;

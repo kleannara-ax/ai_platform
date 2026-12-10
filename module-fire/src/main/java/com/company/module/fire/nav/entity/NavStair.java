@@ -60,6 +60,10 @@ public class NavStair extends NavBaseEntity {
     @Column(name = "GAP_M", nullable = false, precision = 5, scale = 2)
     private BigDecimal gapM;
 
+    /** 위층 평면도에서 본 이 계단 첫 단 위치(%) — 두 층 평면도를 이 계단으로 맞물리는 기준. 없으면 연동 안 함 */
+    @Column(name = "UPPER_X", precision = 9, scale = 4) private BigDecimal upperX;
+    @Column(name = "UPPER_Y", precision = 9, scale = 4) private BigDecimal upperY;
+
     public static NavStair create(Long userId) {
         NavStair s = new NavStair();
         s.markCreatedBy(userId);
@@ -69,12 +73,13 @@ public class NavStair extends NavBaseEntity {
     public void update(String stairName, Long lowerNavFloorId, Long upperNavFloorId, String shape,
                        BigDecimal startX, BigDecimal startY, BigDecimal angleDeg, BigDecimal flightWidthM,
                        BigDecimal runLengthM, Integer stepCount, BigDecimal landingDepthM, String turnDir,
-                       BigDecimal gapM, Long userId) {
+                       BigDecimal gapM, BigDecimal upperX, BigDecimal upperY, Long userId) {
         this.stairName = stairName;
         this.lowerNavFloorId = lowerNavFloorId;
         this.upperNavFloorId = upperNavFloorId;
         this.shape = shape;
         this.startX = startX; this.startY = startY;
+        this.upperX = upperX; this.upperY = upperY;
         this.angleDeg = angleDeg;
         this.flightWidthM = flightWidthM;
         this.runLengthM = runLengthM;

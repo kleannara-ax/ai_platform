@@ -7,7 +7,12 @@
  * 도구
  *   선택 : 눌러서 선택, Shift·Ctrl 로 더하기·빼기, 빈 곳을 끌면 네모 안의 항목을 한꺼번에 선택 (움직이지 않는다)
  *   이동 : 선택한 항목을 끌어 옮긴다. 하나만 선택하면 손잡이를 끌어 늘이고 줄인다. 빈 곳을 끌면 화면 이동
- *   벽·문·방·계단·통로 : 그리기
+ *   도면 크기 : 층마다 다른 평면도 실제 크기·위치를 끌어서 맞춘다
+ *   벽(내벽·외벽·유리벽·난간)·문·방·계단·통로·집기 : 그리기
+ *
+ * 평면도는 밑그림(참고)일 뿐이고, 3D 는 여기서 그린 모델로만 만든다.
+ * 계단 층간 연동: 같은 계단이 아래층·위층 평면도에서 다른 자리에 그려져 있으므로, 계단 첫 단 위치를
+ *   아래층 좌표(startX/Y)와 위층 좌표(upperX/Y)로 따로 맞추면 NavGeom.alignFloors 가 층 위치를 자동으로 맞춘다.
  * 끌거나 그릴 때 다른 항목과 가로·세로가 맞으면 붙고 분홍 안내선이 보인다 (Shift 를 누르면 끈다).
  * ========================================================================= */
 (function () {
@@ -67,6 +72,11 @@
     exts: [],
     img: { w: 1000, h: 600, href: '' },
     view: { s: 1, tx: 0, ty: 0 },
+    mview: { s: 10, tx: 0, ty: 0 },   // 도면 크기 도구: m → 화면
+    refFloorId: null,                 // 겹쳐 볼 층
+    sizeDrag: null,
+    outlineMode: false,               // 방 도구로 '바닥 범위' 를 그리는 중
+    stairNotice: '',
   };
   let keySeq = 1;
   let tempSeq = -1;
@@ -84,7 +94,7 @@
   const curFloor = () => state.model?.floors.find((f) => String(f.floorId) === String(state.floorId)) || null;
   const floorByFloorId = (id) => state.model?.floors.find((f) => String(f.floorId) === String(id)) || null;
   function keyAll(model) {
-    for (const f of model.floors) for (const k of ['walls', 'rooms', 'doors', 'nodes']) { f[k] = f[k] || []; for (const it of f[k]) it._k = keySeq++; }
+    for (const f of model.floors) for (const k of ['walls', 'rooms', 'doors', 'nodes', 'furniture']) { f[k] = f[k] || []; for (const it of f[k]) it._k = keySeq++; }
     model.stairs = model.stairs || [];
     model.edges = model.edges || [];
     for (const s of model.stairs) s._k = keySeq++;
@@ -123,7 +133,7 @@
     f = {
       navFloorId: null, floorId: Number(floorId), floorName: pf?.floorName || '', planImagePath: data?.planImagePath || '',
       widthM: 40, depthM: 24, floorHeightM: FLOOR_H, elevationM: order === -1 ? -FLOOR_H : Math.max(0, order - 1) * FLOOR_H,
-      siteXM: 0, siteZM: 0, siteRotationDeg: 0, note: null, walls: [], rooms: [], doors: [], nodes: [],
+      offsetXM: 0, offsetZM: 0, siteXM: 0, siteZM: 0, siteRotationDeg: 0, note: null, walls: [], rooms: [], doors: [], nodes: [], furniture: [],
     };
     const img = await loadImage(f.planImagePath).catch(() => null);
     if (img) f.depthM = Math.round((40 * img.naturalHeight / img.naturalWidth) * 10) / 10;
@@ -151,6 +161,8 @@
     updateStatus('불러오는 중…');
     state.model = keyAll(await api(`/fire-api/nav/buildings/${b.buildingId}/model`));
     state.history = []; state.dirty = false; state.selection = [];
+    const fixed = normalizeStairs();
+    state.stairNotice = fixed ? `위층에서 아래로 그린 계단 ${fixed}개를 아래층 기준으로 바꿔 놓았습니다 (그린 자리는 그대로, 연동 켜짐). 저장하면 반영됩니다.` : '';
     const floors = [...b.floors].sort((x, y) => floorOrder(x.floorName) - floorOrder(y.floorName));
     const want = qs.get('floorName') ? floors.find((f) => normalize(f.floorName) === normalize(qs.get('floorName'))) : null;
     await selectFloor((want || floors.find((f) => floorOrder(f.floorName) === 1) || floors[0]).floorId);
@@ -163,7 +175,7 @@
     const img = await loadImage(f.planImagePath);
     state.img = { w: img.naturalWidth, h: img.naturalHeight, href: f.planImagePath, el: img };
     state.selection = []; state.chain = null; state.roomDraft = []; state.stairStart = null; state.pathLast = null;
-    renderTabs(); fit(); render(); renderProps();
+    renderTabs(); fit(); if (state.tool === 'size') fitMeters(); render(); renderProps();
   }
 
   // ───────────── 화면 (SVG) ─────────────
@@ -173,6 +185,28 @@
     for (const [k, v] of Object.entries(attrs || {})) if (v !== undefined && v !== null) e.setAttribute(k, v);
     if (parent) parent.appendChild(e);
     return e;
+  }
+  const curView = () => (state.tool === 'size' ? state.mview : state.view);
+  const refFloor = () => (state.refFloorId == null ? null : floorByFloorId(state.refFloorId));
+  const refImages = new Map();
+  function refImage(f) {
+    if (!f?.planImagePath) return null;
+    if (!refImages.has(f.planImagePath)) { const i = new Image(); i.onload = () => render(); i.src = f.planImagePath; refImages.set(f.planImagePath, i); }
+    const i = refImages.get(f.planImagePath);
+    return i.complete && i.naturalWidth ? i : null;
+  }
+  const rectM = (f) => {
+    const W = num(f.widthM, 20), D = num(f.depthM, 12), ox = num(f.offsetXM), oz = num(f.offsetZM);
+    return { x0: ox - W / 2, x1: ox + W / 2, z0: oz - D / 2, z1: oz + D / 2, W, D, ox, oz };
+  };
+  /** 도면 크기 도구: 지금 층과 겹쳐 볼 층이 다 보이게 */
+  function fitMeters() {
+    const r = svg.getBoundingClientRect();
+    const rects = [rectM(curFloor()), ...(refFloor() ? [rectM(refFloor())] : [])];
+    const x0 = Math.min(...rects.map((q) => q.x0)), x1 = Math.max(...rects.map((q) => q.x1));
+    const z0 = Math.min(...rects.map((q) => q.z0)), z1 = Math.max(...rects.map((q) => q.z1));
+    const s = Math.min((r.width - 80) / (x1 - x0), (r.height - 80) / (z1 - z0));
+    state.mview = { s, tx: (r.width - (x1 - x0) * s) / 2 - x0 * s, ty: (r.height - (z1 - z0) * s) / 2 - z0 * s };
   }
   function fit() {
     const r = svg.getBoundingClientRect();
@@ -184,10 +218,19 @@
     const f = curFloor();
     svg.innerHTML = '';
     if (!f) return;
+    if (state.tool === 'size') return renderSizeMode();
     const v = state.view;
     const g = el('g', { transform: `translate(${v.tx},${v.ty}) scale(${v.s})` }, svg);
-    if ($('optPlan').checked) el('image', { href: state.img.href, x: 0, y: 0, width: state.img.w, height: state.img.h, opacity: 0.9 }, g);
+    if ($('optPlan').checked) el('image', { href: state.img.href, x: 0, y: 0, width: state.img.w, height: state.img.h, opacity: Number($('planOpacity').value) / 100 }, g);
     else el('rect', { x: 0, y: 0, width: state.img.w, height: state.img.h, fill: '#fff', opacity: 0.08 }, g);
+    // 겹쳐 볼 층의 벽 (실제 m 위치 그대로 이 층 평면도 위에)
+    const ref = refFloor();
+    if (ref) for (const w of ref.walls || []) {
+      const a = G.pctToM(ref, w.x1, w.y1), b = G.pctToM(ref, w.x2, w.y2);
+      const pa = G.mToPct(f, a.x, a.z), pb = G.mToPct(f, b.x, b.z);
+      const qa = toPx(pa.x, pa.y), qb = toPx(pb.x, pb.y);
+      el('line', { x1: qa.x, y1: qa.y, x2: qb.x, y2: qb.y, class: 'refwall', 'stroke-width': 2 / v.s }, g);
+    }
     const mpp = mPerPx();
     const px = (m) => m / ((mpp.x + mpp.y) / 2);
     const lw = 1.5 / v.s;
@@ -195,7 +238,8 @@
     for (const r of f.rooms) {
       if (!r.points?.length) continue;
       const pts = r.points.map((p) => { const q = toPx(p.x, p.y); return `${q.x},${q.y}`; }).join(' ');
-      el('polygon', { points: pts, class: `room${isSel('room', r) ? ' sel' : ''}`, 'stroke-width': lw }, g);
+      el('polygon', { points: pts, class: `room ${r.roomType || 'ROOM'}${isSel('room', r) ? ' sel' : ''}`, 'stroke-width': (r.roomType === 'OUTLINE' ? 3 : 1.5) / v.s }, g);
+      if (r.roomType === 'OUTLINE') continue;
       const c = r.labelX != null ? toPx(r.labelX, r.labelY) : (() => { const cc = G.centroid(r.points); return toPx(cc.x, cc.y); })();
       el('text', { x: c.x, y: c.y, class: 'room-label', 'font-size': 14 / v.s }, g).textContent = r.roomName;
     }
@@ -208,31 +252,37 @@
       el('line', { x1: c.x - Math.cos(a) * half, y1: c.y - Math.sin(a) * half, x2: c.x + Math.cos(a) * half, y2: c.y + Math.sin(a) * half,
         class: `door${d.entrance ? ' entrance' : ''}${isSel('door', d) ? ' sel' : ''}`, 'stroke-width': 6 / v.s }, g);
     }
+    for (const it of f.furniture || []) {
+      const cs = G.furnitureCorners(f, it).map((m) => { const q = G.mToPct(f, m.x, m.z); return toPx(q.x, q.y); });
+      el('polygon', { points: cs.map((q) => `${q.x},${q.y}`).join(' '), class: `furn${isSel('furniture', it) ? ' sel' : ''}`, 'stroke-width': 1.5 / v.s }, g);
+      el('line', { x1: cs[0].x, y1: cs[0].y, x2: cs[1].x, y2: cs[1].y, class: 'furn-back', 'stroke-width': 3.5 / v.s }, g);   // 뒤쪽 (의자 등받이·벽에 붙는 쪽)
+      if (Math.hypot(cs[1].x - cs[0].x, cs[1].y - cs[0].y) * v.s > 42) {
+        const c = toPx(it.x, it.y);
+        el('text', { x: c.x, y: c.y + 4 / v.s, class: 'room-label', 'font-size': 10 / v.s, style: 'fill:#0f766e;stroke-width:3px' }, g).textContent = it.furnitureName || (G.FURNITURE[it.furnitureType] || G.FURNITURE.BOX)[0];
+      }
+    }
     for (const s of state.model.stairs) {
       const lower = floorByFloorId(s.lowerFloorId), upper = floorByFloorId(s.upperFloorId);
-      if (!lower) continue;
-      if (String(s.lowerFloorId) === String(state.floorId)) {
-        const lay = G.stairLayout(s, lower, upper);
-        const poly = lay.footprint.map((p) => { const q = G.mToPct(lower, p.x, p.z); const r = toPx(q.x, q.y); return `${r.x},${r.y}`; }).join(' ');
-        el('polygon', { points: poly, class: `stair${isSel('stair', s) ? ' sel' : ''}`, 'stroke-width': 2 / v.s }, g);
-        for (const st of lay.steps) {
-          const half = st.across / 2, nx = -Math.sin(st.angle), nz = Math.cos(st.angle);
-          const e1 = G.mToPct(lower, st.x - Math.cos(st.angle) * st.along / 2 + nx * half, st.z - Math.sin(st.angle) * st.along / 2 + nz * half);
-          const e2 = G.mToPct(lower, st.x - Math.cos(st.angle) * st.along / 2 - nx * half, st.z - Math.sin(st.angle) * st.along / 2 - nz * half);
-          const p1 = toPx(e1.x, e1.y), p2 = toPx(e2.x, e2.y);
-          el('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, class: 'stair-step', 'stroke-width': 1 / v.s }, g);
-        }
-        // 오르는 방향 화살표
-        const s0 = toPx(s.startX, s.startY), th = (num(s.angleDeg) * Math.PI) / 180;
-        const tip = G.mToPct(lower, G.pctToM(lower, s.startX, s.startY).x + Math.cos(th) * num(s.runLengthM) * 0.8, G.pctToM(lower, s.startX, s.startY).z + Math.sin(th) * num(s.runLengthM) * 0.8);
-        const tp = toPx(tip.x, tip.y);
-        el('line', { x1: s0.x, y1: s0.y, x2: tp.x, y2: tp.y, stroke: '#b45309', 'stroke-width': 2.5 / v.s, 'marker-end': 'url(#arrow)' }, g);
-        el('text', { x: s0.x, y: s0.y - 10 / v.s, class: 'room-label', 'font-size': 12 / v.s, style: 'fill:#b45309' }, g).textContent = `${s.stairName || '계단'} ↑ ${upper?.floorName || '?'}`;
-      } else if (String(s.upperFloorId) === String(state.floorId) && lower && upper) {
-        const lay = G.stairLayout(s, lower, upper);
-        const poly = lay.footprint.map((p) => { const q = G.mToPct(upper, p.x, p.z); const r = toPx(q.x, q.y); return `${r.x},${r.y}`; }).join(' ');
-        el('polygon', { points: poly, fill: 'rgba(245,158,11,.06)', stroke: '#f59e0b', 'stroke-dasharray': `${6 / v.s} ${4 / v.s}`, 'stroke-width': 1.5 / v.s }, g);
+      const onLower = String(s.lowerFloorId) === String(state.floorId), onUpper = String(s.upperFloorId) === String(state.floorId);
+      if (!lower || !upper || (!onLower && !onUpper)) continue;
+      // 위층에서는 아래층에서 그린 계단이 올라온 자리를 점선으로 보인다 — 끌어서 이 층 평면도의 계단 그림에 맞춘다 (층 연동)
+      const lay = G.stairLayout(s, lower, upper);
+      const P = (m) => { const q = G.mToPct(f, m.x, m.z); return toPx(q.x, q.y); };
+      const dash = onUpper ? { 'stroke-dasharray': `${7 / v.s} ${4 / v.s}` } : {};
+      el('polygon', { points: lay.footprint.map((m) => { const r = P(m); return `${r.x},${r.y}`; }).join(' '), class: `stair${onUpper ? ' ghost' : ''}${isSel('stair', s) ? ' sel' : ''}`, 'stroke-width': 2 / v.s, ...dash }, g);
+      for (const st of lay.steps) {
+        const half = st.across / 2, nx = -Math.sin(st.angle), nz = Math.cos(st.angle);
+        const p1 = P({ x: st.x - Math.cos(st.angle) * st.along / 2 + nx * half, z: st.z - Math.sin(st.angle) * st.along / 2 + nz * half });
+        const p2 = P({ x: st.x - Math.cos(st.angle) * st.along / 2 - nx * half, z: st.z - Math.sin(st.angle) * st.along / 2 - nz * half });
+        el('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, class: 'stair-step', 'stroke-width': 1 / v.s }, g);
       }
+      // 오르는 길 (첫 단 → … → 위층) 화살표
+      el('polyline', { points: lay.path.slice(1, -1).map((q) => { const r = P(q); return `${r.x},${r.y}`; }).join(' '), fill: 'none', stroke: '#b45309', 'stroke-width': 2.5 / v.s, 'marker-end': 'url(#arrow)', ...dash }, g);
+      const s0 = P(G.pctToM(lower, s.startX, s.startY));
+      if (lay.center) el('circle', { cx: s0.x, cy: s0.y, r: px(G.SPIRAL_POST), fill: '#b45309', opacity: 0.6 }, g);
+      const gap = G.linkGap(s, lower, upper);
+      el('text', { x: s0.x, y: s0.y - 10 / v.s, class: 'room-label', 'font-size': 12 / v.s, style: 'fill:#b45309' }, g).textContent =
+        `${s.stairName || '계단'} ${onLower ? `↑ ${upper.floorName}` : `↓ ${lower.floorName} 에서 올라옴`}${G.isLinked(s) ? (gap > 0.05 ? ` · 어긋남 ${gap.toFixed(2)}m` : ' · 연동') : ''}`;
     }
     const nodesById = new Map();
     for (const fl of state.model.floors) for (const n of fl.nodes) nodesById.set(String(n.id), { n, fl });
@@ -287,22 +337,113 @@
     renderSummary();
   }
 
+  /** 도면 크기 도구 화면 — m 기준. 지금 층 평면도를 실제 크기·위치에 늘여 놓고, 겹쳐 볼 층과 맞춘다 */
+  function renderSizeMode() {
+    const f = curFloor(), v = state.mview;
+    const g = el('g', { transform: `translate(${v.tx},${v.ty}) scale(${v.s})` }, svg);
+    const ref = refFloor();
+    // 1 m 격자
+    const r = rectM(f), all = [r, ...(ref ? [rectM(ref)] : [])];
+    const gx0 = Math.floor(Math.min(...all.map((q) => q.x0))) - 5, gx1 = Math.ceil(Math.max(...all.map((q) => q.x1))) + 5;
+    const gz0 = Math.floor(Math.min(...all.map((q) => q.z0))) - 5, gz1 = Math.ceil(Math.max(...all.map((q) => q.z1))) + 5;
+    for (let x = gx0; x <= gx1; x++) el('line', { x1: x, y1: gz0, x2: x, y2: gz1, class: x % 5 ? 'grid' : 'grid5', 'stroke-width': 1 / v.s }, g);
+    for (let z = gz0; z <= gz1; z++) el('line', { x1: gx0, y1: z, x2: gx1, y2: z, class: z % 5 ? 'grid' : 'grid5', 'stroke-width': 1 / v.s }, g);
+    if (ref) {
+      const rr = rectM(ref), img = refImage(ref);
+      if (img) el('image', { href: ref.planImagePath, x: rr.x0, y: rr.z0, width: rr.W, height: rr.D, preserveAspectRatio: 'none', opacity: 0.35 }, g);
+      el('rect', { x: rr.x0, y: rr.z0, width: rr.W, height: rr.D, fill: 'none', stroke: '#22d3ee', 'stroke-dasharray': `${6 / v.s} ${4 / v.s}`, 'stroke-width': 1.5 / v.s }, g);
+      for (const w of ref.walls || []) { const a = G.pctToM(ref, w.x1, w.y1), b = G.pctToM(ref, w.x2, w.y2); el('line', { x1: a.x, y1: a.z, x2: b.x, y2: b.z, class: 'refwall', 'stroke-width': 2.5 / v.s }, g); }
+    }
+    el('image', { href: state.img.href, x: r.x0, y: r.z0, width: r.W, height: r.D, preserveAspectRatio: 'none', opacity: ref ? 0.6 : 0.9 }, g);
+    for (const w of f.walls) { const a = G.pctToM(f, w.x1, w.y1), b = G.pctToM(f, w.x2, w.y2); el('line', { x1: a.x, y1: a.z, x2: b.x, y2: b.z, class: `wall ${w.wallType || 'INTERIOR'}`, 'stroke-width': Math.max(num(w.thicknessM, 0.2), 2 / v.s) }, g); }
+    el('rect', { x: r.x0, y: r.z0, width: r.W, height: r.D, fill: 'none', stroke: '#f43f5e', 'stroke-width': 2 / v.s }, g);
+    // 이 층에 닿는 계단의 실제 자리 — 평면도의 계단 그림을 여기에 맞춘다
+    for (const s of state.model.stairs) {
+      const lower = floorByFloorId(s.lowerFloorId), upper = floorByFloorId(s.upperFloorId);
+      if (!lower || !upper || (lower !== f && upper !== f)) continue;
+      const lay = G.stairLayout(s, lower, upper);
+      el('polygon', { points: lay.footprint.map((m) => `${m.x},${m.z}`).join(' '), class: `stair${upper === f ? ' ghost' : ''}`, 'stroke-width': 2.5 / v.s }, g);
+      el('text', { x: lay.footprint[0].x, y: lay.footprint[0].z - 6 / v.s, class: 'room-label', 'font-size': 11 / v.s, style: `fill:#b45309;stroke-width:${3 / v.s}px` }, g).textContent = `${s.stairName || '계단'}${G.isLinked(s) ? ' · 연동' : ''}`;
+    }
+    for (const h of sizeHandles(r)) {
+      const size = 10 / v.s;
+      el('rect', { x: h.x - size / 2, y: h.z - size / 2, width: size, height: size, class: 'handle live', 'stroke-width': 1.5 / v.s }, g);
+    }
+    el('text', { x: r.ox, y: r.z0 - 8 / v.s, class: 'room-label', 'font-size': 14 / v.s, style: `fill:#f43f5e;stroke-width:${3 / v.s}px` }, g).textContent = `${f.floorName}  ${r.W.toFixed(2)} × ${r.D.toFixed(2)} m · 중심 (${r.ox.toFixed(2)}, ${r.oz.toFixed(2)})${G.baseFloor(state.model.floors) !== f && state.model.stairs.some((x) => G.isLinked(x) && (String(x.lowerFloorId) === String(f.floorId) || String(x.upperFloorId) === String(f.floorId))) ? ' · 계단 연동 중 (위치는 자동, 크기만 바뀝니다)' : ''}`;
+    if (ref) el('text', { x: rectM(ref).ox, y: rectM(ref).z1 + 18 / v.s, class: 'room-label', 'font-size': 12 / v.s, style: `fill:#0891b2;stroke-width:${3 / v.s}px` }, g).textContent = `겹쳐 보는 층: ${ref.floorName}`;
+    renderSummary();
+  }
+  function sizeHandles(r) {
+    const mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2;
+    return [
+      { role: 'nw', x: r.x0, z: r.z0 }, { role: 'ne', x: r.x1, z: r.z0 }, { role: 'se', x: r.x1, z: r.z1 }, { role: 'sw', x: r.x0, z: r.z1 },
+      { role: 'n', x: mx, z: r.z0 }, { role: 'e', x: r.x1, z: mz }, { role: 's', x: mx, z: r.z1 }, { role: 'w', x: r.x0, z: mz },
+    ];
+  }
+  function meterPoint(ev) {
+    const r = svg.getBoundingClientRect(), v = state.mview;
+    return { x: (ev.clientX - r.left - v.tx) / v.s, z: (ev.clientY - r.top - v.ty) / v.s };
+  }
+  const round2 = (v) => Math.round(v * 100) / 100;
+  /** 도면 크기 끌기: 모서리는 비율 고정(Shift 또는 '비율 고정' 끄면 자유), 변은 그 방향만, 안쪽은 옮기기 */
+  function sizeDragTo(m, ev) {
+    const d = state.sizeDrag, o = d.orig, f = curFloor();
+    let x0 = o.x0, x1 = o.x1, z0 = o.z0, z1 = o.z1;
+    if (d.role === 'move') {
+      const dx = m.x - d.start.x, dz = m.z - d.start.z;
+      x0 += dx; x1 += dx; z0 += dz; z1 += dz;
+    } else {
+      if (d.role.includes('w')) x0 = Math.min(m.x, o.x1 - 1); if (d.role.includes('e')) x1 = Math.max(m.x, o.x0 + 1);
+      if (d.role.includes('n')) z0 = Math.min(m.z, o.z1 - 1); if (d.role.includes('s')) z1 = Math.max(m.z, o.z0 + 1);
+      const corner = d.role.length === 2;
+      if (corner && $('chkRatio').checked && !ev.shiftKey) {
+        const kx = (x1 - x0) / o.W, kz = (z1 - z0) / o.D;
+        const k = Math.abs(kx - 1) >= Math.abs(kz - 1) ? kx : kz;
+        if (d.role.includes('w')) x0 = o.x1 - o.W * k; else x1 = o.x0 + o.W * k;
+        if (d.role.includes('n')) z0 = o.z1 - o.D * k; else z1 = o.z0 + o.D * k;
+      }
+    }
+    f.widthM = round2(x1 - x0); f.depthM = round2(z1 - z0);
+    f.offsetXM = round2((x0 + x1) / 2); f.offsetZM = round2((z0 + z1) / 2);
+    relink();
+  }
+  function renderFloorFields() {
+    const f = curFloor();
+    $('fWidth').value = f.widthM; $('fDepth').value = f.depthM; $('fHeight').value = f.floorHeightM; $('fElev').value = f.elevationM;
+    $('fOffX').value = num(f.offsetXM); $('fOffZ').value = num(f.offsetZM);
+  }
+
   function renderTabs() {
     const floors = [...state.building.floors].sort((x, y) => floorOrder(x.floorName) - floorOrder(y.floorName));
     $('floorTabs').innerHTML = floors.map((f) => `<button type="button" data-floor="${f.floorId}" class="${String(f.floorId) === String(state.floorId) ? 'on' : ''}">${esc(f.floorName)}</button>`).join('');
-    const f = curFloor();
-    $('fWidth').value = f.widthM; $('fDepth').value = f.depthM; $('fHeight').value = f.floorHeightM; $('fElev').value = f.elevationM;
+    renderFloorFields();
+    // 겹쳐 볼 층: 없으면 아래층(없으면 위층)
+    const others = floors.filter((x) => String(x.floorId) !== String(state.floorId));
+    if (state.refFloorId == null || String(state.refFloorId) === String(state.floorId) || !others.some((x) => String(x.floorId) === String(state.refFloorId))) {
+      const i = floors.findIndex((x) => String(x.floorId) === String(state.floorId));
+      const pick = floors[i - 1] || floors[i + 1];
+      state.refFloorId = pick && floorByFloorId(pick.floorId) ? pick.floorId : null;
+    }
+    $('refFloorSel').innerHTML = `<option value="">겹쳐 보지 않음</option>` + others.map((x) => `<option value="${x.floorId}"${String(x.floorId) === String(state.refFloorId) ? ' selected' : ''}${floorByFloorId(x.floorId) ? '' : ' disabled'}>${esc(x.floorName)}${floorByFloorId(x.floorId) ? '' : ' (모델 없음)'}</option>`).join('');
   }
   function renderSummary() {
     const f = curFloor();
     if (!f) return;
     const stairs = state.model.stairs.filter((s) => String(s.lowerFloorId) === String(state.floorId) || String(s.upperFloorId) === String(state.floorId));
-    $('summary').innerHTML = `벽 ${f.walls.length} · 문 ${f.doors.length} (출입구 ${f.doors.filter((d) => d.entrance).length}) · 방 ${f.rooms.length} · 통로 점 ${f.nodes.length} · 계단 ${stairs.length}`
+    $('summary').innerHTML = `벽 ${f.walls.length} · 문 ${f.doors.length} (출입구 ${f.doors.filter((d) => d.entrance).length}) · 방 ${f.rooms.length} · 집기 ${(f.furniture || []).length} · 통로 점 ${f.nodes.length} · 계단 ${stairs.length}`
+      + (f.rooms.some((r) => r.roomType === 'OUTLINE') ? '' : '<br>바닥 범위를 그리지 않아 평면도 전체가 바닥입니다.')
       + (state.selection.length ? `<br><b>선택 ${state.selection.length}개</b>` : '');
+    const base = G.baseFloor(state.model.floors);
     $('stairList').innerHTML = state.model.stairs.map((s) => {
       const lo = floorByFloorId(s.lowerFloorId), up = floorByFloorId(s.upperFloorId);
-      return `<li data-stair="${s._k}" class="${isSel('stair', s) ? 'on' : ''}"><span>${esc(s.stairName || '계단')}</span><span>${esc(lo?.floorName || '?')} → ${esc(up?.floorName || '?')}</span></li>`;
+      const gap = G.linkGap(s, lo, up);
+      const between = lo && up && state.model.floors.some((x) => num(x.elevationM) > num(lo.elevationM) + 0.1 && num(x.elevationM) < num(up.elevationM) - 0.1);
+      const tag = (G.isLinked(s) ? (gap > 0.05 ? `<b style="color:#dc2626">어긋남 ${gap.toFixed(2)}m</b>` : '<b style="color:#059669">연동</b>') : '<span style="color:#9ca3af">연동 안 함</span>')
+        + (between ? ' <b style="color:#dc2626" title="아래층과 위층 사이에 다른 층이 있습니다. 한 층씩 따로 그리세요.">⚠ 층 건너뜀</b>' : '');
+      return `<li data-stair="${s._k}" class="${isSel('stair', s) ? 'on' : ''}"><span>${esc(s.stairName || '계단')} · ${esc(lo?.floorName || '?')} → ${esc(up?.floorName || '?')}</span><span>${tag}</span></li>`;
     }).join('') || '<li>아직 없습니다.</li>';
+    $('stairNotice').hidden = !state.stairNotice; $('stairNotice').textContent = state.stairNotice;
+    $('baseFloorNote').textContent = base ? `기준층: ${base.floorName} (이 층은 그대로 두고, 연동된 다른 층의 위치를 맞춥니다)` : '';
   }
 
   // ───────────── 속성 창 ─────────────
@@ -322,7 +463,7 @@
     if (!one) {
       const kinds = {};
       for (const s of state.selection) kinds[s.kind] = (kinds[s.kind] || 0) + 1;
-      const names = { wall: '벽', door: '문', room: '방', node: '통로 점', stair: '계단' };
+      const names = { wall: '벽', door: '문', room: '방', node: '통로 점', stair: '계단', furniture: '집기' };
       $('selTitle').textContent = `여러 항목 선택 (${state.selection.length}개)`;
       const walls = state.selection.filter((s) => s.kind === 'wall');
       $('selBody').innerHTML = `<p class="note">${Object.entries(kinds).map(([k, n]) => `${names[k]} ${n}`).join(' · ')}</p>`
@@ -347,9 +488,17 @@
     } else if (kind === 'room') {
       $('selTitle').textContent = '방';
       html = field('이름', inputText('roomName', item.roomName))
-        + field('종류', selectOf('roomType', item.roomType, [['ROOM', '실'], ['CORRIDOR', '복도'], ['TOILET', '화장실'], ['STAIR', '계단실'], ['MACHINE', '기계실'], ['OUTDOOR', '실외 구역']]))
+        + field('종류', selectOf('roomType', item.roomType, [['ROOM', '실 (나무무늬 바닥)'], ['CORRIDOR', '복도'], ['TOILET', '화장실 (타일)'], ['STAIR', '계단실'], ['MACHINE', '기계실'], ['OUTDOOR', '실외 구역'], ['OUTLINE', '바닥 범위 (이 층 바닥 모양)']]))
         + field('목적지 검색', selectOf('searchable', item.searchable === false ? '' : '1', [['1', '예'], ['', '아니오']]))
-        + `<p class="note">이동 도구에서 꼭짓점 □ 를 끌어 모양을 바꿉니다.</p>`;
+        + `<p class="note">이동 도구에서 꼭짓점 □ 를 끌어 모양을 바꿉니다.${item.roomType === 'OUTLINE' ? ' 바닥 범위는 3D 에서 이 층의 바닥·천장 모양이 됩니다 (없으면 평면도 전체).' : ''}</p>`;
+    } else if (kind === 'furniture') {
+      $('selTitle').textContent = '집기';
+      html = field('종류', selectOf('furnitureType', item.furnitureType, Object.entries(G.FURNITURE).map(([k, d]) => [k, d[0]])))
+        + field('이름', inputText('furnitureName', item.furnitureName))
+        + field('가로(m)', inputNum('widthM', item.widthM)) + field('세로(m)', inputNum('depthM', item.depthM)) + field('높이(m)', inputNum('heightM', item.heightM))
+        + field('회전(°)', inputNum('angleDeg', item.angleDeg, '1'))
+        + `<div style="display:flex;gap:6px;margin:6px 0"><button type="button" class="btn" data-action="dupFurn">복제 (Ctrl+D)</button><button type="button" class="btn" data-action="rotFurn">90° 돌리기</button></div>`
+        + `<p class="note">이동 도구에서 끌어 옮기고, □ 손잡이로 가로·세로를, ○ 손잡이로 방향을 바꿉니다. 굵은 변이 뒤쪽(의자 등받이, 벽에 붙는 쪽)입니다. 높이 0.35 m 이상은 3D 에서 지나갈 수 없습니다.</p>`;
     } else if (kind === 'node') {
       $('selTitle').textContent = '통로 점';
       html = field('종류', selectOf('nodeType', item.nodeType, [['PATH', '통로'], ['DOOR', '문'], ['STAIR', '계단 끝'], ['ENTRANCE', '건물 출입구'], ['GATE', '정문·후문']]))
@@ -359,22 +508,73 @@
       const floors = [...state.building.floors].sort((x, y) => floorOrder(x.floorName) - floorOrder(y.floorName));
       const lower = floorByFloorId(item.lowerFloorId), upper = floorByFloorId(item.upperFloorId);
       const lay = lower ? G.stairLayout(item, lower, upper) : null;
-      html = field('이름', inputText('stairName', item.stairName))
+      const onUpper = String(item.upperFloorId) === String(state.floorId);
+      const linked = G.isLinked(item), gap = G.linkGap(item, lower, upper);
+      const mates = state.model.stairs.filter((o) => o !== item && G.isLinked(o) && String(o.lowerFloorId) === String(item.lowerFloorId) && String(o.upperFloorId) === String(item.upperFloorId));
+      const other = onUpper ? lower : upper;
+      html = `<div class="linkbox"><b>층 연동</b> — ${linked ? (gap > 0.05 ? `<span style="color:#dc2626">어긋남 ${gap.toFixed(2)} m (층 크기가 서로 다릅니다)</span>` : '<span style="color:#059669">켜짐 · 맞음</span>') : '꺼짐'}
+          <div style="display:flex;gap:6px;margin:6px 0;flex-wrap:wrap">
+            ${linked ? '<button type="button" class="btn" data-action="unlinkStair">연동 풀기</button>' : '<button type="button" class="btn" data-action="linkStair">지금 자리로 연동</button>'}
+            ${other ? `<button type="button" class="btn" data-action="gotoOther">${esc(other.floorName)} 에서 맞추기</button>` : ''}
+          </div>
+          ${mates.length ? `<div class="row"><label>같은 계단 묶기</label><div style="display:flex;gap:4px"><select id="mergeWith">${mates.map((o) => `<option value="${o._k}">${esc(o.stairName || '계단')}</option>`).join('')}</select><button type="button" class="btn" data-action="mergeStair">묶기</button></div></div>` : ''}
+          <p class="note">${onUpper
+            ? `여기는 이 계단이 <b>올라온 층</b>입니다(점선). 이동 도구로 점선 계단을 끌어 이 층 평면도의 계단 그림에 맞추면, 두 층의 위치가 이 계단을 기준으로 자동으로 맞춰집니다.`
+            : `여기는 이 계단을 <b>그린 층</b>입니다. 먼저 여기서 평면도의 계단 그림에 맞춘 뒤, [${esc(other?.floorName || '위층')} 에서 맞추기]로 가서 점선 계단을 그 층 평면도의 계단 그림으로 끌어 옮기세요.`}</p>
+        </div>`
+        + field('이름', inputText('stairName', item.stairName))
         + field('위층', selectOf('upperFloorId', item.upperFloorId, floors.filter((f) => String(f.floorId) !== String(item.lowerFloorId)).map((f) => [f.floorId, f.floorName])))
-        + field('모양', selectOf('shape', item.shape, [['U_TURN', 'U자 (중간 참)'], ['STRAIGHT', '일자']]))
-        + field('오르는 방향(°)', inputNum('angleDeg', item.angleDeg, '1'))
-        + field('한 줄 폭(m)', inputNum('flightWidthM', item.flightWidthM)) + field('한 줄 길이(m)', inputNum('runLengthM', item.runLengthM))
+        + field('모양', selectOf('shape', item.shape, G.STAIR_SHAPES))
+        + field(item.shape === 'SPIRAL' ? '첫 단 쪽(°)' : '오르는 방향(°)', inputNum('angleDeg', item.angleDeg, '1'))
+        + field(item.shape === 'SPIRAL' ? '디딤 폭(m)' : '한 줄 폭(m)', inputNum('flightWidthM', item.flightWidthM))
+        + (item.shape === 'SPIRAL' ? '' : field('한 줄 길이(m)', inputNum('runLengthM', item.runLengthM)))
         + field('전체 단 수', inputNum('stepCount', item.stepCount, '1'))
-        + (item.shape === 'STRAIGHT' ? '' : field('참 깊이(m)', inputNum('landingDepthM', item.landingDepthM)) + field('되돌아 오르는 쪽', selectOf('turnDir', item.turnDir, [['LEFT', '왼쪽'], ['RIGHT', '오른쪽']])) + field('두 줄 사이(m)', inputNum('gapM', item.gapM)))
+        + (['U_TURN', 'STRAIGHT_LANDING'].includes(item.shape) ? field('참 깊이(m)', inputNum('landingDepthM', item.landingDepthM)) : '')
+        + (item.shape === 'U_TURN' ? field('되돌아 오르는 쪽', selectOf('turnDir', item.turnDir, [['LEFT', '왼쪽'], ['RIGHT', '오른쪽']])) + field('두 줄 사이(m)', inputNum('gapM', item.gapM)) : '')
+        + (item.shape === 'L_TURN' ? field('꺾는 쪽', selectOf('turnDir', item.turnDir, [['LEFT', '왼쪽'], ['RIGHT', '오른쪽']])) : '')
+        + (item.shape === 'SPIRAL' ? field('도는 쪽', selectOf('turnDir', item.turnDir, [['LEFT', '왼쪽 (시계 반대)'], ['RIGHT', '오른쪽 (시계)']])) : '')
         + `<div style="display:flex;gap:6px;margin:6px 0"><button type="button" class="btn" data-action="flipStair">오르는 방향 뒤집기</button></div>`
-        + (lay ? `<p class="note">단 높이 ${(lay.riser * 100).toFixed(1)} cm · 오르는 높이 ${lay.rise.toFixed(2)} m · 이동 도구에서 시작 □·끝 □(방향·길이)·옆 □(폭)을 끌어 맞춥니다.</p>` : '');
+        + (lay ? `<p class="note">단 높이 ${(lay.riser * 100).toFixed(1)} cm · 오르는 높이 ${lay.rise.toFixed(2)} m · ${item.shape === 'SPIRAL' ? '시작점은 가운데 기둥입니다. 이동 도구에서 가운데 □(옮기기)·바깥 □(첫 단 방향·폭)을 끌어 맞춥니다.' : '이동 도구에서 시작 □·끝 □(방향·길이)·옆 □(폭)을 끌어 맞춥니다.'}</p>` : '');
     }
     $('selTitle').textContent = $('selTitle').textContent;
     $('selBody').innerHTML = html;
     renderSummary();
   }
-  $('selBody').addEventListener('click', (ev) => {
-    if (ev.target.dataset.action === 'flipStair') { const one = single(); if (one?.kind === 'stair') { pushHistory(); flipStair(one.item); render(); renderProps(); } }
+  $('selBody').addEventListener('click', async (ev) => {
+    const act = ev.target.dataset.action, one = single();
+    if (!act || !one) return;
+    if (!state.canEdit && act !== 'gotoOther') return alert('편집 권한이 없습니다.');
+    const item = one.item;
+    if (one.kind === 'stair') {
+      const lower = floorByFloorId(item.lowerFloorId), upper = floorByFloorId(item.upperFloorId);
+      if (act === 'flipStair') { pushHistory(); flipStair(item); relink(); }
+      else if (act === 'linkStair') { pushHistory(); const q = defaultAnchor(item); item.upperX = q.x; item.upperY = q.y; relink(); }
+      else if (act === 'unlinkStair') { pushHistory(); item.upperX = null; item.upperY = null; }
+      else if (act === 'gotoOther') {
+        const to = String(item.upperFloorId) === String(state.floorId) ? item.lowerFloorId : item.upperFloorId;
+        await selectFloor(to); setSelection([{ kind: 'stair', item }]); setTool('move');
+        return;
+      } else if (act === 'mergeStair') {
+        const o = state.model.stairs.find((x) => String(x._k) === $('mergeWith')?.value);
+        if (!o || !lower || !upper) return;
+        if (!confirm(`'${o.stairName || '계단'}' 은 지우고, 그 계단이 ${upper.floorName} 평면도에 그려진 자리를 '${item.stairName || '계단'}' 의 위층 자리로 씁니다. 두 층 위치가 여기에 맞춰집니다. 계속할까요?`)) return;
+        pushHistory();
+        // 두 계단의 자리(둘레 중심)가 위층 평면도에서 같은 점이 되게 한다
+        const cen = (st) => { const fp = G.stairLayout(st, lower, upper).footprint; return { x: fp.reduce((a, q) => a + q.x, 0) / fp.length, z: fp.reduce((a, q) => a + q.z, 0) / fp.length }; };
+        const cT = cen(item), cO = cen(o), sT = G.pctToM(lower, item.startX, item.startY), sO = G.pctToM(lower, o.startX, o.startY);
+        const W = num(upper.widthM, 20), D = num(upper.depthM, 12);
+        item.upperX = round4(num(o.upperX) + ((cO.x - sO.x) - (cT.x - sT.x)) / W * 100);
+        item.upperY = round4(num(o.upperY) + ((cO.z - sO.z) - (cT.z - sT.z)) / D * 100);
+        removeStair(o);
+        relink();
+      } else return;
+      render(); renderProps();
+      return;
+    }
+    if (one.kind === 'furniture') {
+      if (act === 'dupFurn') duplicateFurniture();
+      else if (act === 'rotFurn') { pushHistory(); item.angleDeg = ((num(item.angleDeg) + 90 + 180) % 360) - 180; render(); renderProps(); }
+    }
   });
   $('selBody').addEventListener('change', (ev) => {
     const key = ev.target.dataset.prop;
@@ -385,12 +585,21 @@
     if (key === 'bulkThickness') { const t = Number(v); if (t > 0) for (const s of state.selection) if (s.kind === 'wall') s.item.thicknessM = t; render(); return; }
     const one = single(); if (!one) return;
     const item = one.item;
-    if (['thicknessM', 'heightM', 'widthM', 'angleDeg', 'flightWidthM', 'runLengthM', 'landingDepthM', 'gapM'].includes(key)) v = v === '' ? null : Number(v);
+    if (['thicknessM', 'heightM', 'widthM', 'depthM', 'angleDeg', 'flightWidthM', 'runLengthM', 'landingDepthM', 'gapM'].includes(key)) v = v === '' ? null : Number(v);
+    if (one.kind === 'furniture') {
+      const def = G.FURNITURE[key === 'furnitureType' ? v : item.furnitureType] || G.FURNITURE.BOX;
+      if (key === 'furnitureType') { item.widthM = def[1]; item.depthM = def[2]; item.heightM = def[3]; }
+      if (['widthM', 'depthM', 'heightM'].includes(key) && !(v > 0)) v = def[{ widthM: 1, depthM: 2, heightM: 3 }[key]];
+      if (key === 'angleDeg') v = num(v);
+    }
     if (key === 'stepCount') v = Math.max(2, Math.round(Number(v) || 18));
     if (key === 'entrance' || key === 'searchable') v = v === '1';
-    if (key === 'upperFloorId') { v = Number(v); ensureFloor(v).then(() => { syncStairNodes(item); render(); renderProps(); }); }
+    if (key === 'upperFloorId') {
+      v = Number(v); item.upperX = null; item.upperY = null;   // 다른 층으로 바꾸면 연동 기준은 다시 잡는다
+      ensureFloor(v).then(() => { if (normalizeStair(item)) updateStatus('아래로 내려가는 계단은 아래층 기준으로 바꿔 놓았습니다 (자리는 그대로)'); relink(); render(); renderProps(); });
+    }
     item[key] = v;
-    if (one.kind === 'stair') syncStairNodes(item);
+    if (one.kind === 'stair' && key !== 'upperFloorId') relink();
     if (one.kind === 'door' && (key === 'entrance' || key === 'entranceName')) {
       const node = curFloor().nodes.find((n) => n._door === item._k);
       if (node) { node.nodeType = item.entrance ? 'ENTRANCE' : 'DOOR'; node.nodeName = item.entrance ? (item.entranceName || '출입구') : null; }
@@ -398,15 +607,52 @@
     render(); renderProps();
   });
 
-  for (const [id, key] of [['fWidth', 'widthM'], ['fDepth', 'depthM'], ['fHeight', 'floorHeightM'], ['fElev', 'elevationM']]) {
+  for (const [id, key] of [['fWidth', 'widthM'], ['fDepth', 'depthM'], ['fHeight', 'floorHeightM'], ['fElev', 'elevationM'], ['fOffX', 'offsetXM'], ['fOffZ', 'offsetZM']]) {
     $(id).addEventListener('change', () => {
       const f = curFloor(); const v = Number($(id).value);
       if (!Number.isFinite(v)) return;
-      pushHistory(); f[key] = v;
-      for (const s of state.model.stairs) syncStairNodes(s);
+      if ((key === 'widthM' || key === 'depthM') && v < 1) return renderFloorFields();
+      pushHistory();
+      // 비율 고정이면 가로를 바꿀 때 세로도 같은 배율로 (반대도 같다)
+      if ($('chkRatio').checked && key === 'widthM' && num(f.widthM) > 0) f.depthM = round2(num(f.depthM) * v / num(f.widthM));
+      if ($('chkRatio').checked && key === 'depthM' && num(f.depthM) > 0) f.widthM = round2(num(f.widthM) * v / num(f.depthM));
+      f[key] = v;
+      relink();
+      if ((key === 'offsetXM' || key === 'offsetZM') && num(f[key]) !== v) updateStatus('이 층은 계단으로 연동되어 위치가 자동으로 정해집니다 (계단 연동을 풀면 직접 옮길 수 있습니다)');
       render(); renderProps();
     });
   }
+
+  $('refFloorSel').addEventListener('change', () => { state.refFloorId = $('refFloorSel').value ? Number($('refFloorSel').value) : null; if (state.tool === 'size') fitMeters(); render(); });
+  /** 건물 전체 배율 — 모든 층의 가로·세로·위치를 같은 배율로 (계단 실제 치수 m 는 그대로) */
+  $('btnScaleAll').addEventListener('click', () => {
+    const pct = Number($('scaleAll').value);
+    if (!Number.isFinite(pct) || pct <= 0 || pct === 100) return alert('배율(%)을 넣으세요. 예: 200 이면 두 배, 50 이면 절반');
+    if (!confirm(`이 건물 모든 층(${state.model.floors.length}개)의 가로·세로·위치를 ${pct}% 로 바꿀까요? 계단 폭·길이(m)는 그대로입니다.`)) return;
+    pushHistory();
+    const k = pct / 100;
+    for (const f of state.model.floors) { f.widthM = round2(num(f.widthM) * k); f.depthM = round2(num(f.depthM) * k); f.offsetXM = round2(num(f.offsetXM) * k); f.offsetZM = round2(num(f.offsetZM) * k); }
+    relink(); if (state.tool === 'size') fitMeters(); render(); renderProps();
+  });
+  /** 연동 계단 2개 이상에 맞춰 이 층 크기(가로·세로 같은 배율)와 위치를 자동으로 */
+  $('btnFitLinks').addEventListener('click', () => {
+    if (!state.canEdit) return alert('편집 권한이 없습니다.');
+    const f = curFloor(), base = G.baseFloor(state.model.floors);
+    const n = state.model.stairs.filter((s) => G.isLinked(s) && (String(s.lowerFloorId) === String(f.floorId) || String(s.upperFloorId) === String(f.floorId))).length;
+    if (base === f) return alert(`${f.floorName} 은 기준층이라 크기를 자동으로 바꾸지 않습니다. 맞출 층(위·아래층) 탭에서 누르세요.`);
+    if (n < 2) return alert(`이 층에 연동된 계단이 2개 이상 있어야 크기를 자동으로 맞출 수 있습니다 (지금 ${n}개). 하나뿐이면 위치만 맞춰집니다 — 크기는 가로·세로 값이나 도면 크기(K) 도구로 맞추세요.`);
+    pushHistory();
+    const r = relink({ fitScale: f.floorId });
+    if (state.tool === 'size') fitMeters();
+    render(); renderProps();
+    alert(r.scaled ? `${f.floorName} 크기를 ${(r.scaled * 100).toFixed(1)}% 로 바꿔 ${f.widthM} × ${f.depthM} m 가 됐습니다. 마음에 들지 않으면 [되돌리기].` : '이미 놓인 층과 이어진 연동 계단이 2개가 안 돼 크기는 그대로 두었습니다.');
+  });
+  $('btnOutline').addEventListener('click', () => {
+    if (!state.canEdit) return alert('편집 권한이 없습니다.');
+    setTool('room'); state.outlineMode = true;
+    $('hint').textContent = '이 층 바닥이 있는 범위(건물 외곽)를 모서리마다 차례로 클릭하고, 첫 점을 다시 누르거나 더블클릭하면 닫힙니다. 3D 에서 이 모양이 바닥·천장이 됩니다.';
+  });
+  $('planOpacity').addEventListener('input', render);
 
   // ───────────── 계단 ─────────────
   function syncStairNodes(s) {
@@ -429,16 +675,73 @@
       state.model.edges.push({ id: null, _k: keySeq++, fromNodeId: b.id, toNodeId: t.id, edgeType: 'STAIR', oneWay: false });
     }
   }
-  /** 오르는 방향 뒤집기 — 계단 자리는 그대로, 첫 단을 반대쪽 끝으로 */
-  function flipStair(s) {
-    const lower = floorByFloorId(s.lowerFloorId);
-    const th = (num(s.angleDeg) * Math.PI) / 180, L = num(s.runLengthM);
-    const sm = G.pctToM(lower, s.startX, s.startY);
-    const p = G.mToPct(lower, sm.x + Math.cos(th) * L, sm.z + Math.sin(th) * L);
-    s.startX = round4(p.x); s.startY = round4(p.y);
-    s.angleDeg = ((num(s.angleDeg) + 180 + 540) % 360) - 180;
-    s.turnDir = s.turnDir === 'LEFT' ? 'RIGHT' : 'LEFT';
+  /** 계단 연동을 다시 맞춘다 — 기준층은 그대로, 연동 계단으로 이어진 층의 위치(opt.fitScale 이면 크기도)를 고친다 */
+  function relink(opt) {
+    const r = G.alignFloors(state.model.floors, state.model.stairs, opt);
+    for (const s of state.model.stairs) syncStairNodes(s);
+    renderFloorFields();
+    return r;
+  }
+  /** 지금 층 위치 그대로일 때, 계단 첫 단이 위층 평면도에서 어디인가 (%) */
+  function defaultAnchor(s) {
+    const lower = floorByFloorId(s.lowerFloorId), upper = floorByFloorId(s.upperFloorId);
+    const m = G.pctToM(lower, s.startX, s.startY), q = G.mToPct(upper, m.x, m.z);
+    return { x: round4(q.x), y: round4(q.y) };
+  }
+  /**
+   * 위층에서 아래로 그린 계단을 아래층 기준으로 바꾼다.
+   * 그린 자리는 그대로이고(다 오른 끝 = 처음 누른 점), 그 자리가 위층 쪽 연동 기준이 된다.
+   */
+  function normalizeStair(s, force = false) {
+    const F = floorByFloorId(s.lowerFloorId), T = floorByFloorId(s.upperFloorId);
+    if (!F || !T || (!force && num(F.elevationM) <= num(T.elevationM))) return false;
+    flipStair(s, false);                                  // F 평면도 좌표에서, 내려간 끝이 새 첫 단
+    const m = G.pctToM(F, s.startX, s.startY), q = G.mToPct(T, m.x, m.z);
+    s.upperX = s.startX; s.upperY = s.startY;             // 위층(F) 평면도에서 본 첫 단
+    s.startX = round4(q.x); s.startY = round4(q.y);       // 아래층(T) 평면도에서 본 첫 단 (지금 층 위치 기준 — 아래층 탭에서 맞춘다)
+    s.lowerFloorId = T.floorId; s.upperFloorId = F.floorId;
     syncStairNodes(s);
+    return true;
+  }
+  function normalizeStairs() {
+    let n = 0;
+    for (const s of state.model.stairs) if (normalizeStair(s)) n++;
+    return n;
+  }
+  function removeStair(item) {
+    const i = state.model.stairs.indexOf(item); if (i >= 0) state.model.stairs.splice(i, 1);
+    for (const fl of state.model.floors) for (const n of [...fl.nodes]) if (String(n.stairId) === String(item.id)) {
+      fl.nodes.splice(fl.nodes.indexOf(n), 1);
+      state.model.edges = state.model.edges.filter((e) => String(e.fromNodeId) !== String(n.id) && String(e.toNodeId) !== String(n.id));
+    }
+  }
+  function duplicateFurniture() {
+    const list = state.selection.filter((x) => x.kind === 'furniture');
+    if (!list.length || !state.canEdit) return;
+    pushHistory();
+    const f = curFloor(), made = [];
+    for (const { item } of list) {
+      const c = { ...item, id: null, _k: keySeq++, x: round4(num(item.x) + 60 / num(f.widthM, 20)), y: round4(num(item.y) + 60 / num(f.depthM, 12)) };   // 0.6 m 옆에
+      f.furniture.push(c); made.push({ kind: 'furniture', item: c });
+    }
+    setSelection(made); render();
+  }
+  /** 오르는 방향 뒤집기 — 계단 자리는 그대로, 다 오른 끝이 새 첫 단이 된다 */
+  function flipStair(s, sync = true) {
+    const lower = floorByFloorId(s.lowerFloorId), upper = floorByFloorId(s.upperFloorId);
+    const lay = G.stairLayout(s, lower, upper);
+    const L = num(s.runLengthM), w = num(s.flightWidthM, 1.2), ld = num(s.landingDepthM, 1.2), gap = num(s.gapM, 0.2);
+    const s0 = G.pctToM(lower, s.startX, s.startY), d = lay.dir, sd = lay.left;
+    const at = (a, c) => ({ x: s0.x + d.x * a + sd.x * c, z: s0.z + d.z * a + sd.z * c });
+    const setStart = (m) => { const q = G.mToPct(lower, m.x, m.z); s.startX = round4(q.x); s.startY = round4(q.y); };
+    const turnBack = () => { s.angleDeg = ((num(s.angleDeg) + 180 + 540) % 360) - 180; };
+    const swap = () => { s.turnDir = s.turnDir === 'RIGHT' ? 'LEFT' : 'RIGHT'; };
+    if (s.shape === 'STRAIGHT') { setStart(at(L, 0)); turnBack(); }
+    else if (s.shape === 'STRAIGHT_LANDING') { setStart(at(2 * L + ld, 0)); turnBack(); }
+    else if (s.shape === 'L_TURN') { setStart(at(L + w / 2, w / 2 + L)); s.angleDeg = Math.round(Math.atan2(-sd.z, -sd.x) * 1800 / Math.PI) / 10; swap(); }
+    else if (s.shape === 'SPIRAL') swap();
+    else { setStart(at(0, w + gap)); swap(); }   // U자: 두 번째 줄 끝에서 시작해 같은 참으로 오른다
+    if (sync) syncStairNodes(s);
   }
 
   // ───────────── 손잡이 · 맞춤 ─────────────
@@ -459,6 +762,18 @@
       return [{ role: 'e1', x: c.x - Math.cos(a) * half, y: c.y - Math.sin(a) * half }, { role: 'e2', x: c.x + Math.cos(a) * half, y: c.y + Math.sin(a) * half }];
     }
     if (kind === 'room') return (item.points || []).map((q, i) => ({ role: `v${i}`, ...toPx(q.x, q.y) }));
+    if (kind === 'furniture') {
+      const f = curFloor(), c = G.pctToM(f, item.x, item.y), a = (num(item.angleDeg) * Math.PI) / 180;
+      const ux = { x: Math.cos(a), z: Math.sin(a) }, uz = { x: -Math.sin(a), z: Math.cos(a) };
+      const hw = num(item.widthM, 1) / 2, hd = num(item.depthM, 1) / 2, far = hd + (24 / state.view.s) * avg;
+      const P = (x, z) => { const q = G.mToPct(f, x, z); return toPx(q.x, q.y); };
+      return [{ role: 'fw', ...P(c.x + ux.x * hw, c.z + ux.z * hw) }, { role: 'fd', ...P(c.x + uz.x * hd, c.z + uz.z * hd) }, { role: 'move', sub: 'rot', ...P(c.x - uz.x * far, c.z - uz.z * far) }];
+    }
+    if (kind === 'stair' && String(item.lowerFloorId) === String(state.floorId) && item.shape === 'SPIRAL') {
+      const lower = curFloor(), c = G.pctToM(lower, item.startX, item.startY), th = (num(item.angleDeg) * Math.PI) / 180;
+      const R = G.SPIRAL_POST + num(item.flightWidthM, 1.2), q = G.mToPct(lower, c.x + Math.cos(th) * R, c.z + Math.sin(th) * R);
+      return [{ role: 'start', ...toPx(item.startX, item.startY) }, { role: 'end', ...toPx(q.x, q.y) }];
+    }
     if (kind === 'stair' && String(item.lowerFloorId) === String(state.floorId)) {
       const lower = curFloor();
       const s0 = G.pctToM(lower, item.startX, item.startY);
@@ -480,6 +795,7 @@
       pts.push(a, b, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     }
     for (const d of f.doors) if (!ex.has(d)) pts.push(toPx(d.x, d.y));
+    for (const it of f.furniture || []) if (!ex.has(it)) pts.push(toPx(it.x, it.y));
     for (const n of f.nodes) if (!ex.has(n) && !(n._door && [...ex].some((i) => i._k === n._door))) pts.push(toPx(n.x, n.y));
     for (const r of f.rooms) if (!ex.has(r)) for (const q of r.points || []) pts.push(toPx(q.x, q.y));
     for (const s of state.model.stairs) if (!ex.has(s) && String(s.lowerFloorId) === String(state.floorId)) pts.push(toPx(s.startX, s.startY));
@@ -532,10 +848,13 @@
     }
     return inside;
   }
+  /** 계단 둘레 — 지금 보는 층 평면도 위에서 (아래층이면 그린 자리, 위층이면 올라온 자리) */
   function stairPoly(s) {
-    const lower = floorByFloorId(s.lowerFloorId), upper = floorByFloorId(s.upperFloorId);
-    return G.stairLayout(s, lower, upper).footprint.map((m) => { const q = G.mToPct(lower, m.x, m.z); return toPx(q.x, q.y); });
+    const lower = floorByFloorId(s.lowerFloorId), upper = floorByFloorId(s.upperFloorId), f = curFloor();
+    if (!lower || !upper) return [];
+    return G.stairLayout(s, lower, upper).footprint.map((m) => { const q = G.mToPct(f, m.x, m.z); return toPx(q.x, q.y); });
   }
+  const furnPoly = (it) => G.furnitureCorners(curFloor(), it).map((m) => { const q = G.mToPct(curFloor(), m.x, m.z); return toPx(q.x, q.y); });
   function hitTest(p) {
     const tol = 9 / state.view.s;
     const f = curFloor();
@@ -543,15 +862,16 @@
     for (const d of f.doors) { const q = toPx(d.x, d.y); if (Math.hypot(q.x - p.x, q.y - p.y) < tol * 1.4) return { kind: 'door', item: d }; }
     for (const s of state.model.stairs) { if (String(s.lowerFloorId) === String(state.floorId) && Math.hypot(toPx(s.startX, s.startY).x - p.x, toPx(s.startX, s.startY).y - p.y) < tol * 1.4) return { kind: 'stair', item: s }; }
     for (const w of f.walls) { if (distSeg(p, toPx(w.x1, w.y1), toPx(w.x2, w.y2)).d < tol) return { kind: 'wall', item: w }; }
-    for (const s of state.model.stairs) { if (String(s.lowerFloorId) === String(state.floorId) && inPoly(p, stairPoly(s))) return { kind: 'stair', item: s }; }
-    for (const r of f.rooms) { if (r.points?.length && inPoly(p, r.points.map((q) => toPx(q.x, q.y)))) return { kind: 'room', item: r }; }
+    for (const it of f.furniture || []) { if (inPoly(p, furnPoly(it))) return { kind: 'furniture', item: it }; }
+    for (const s of state.model.stairs) { if ((String(s.lowerFloorId) === String(state.floorId) || String(s.upperFloorId) === String(state.floorId)) && inPoly(p, stairPoly(s))) return { kind: 'stair', item: s }; }
+    for (const r of [...f.rooms].sort((a, b) => (a.roomType === 'OUTLINE') - (b.roomType === 'OUTLINE'))) { if (r.points?.length && inPoly(p, r.points.map((q) => toPx(q.x, q.y)))) return { kind: 'room', item: r }; }
     return null;
   }
   function hitHandle(p) {
     const one = single();
     if (!one) return null;
     const tol = 9 / state.view.s;
-    for (const h of handlesOf(one)) if (Math.hypot(h.x - p.x, h.y - p.y) < tol) return h.role;
+    for (const h of handlesOf(one)) if (Math.hypot(h.x - p.x, h.y - p.y) < tol) return h.sub || h.role;
     return null;
   }
   /** 네모 안에 완전히 들어온 항목 */
@@ -562,6 +882,7 @@
     for (const d of f.doors) if (inB(toPx(d.x, d.y))) out.push({ kind: 'door', item: d });
     for (const n of f.nodes) if (!n._door && n.nodeType !== 'STAIR' && inB(toPx(n.x, n.y))) out.push({ kind: 'node', item: n });
     for (const r of f.rooms) if (r.points?.length && r.points.every((q) => inB(toPx(q.x, q.y)))) out.push({ kind: 'room', item: r });
+    for (const it of f.furniture || []) if (furnPoly(it).every(inB)) out.push({ kind: 'furniture', item: it });
     for (const s of state.model.stairs) if (String(s.lowerFloorId) === String(state.floorId) && stairPoly(s).every(inB)) out.push({ kind: 'stair', item: s });
     return out;
   }
@@ -572,20 +893,29 @@
     const sh = (x, y) => { const q = toPx(x, y); return toPct(q.x + dx, q.y + dy); };
     for (const { kind, item, o } of origs) {
       if (kind === 'wall') { const a = sh(o.x1, o.y1), b = sh(o.x2, o.y2); Object.assign(item, { x1: a.x, y1: a.y, x2: b.x, y2: b.y }); }
-      else if (kind === 'door' || kind === 'node') {
+      else if (kind === 'door' || kind === 'node' || kind === 'furniture') {
         const q = sh(o.x, o.y); item.x = q.x; item.y = q.y;
         if (kind === 'door') { const n = curFloor().nodes.find((nn) => nn._door === item._k); if (n) { n.x = q.x; n.y = q.y; } }
       } else if (kind === 'room') {
         item.points = o.points.map((q) => sh(q.x, q.y));
         if (o.labelX != null) { const l = sh(o.labelX, o.labelY); item.labelX = l.x; item.labelY = l.y; }
+      } else if (kind === 'stair' && String(item.upperFloorId) === String(state.floorId)) {
+        // 위층에서 끌면: 이 층 평면도에서 본 계단 자리(연동 기준)를 옮긴다 → 층 위치가 따라 맞춰진다
+        const q = sh(o.upperX, o.upperY); item.upperX = q.x; item.upperY = q.y;
       } else if (kind === 'stair') { const q = sh(o.startX, o.startY); item.startX = q.x; item.startY = q.y; syncStairNodes(item); }
     }
+  }
+  /** 끌기 시작할 때의 값 (위층에서 보는 계단은 연동 기준이 없으면 지금 자리로 잡아 둔다) */
+  function origOf(kind, item) {
+    const o = JSON.parse(JSON.stringify(item, (k, v) => (k.startsWith('_') ? undefined : v)));
+    if (kind === 'stair' && String(item.upperFloorId) === String(state.floorId) && !G.isLinked(o)) { const q = defaultAnchor(item); o.upperX = q.x; o.upperY = q.y; }
+    return o;
   }
   /** 옮길 때 맞춤 기준이 될 점 (첫 선택 항목의 대표점) */
   function refPoint(kind, o) {
     if (kind === 'wall') return toPx(o.x1, o.y1);
     if (kind === 'room') return toPx(o.points[0].x, o.points[0].y);
-    if (kind === 'stair') return toPx(o.startX, o.startY);
+    if (kind === 'stair') return String(o.upperFloorId) === String(state.floorId) ? toPx(o.upperX, o.upperY) : toPx(o.startX, o.startY);
     return toPx(o.x, o.y);
   }
   function dragTo(p, ev) {
@@ -623,6 +953,12 @@
       const i = Number(role.slice(1));
       const s = smartSnap(p, [item], ev);
       item.points[i] = toPct(s.x, s.y);
+    } else if (kind === 'furniture') {
+      const f = curFloor(), c = G.pctToM(f, o.x, o.y), pc = toPct(p.x, p.y), pm = G.pctToM(f, pc.x, pc.y);
+      const a = (num(o.angleDeg) * Math.PI) / 180, dx = pm.x - c.x, dz = pm.z - c.z;
+      if (role === 'fw') item.widthM = Math.max(0.05, Math.min(30, Math.round(Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) * 2 * 100) / 100));
+      else if (role === 'fd') item.depthM = Math.max(0.05, Math.min(30, Math.round(Math.abs(-dx * Math.sin(a) + dz * Math.cos(a)) * 2 * 100) / 100));
+      else if (role === 'rot') { let deg = Math.atan2(dx, -dz) * 180 / Math.PI; if (!ev.shiftKey) deg = Math.round(deg / 15) * 15; item.angleDeg = Math.round(deg * 10) / 10; }
     } else if (kind === 'stair') {
       const lower = curFloor();
       if (role === 'start') { const s = smartSnap(p, [item], ev); const c = toPct(s.x, s.y); item.startX = c.x; item.startY = c.y; }
@@ -631,7 +967,9 @@
         let ang = Math.atan2(pm.z - s0.z, pm.x - s0.x) * 180 / Math.PI;
         if (!ev.shiftKey) ang = Math.round(ang / 15) * 15;   // 15° 단위로 붙는다
         item.angleDeg = Math.round(ang * 10) / 10;
-        item.runLengthM = Math.max(0.8, Math.round(Math.hypot(pm.x - s0.x, pm.z - s0.z) * 100) / 100);
+        const dist = Math.hypot(pm.x - s0.x, pm.z - s0.z);
+        if (item.shape === 'SPIRAL') item.flightWidthM = Math.max(0.6, Math.min(2.5, Math.round((dist - G.SPIRAL_POST) * 100) / 100));
+        else item.runLengthM = Math.max(0.8, Math.round(dist * 100) / 100);
       } else if (role === 'width') {
         const s0 = G.pctToM(lower, o.startX, o.startY), pc = toPct(p.x, p.y), pm = G.pctToM(lower, pc.x, pc.y);
         const th = (num(o.angleDeg) * Math.PI) / 180;
@@ -653,10 +991,11 @@
     ev.preventDefault();
     const r = svg.getBoundingClientRect();
     const mx = ev.clientX - r.left, my = ev.clientY - r.top;
-    const s = Math.min(20, Math.max(0.1, state.view.s * Math.exp(-ev.deltaY * 0.0015)));
-    state.view.tx = mx - (mx - state.view.tx) * (s / state.view.s);
-    state.view.ty = my - (my - state.view.ty) * (s / state.view.s);
-    state.view.s = s;
+    const v = curView(), lim = state.tool === 'size' ? [1, 400] : [0.1, 20];
+    const s = Math.min(lim[1], Math.max(lim[0], v.s * Math.exp(-ev.deltaY * 0.0015)));
+    v.tx = mx - (mx - v.tx) * (s / v.s);
+    v.ty = my - (my - v.ty) * (s / v.s);
+    v.s = s;
     render();
   }, { passive: false });
   svg.addEventListener('contextmenu', (ev) => { ev.preventDefault(); finishChains(); });
@@ -664,8 +1003,17 @@
   svg.addEventListener('pointerdown', (ev) => {
     svg.setPointerCapture(ev.pointerId);
     const p = worldPoint(ev);
-    if (ev.button === 1 || ev.button === 2 || (ev.button === 0 && (ev.altKey || spaceDown))) { panning = { x: ev.clientX, y: ev.clientY, tx: state.view.tx, ty: state.view.ty }; return; }
+    if (ev.button === 1 || ev.button === 2 || (ev.button === 0 && (ev.altKey || spaceDown))) { panning = { x: ev.clientX, y: ev.clientY, tx: curView().tx, ty: curView().ty }; return; }
     const tool = state.tool;
+    if (tool === 'size') {
+      if (!state.canEdit) return alert('편집 권한이 없습니다.');
+      const m = meterPoint(ev), r = rectM(curFloor()), tol = 9 / state.mview.s;
+      const h = sizeHandles(r).find((q) => Math.hypot(q.x - m.x, q.z - m.z) < tol);
+      const inside = m.x > r.x0 && m.x < r.x1 && m.z > r.z0 && m.z < r.z1;
+      if (h || inside) state.sizeDrag = { role: h ? h.role : 'move', start: m, orig: r, snapshot: JSON.stringify(state.model), moved: false };
+      else panning = { x: ev.clientX, y: ev.clientY, tx: curView().tx, ty: curView().ty };
+      return;
+    }
     if (tool === 'select') {
       const hit = hitTest(p);
       const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
@@ -679,18 +1027,18 @@
       const role = hitHandle(p);
       if (role) {
         const t = single();
-        state.drag = { mode: 'handle', role, target: t, orig: JSON.parse(JSON.stringify(t.item, (k, v) => (k.startsWith('_') ? undefined : v))), start: p, snapshot: JSON.stringify(state.model), moved: false };
+        state.drag = { mode: 'handle', role, target: t, orig: origOf(t.kind, t.item), start: p, snapshot: JSON.stringify(state.model), moved: false };
         return;
       }
       const hit = hitTest(p);
       if (hit) {
         if (!isSel(hit.kind, hit.item)) setSelection([{ kind: hit.kind, item: hit.item }]);
-        const origs = state.selection.map((s) => ({ kind: s.kind, item: s.item, o: JSON.parse(JSON.stringify(s.item, (k, v) => (k.startsWith('_') ? undefined : v))) }));
+        const origs = state.selection.map((s) => ({ kind: s.kind, item: s.item, o: origOf(s.kind, s.item) }));
         // 문에 딸린 통로 점은 문과 함께 움직이므로 따로 옮기지 않는다
         const doorKeys = new Set(origs.filter((x) => x.kind === 'door').map((x) => x.item._k));
         state.drag = { mode: 'move', origs: origs.filter((x) => !(x.kind === 'node' && doorKeys.has(x.item._door))), start: p, snapshot: JSON.stringify(state.model), moved: false };
         render();
-      } else panning = { x: ev.clientX, y: ev.clientY, tx: state.view.tx, ty: state.view.ty };
+      } else panning = { x: ev.clientX, y: ev.clientY, tx: curView().tx, ty: curView().ty };
       return;
     }
     if (!state.canEdit) return alert('편집 권한이 없습니다.');
@@ -700,7 +1048,8 @@
         if (Math.hypot(sp.x - state.chain.x, sp.y - state.chain.y) > 2) {
           pushHistory();
           const a = toPct(state.chain.x, state.chain.y), b = toPct(sp.x, sp.y);
-          curFloor().walls.push({ id: null, _k: keySeq++, x1: a.x, y1: a.y, x2: b.x, y2: b.y, thicknessM: 0.2, heightM: null, wallType: 'INTERIOR' });
+          const wt = $('newWallType').value || 'INTERIOR';
+          curFloor().walls.push({ id: null, _k: keySeq++, x1: a.x, y1: a.y, x2: b.x, y2: b.y, thicknessM: wt === 'GLASS' ? 0.08 : wt === 'RAILING' ? 0.05 : 0.2, heightM: null, wallType: wt });
         }
         if (ev.detail >= 2) { state.chain = null; render(); return; }
       }
@@ -725,6 +1074,20 @@
       if (first && state.roomDraft.length >= 3 && Math.hypot(first.x - p.x, first.y - p.y) < 10 / state.view.s) return closeRoom();
       state.roomDraft.push(drawSnap(p, state.roomDraft[state.roomDraft.length - 1], ev));
       if (ev.detail >= 2 && state.roomDraft.length >= 3) return closeRoom();
+      render();
+      return;
+    }
+    if (tool === 'furn') {
+      const type = $('newFurnType').value || 'TABLE', def = G.FURNITURE[type] || G.FURNITURE.BOX;
+      const sp = smartSnap(p, [], ev), c = toPct(sp.x, sp.y);
+      pushHistory();
+      const f = curFloor();
+      const last = [...(f.furniture || [])].reverse().find((x) => x.furnitureType === type);   // 같은 종류를 이어 놓으면 크기·방향을 그대로
+      const it = { id: null, _k: keySeq++, furnitureType: type, furnitureName: null, x: c.x, y: c.y,
+        widthM: last ? last.widthM : def[1], depthM: last ? last.depthM : def[2], heightM: last ? last.heightM : def[3], angleDeg: last ? last.angleDeg : 0 };
+      (f.furniture = f.furniture || []).push(it);
+      state.guides = [];
+      setSelection([{ kind: 'furniture', item: it }]);
       render();
       return;
     }
@@ -759,13 +1122,29 @@
     const pct = toPct(p.x, p.y);
     const m = G.pctToM(curFloor() || { widthM: 1, depthM: 1 }, pct.x, pct.y);
     $('coord').textContent = `x ${pct.x.toFixed(2)}% · y ${pct.y.toFixed(2)}%   (${m.x.toFixed(2)} m, ${m.z.toFixed(2)} m)`;
-    if (panning) { state.view.tx = panning.tx + (ev.clientX - panning.x); state.view.ty = panning.ty + (ev.clientY - panning.y); render(); return; }
+    if (panning) { curView().tx = panning.tx + (ev.clientX - panning.x); curView().ty = panning.ty + (ev.clientY - panning.y); render(); return; }
+    if (state.tool === 'size') {
+      const m = meterPoint(ev);
+      $('coord').textContent = `${m.x.toFixed(2)} m, ${m.z.toFixed(2)} m`;
+      if (state.sizeDrag) {
+        const d = state.sizeDrag;
+        if (!d.moved) { state.history.push(d.snapshot); state.dirty = true; updateStatus(); d.moved = true; }
+        sizeDragTo(m, ev); render();
+      } else {
+        const r = rectM(curFloor()), tol = 9 / state.mview.s;
+        const h = sizeHandles(r).find((q) => Math.hypot(q.x - m.x, q.z - m.z) < tol);
+        svg.style.cursor = h ? ({ n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' })[h.role]
+          : (m.x > r.x0 && m.x < r.x1 && m.z > r.z0 && m.z < r.z1 ? 'move' : 'grab');
+      }
+      return;
+    }
     if (state.marquee) { state.marquee.x1 = p.x; state.marquee.y1 = p.y; render(); return; }
     if (state.drag) {
       const d = state.drag;
       if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) * state.view.s < 3) return;
       if (!d.moved) { state.history.push(d.snapshot); state.dirty = true; updateStatus(); d.moved = true; }
       dragTo(p, ev);
+      if (state.model.stairs.some(G.isLinked)) relink();
       render();
       return;
     }
@@ -773,8 +1152,8 @@
       svg.style.cursor = hitHandle(p) ? 'crosshair' : (hitTest(p) ? 'move' : 'grab');
       return;
     }
-    if (['wall', 'room', 'stair', 'path'].includes(state.tool)) {
-      state.hover = state.tool === 'wall' ? drawSnap(p, state.chain, ev)
+    if (['wall', 'room', 'stair', 'path', 'furn'].includes(state.tool)) {
+      state.hover = state.tool === 'furn' ? smartSnap(p, [], ev) : state.tool === 'wall' ? drawSnap(p, state.chain, ev)
         : state.tool === 'room' ? drawSnap(p, state.roomDraft[state.roomDraft.length - 1], ev) : p;
       render();
     }
@@ -782,6 +1161,7 @@
 
   svg.addEventListener('pointerup', () => {
     panning = null;
+    if (state.sizeDrag) { state.sizeDrag = null; render(); return; }
     if (state.marquee) {
       const mq = state.marquee;
       state.marquee = null;
@@ -805,6 +1185,16 @@
   function closeRoom() {
     const pts = state.roomDraft.map((q) => toPct(q.x, q.y));
     state.roomDraft = [];
+    if (state.outlineMode) {
+      state.outlineMode = false;
+      pushHistory();
+      const c0 = G.centroid(pts);
+      const o = { id: null, _k: keySeq++, roomName: '바닥 범위', roomType: 'OUTLINE', labelX: round4(c0.x), labelY: round4(c0.y), searchable: false, points: pts };
+      curFloor().rooms.push(o);
+      setSelection([{ kind: 'room', item: o }]);
+      setTool('select');
+      return;
+    }
     const name = prompt('방 이름을 입력하세요 (길 안내 목적지 검색어가 됩니다)', '');
     if (!name) { render(); return; }
     pushHistory();
@@ -818,23 +1208,31 @@
     const lower = curFloor();
     const floors = [...state.building.floors].sort((x, y) => floorOrder(x.floorName) - floorOrder(y.floorName));
     const idx = floors.findIndex((f) => String(f.floorId) === String(lower.floorId));
-    const up = floors[idx + 1];
-    if (!up) return alert('이 층 위에 층이 없습니다. 계단은 아래층에서 위층으로 그립니다.');
+    const down = $('newStairTo').value === 'down';
+    const up = floors[idx + (down ? -1 : 1)];
+    if (!up) return alert(down ? '이 층 아래에 층이 없습니다.' : '이 층 위에 층이 없습니다. "이어지는 층"을 아래층으로 바꾸면 내려가는 계단을 그릴 수 있습니다.');
     const upper = await ensureFloor(up.floorId);
     const mpp = mPerPx();
     const dxm = (b.x - a.x) * mpp.x, dzm = (b.y - a.y) * mpp.y;
     const run = Math.hypot(dxm, dzm);
-    if (run < 0.8) return alert('계단 길이가 너무 짧습니다. 첫 단에서 오르는 방향으로 한 줄 끝을 클릭하세요.');
+    const shape = $('newStairShape').value || 'U_TURN';
+    if (shape !== 'SPIRAL' && run < 0.8) return alert('계단 길이가 너무 짧습니다. 첫 단에서 오르는 방향으로 한 줄 끝을 클릭하세요.');
+    if (shape === 'SPIRAL' && run < G.SPIRAL_POST + 0.6) return alert('나선 계단은 가운데 기둥을 누른 뒤, 첫 단 바깥 끝을 누르세요 (반지름 0.85 m 이상).');
     pushHistory();
     const start = toPct(a.x, a.y);
-    const rise = num(upper.elevationM) - num(lower.elevationM) > 0.3 ? num(upper.elevationM) - num(lower.elevationM) : num(lower.floorHeightM, FLOOR_H);
+    const diff = Math.abs(num(upper.elevationM) - num(lower.elevationM));
+    const rise = diff > 0.3 ? diff : num(lower.floorHeightM, FLOOR_H);
     let steps = Math.round(rise / 0.167); if (steps % 2) steps += 1;
     let ang = Math.atan2(dzm, dxm) * 180 / Math.PI;
     if (!ev?.shiftKey) ang = Math.round(ang / 15) * 15;
     const s = { id: nextTemp(), _k: keySeq++, stairName: `계단 ${state.model.stairs.length + 1}`, lowerFloorId: lower.floorId, upperFloorId: upper.floorId,
-      shape: 'U_TURN', startX: start.x, startY: start.y, angleDeg: ang, flightWidthM: 1.2, runLengthM: Math.round(run * 100) / 100, stepCount: steps, landingDepthM: 1.2, turnDir: 'LEFT', gapM: 0.2 };
+      shape, startX: start.x, startY: start.y, angleDeg: ang,
+      flightWidthM: shape === 'SPIRAL' ? Math.max(0.6, Math.min(2.5, Math.round((run - G.SPIRAL_POST) * 100) / 100)) : 1.2,
+      runLengthM: shape === 'SPIRAL' ? 3 : Math.round(run * 100) / 100, stepCount: steps, landingDepthM: 1.2, turnDir: 'LEFT', gapM: 0.2, upperX: null, upperY: null };
     state.model.stairs.push(s);
-    syncStairNodes(s);
+    // 내려가는 계단: 여기(위층)에서 그린 자리를 그대로 두고 아래층 기준 계단으로 바꾼다 — 그린 자리가 연동 기준
+    if (down) normalizeStair(s, true); else syncStairNodes(s);
+    relink();
     setSelection([{ kind: 'stair', item: s }]);
     render();
   }
@@ -856,10 +1254,8 @@
       if (kind === 'room') { const i = f.rooms.indexOf(item); if (i >= 0) f.rooms.splice(i, 1); }
       if (kind === 'door') { const i = f.doors.indexOf(item); if (i >= 0) f.doors.splice(i, 1); const n = f.nodes.find((nn) => nn._door === item._k); if (n) removeNode(n, f); }
       if (kind === 'node') removeNode(item, f);
-      if (kind === 'stair') {
-        const i = state.model.stairs.indexOf(item); if (i >= 0) state.model.stairs.splice(i, 1);
-        for (const fl of state.model.floors) for (const n of [...fl.nodes]) if (String(n.stairId) === String(item.id)) removeNode(n, fl);
-      }
+      if (kind === 'furniture') { const i = (f.furniture || []).indexOf(item); if (i >= 0) f.furniture.splice(i, 1); }
+      if (kind === 'stair') removeStair(item);
     }
     setSelection([]);
     render();
@@ -1202,7 +1598,7 @@
     try {
       const saved = await api(`/fire-api/nav/buildings/${state.building.buildingId}/model`, { method: 'PUT', body });
       state.model = keyAll(saved);
-      state.history = []; state.dirty = false; state.selection = [];
+      state.history = []; state.dirty = false; state.selection = []; state.stairNotice = '';
       render(); renderProps(); renderTabs();
       updateStatus(`저장했습니다 (${new Date().toLocaleTimeString('ko-KR')})`);
     } catch (e) {
@@ -1217,18 +1613,22 @@
   const hints = {
     select: '누르면 선택 · Shift/Ctrl 로 더하기·빼기 · 빈 곳을 끌면 네모 안의 항목을 한꺼번에 선택 (움직이지 않습니다). 휠 확대, Space·Alt+끌기 화면 이동.',
     move: '선택한 항목을 끌어 옮깁니다(다른 항목과 줄이 맞으면 붙음, Shift 면 끔). 하나만 선택하면 □ 손잡이로 길이·두께·폭을 바꿉니다. 빈 곳을 끌면 화면 이동.',
-    wall: '클릭으로 벽을 잇습니다. 끝점·가로세로·다른 항목 줄에 붙습니다(Shift 해제). 더블클릭·오른쪽 클릭·Esc 로 끝.',
+    furn: '오른쪽 "놓을 집기"를 고르고 놓을 자리를 클릭합니다. 같은 종류를 이어 놓으면 앞에 놓은 것의 크기·방향을 그대로 씁니다. 옮기기·돌리기·크기는 이동 도구(M)에서.',
+    wall: '오른쪽 "그릴 벽 종류"(내벽·외벽·유리벽·난간)를 고르고 클릭으로 벽을 잇습니다. 끝점·가로세로·다른 항목 줄에 붙습니다(Shift 해제). 더블클릭·오른쪽 클릭·Esc 로 끝.',
     door: '벽 위를 클릭하면 그 자리에 문이 생기고 통로 점도 함께 생깁니다. 출입구는 오른쪽에서 "건물 출입구"를 예로.',
     room: '방 모서리를 차례로 클릭하고 첫 점을 다시 누르거나 더블클릭하면 닫힙니다. 이름이 목적지 검색어가 됩니다.',
-    stair: '첫 단 가운데를 클릭하고, 오르는 방향으로 한 줄 끝(중간 참 앞)을 클릭하세요. 방향은 15° 단위로 붙습니다.',
+    stair: '오른쪽 "그릴 모양"·"이어지는 층"을 고른 뒤, 첫 단 가운데를 클릭하고 오르는 방향으로 한 줄 끝(참 앞)을 클릭하세요. 나선은 가운데 기둥 → 첫 단 바깥 끝. 방향은 15° 단위로 붙습니다.',
+    size: '평면도 실제 크기·위치를 맞춥니다. 모서리 □ 를 끌면 비율 그대로 늘이고 줄이며(Shift 면 자유), 변 □ 는 그 방향만, 안쪽을 끌면 옮깁니다. 겹쳐 볼 층(하늘색)과 벽을 맞추세요.',
     path: '복도 가운데를 따라 클릭해 통로를 잇습니다. 기존 점(문·계단 끝)을 누르면 거기에 연결됩니다. Esc 로 끊기.',
   };
   function setTool(t) {
     finishChains();
+    state.outlineMode = false;
     state.tool = t;
     document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
     $('hint').textContent = hints[t];
-    svg.style.cursor = t === 'select' ? 'default' : t === 'move' ? 'grab' : 'crosshair';
+    svg.style.cursor = t === 'select' ? 'default' : t === 'move' || t === 'size' ? 'grab' : 'crosshair';
+    if (t === 'size') { state.selection = []; renderProps(); fitMeters(); }
     render();
   }
   document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
@@ -1238,7 +1638,7 @@
     const k = ev.target.closest('[data-stair]')?.dataset.stair;
     const s = state.model.stairs.find((x) => String(x._k) === k);
     if (!s) return;
-    if (String(s.lowerFloorId) !== String(state.floorId)) await selectFloor(s.lowerFloorId);
+    if (String(s.lowerFloorId) !== String(state.floorId) && String(s.upperFloorId) !== String(state.floorId)) await selectFloor(s.lowerFloorId);
     setSelection([{ kind: 'stair', item: s }]);
     render();
   });
@@ -1274,7 +1674,7 @@
     render();
     alert(`벽 정리: ${r.before}개 → ${r.after}개, 문 자리 ${r.doorsMade}곳을 문으로 바꿨습니다. 마음에 들지 않으면 [되돌리기].`);
   });
-  $('btnFit').addEventListener('click', () => { fit(); render(); });
+  $('btnFit').addEventListener('click', () => { if (state.tool === 'size') fitMeters(); else fit(); render(); });
   $('optPlan').addEventListener('change', render);
   $('optExt').addEventListener('change', render);
   window.addEventListener('keydown', (ev) => {
@@ -1284,10 +1684,11 @@
     else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteSelected(); }
     else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); undo(); }
     else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); save(); }
+    else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'd') { ev.preventDefault(); duplicateFurniture(); }
     else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a') { ev.preventDefault(); setSelection(itemsInBox(-1e6, -1e6, 1e6, 1e6)); render(); }
     else if (ev.key === 'Enter' && state.tool === 'room' && state.roomDraft.length >= 3) closeRoom();
     else if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-      const map = { v: 'select', m: 'move', w: 'wall', d: 'door', r: 'room', s: 'stair', p: 'path' };
+      const map = { v: 'select', m: 'move', w: 'wall', d: 'door', r: 'room', s: 'stair', p: 'path', k: 'size', f: 'furn' };
       if (map[ev.key.toLowerCase()]) setTool(map[ev.key.toLowerCase()]);
     }
   });
@@ -1296,7 +1697,7 @@
   new ResizeObserver(() => { if (state.model) render(); }).observe(svg);
 
   // 자동 점검용
-  window.__navEditor = { state, cleanupWalls, draftWalls, redrawFromPlan, save, selectFloor };
+  window.__navEditor = { state, cleanupWalls, draftWalls, redrawFromPlan, save, selectFloor, setTool, setSelection, relink, normalizeStair, render };
 
   // ───────────── 시작 ─────────────
   (async function init() {
