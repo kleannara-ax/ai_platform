@@ -187,6 +187,20 @@ public class FirePageController {
         return serveHtml("static/maps/floor.html");
     }
 
+    /** 3D 도면 — 층별 평면도를 쌓아 소화기를 2D 와 같은 좌표로 보여 준다 */
+    @GetMapping({"/maps/floor-3d", "/maps/floor-3d.html", "/fire/floor-3d"})
+    @ResponseBody
+    public ResponseEntity<String> floor3dPage() throws IOException {
+        return serveHtml("static/maps/floor-3d.html");
+    }
+
+    /** 길 안내 모델 편집기 — 평면도 위에 벽·문·방·계단·통로를 그린다 */
+    @GetMapping({"/maps/nav-editor", "/maps/nav-editor.html", "/fire/nav-editor"})
+    @ResponseBody
+    public ResponseEntity<String> navEditorPage() throws IOException {
+        return serveHtml("static/maps/nav-editor.html");
+    }
+
     private ResponseEntity<String> serveHtml(String resourcePath) throws IOException {
         Resource resource = new ClassPathResource(resourcePath);
         if (!resource.exists()) {

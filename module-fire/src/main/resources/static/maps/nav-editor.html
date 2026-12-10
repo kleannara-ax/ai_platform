@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>길 안내 모델 편집</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <style>
+    :root { --line:#e5e7eb; --muted:#6b7280; --accent:#2563eb; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; height:100%; font-family:'Pretendard Variable', Pretendard, system-ui, sans-serif; font-size:13px; color:#111827; background:#f3f4f6; }
+    .ed { display:flex; flex-direction:column; height:100vh; }
+    .top { display:flex; align-items:center; gap:8px; padding:8px 12px; background:#fff; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+    .top strong { font-size:16px; margin-right:6px; }
+    .sel { height:32px; border:1px solid #d1d5db; border-radius:8px; padding:0 8px; font:inherit; background:#fff; }
+    .btn { height:32px; padding:0 12px; border:1px solid #d1d5db; border-radius:8px; background:#fff; font:inherit; font-weight:700; cursor:pointer; white-space:nowrap; text-decoration:none; color:inherit; display:inline-flex; align-items:center; }
+    .btn:hover { background:#f9fafb; }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn.active { background:#eff6ff; border-color:var(--accent); color:var(--accent); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .tabs { display:flex; gap:4px; }
+    .tabs button { height:30px; padding:0 10px; border:1px solid #d1d5db; border-radius:999px; background:#fff; font:inherit; font-weight:700; cursor:pointer; }
+    .tabs button.on { background:#111827; color:#fff; border-color:#111827; }
+    .status { margin-left:auto; color:var(--muted); font-weight:600; }
+    .status.dirty { color:#b45309; }
+    .body { flex:1 1 auto; display:flex; min-height:0; }
+    .tools { flex:0 0 120px; display:flex; flex-direction:column; gap:6px; padding:8px; background:#fff; border-right:1px solid var(--line); }
+    .tools .btn { justify-content:flex-start; width:100%; }
+    .tools hr { border:0; border-top:1px solid var(--line); width:100%; margin:4px 0; }
+    .canvas-wrap { position:relative; flex:1 1 auto; overflow:hidden; background:#0b1424; }
+    #svg { width:100%; height:100%; display:block; touch-action:none; user-select:none; }
+    .hint { position:absolute; left:10px; bottom:10px; padding:6px 10px; border-radius:8px; background:rgba(15,23,42,.85); color:#e2e8f0; font-weight:600; pointer-events:none; max-width:70%; }
+    .coord { position:absolute; right:10px; bottom:10px; padding:6px 10px; border-radius:8px; background:rgba(15,23,42,.85); color:#e2e8f0; font-variant-numeric:tabular-nums; pointer-events:none; }
+    .props { flex:0 0 300px; overflow-y:auto; padding:8px; background:#f3f4f6; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px; }
+    .card h3 { margin:0 0 8px; font-size:13px; }
+    .row { display:grid; grid-template-columns:96px 1fr; gap:6px; align-items:center; margin:5px 0; }
+    .row label { font-weight:700; color:#374151; }
+    .row input, .row select { height:30px; border:1px solid #d1d5db; border-radius:6px; padding:0 6px; font:inherit; width:100%; }
+    .note { color:var(--muted); font-size:12px; line-height:1.45; margin:6px 0 0; }
+    .list { margin:0; padding:0; list-style:none; display:grid; gap:4px; }
+    .list li { display:flex; justify-content:space-between; gap:6px; padding:4px 6px; border-radius:6px; background:#f9fafb; cursor:pointer; }
+    .list li.on { background:#eff6ff; }
+    /* SVG 요소 */
+    .wall { stroke:#e2e8f0; stroke-linecap:square; }
+    .wall.EXTERIOR { stroke:#cbd5e1; }
+    .wall.GLASS { stroke:#7dd3fc; }
+    .wall.RAILING { stroke:#fbbf24; stroke-dasharray:6 4; }
+    .wall.sel, .door.sel, .room.sel, .node.sel, .stair.sel { stroke:#f43f5e !important; }
+    .door { stroke:#22c55e; stroke-linecap:butt; }
+    .door.entrance { stroke:#f97316; }
+    .room { fill:rgba(59,130,246,.08); stroke:rgba(59,130,246,.6); stroke-dasharray:4 3; }
+    .room-label { fill:#1d4ed8; font-weight:800; paint-order:stroke; stroke:#fff; stroke-width:4px; text-anchor:middle; pointer-events:none; }
+    .edge { stroke:#a855f7; stroke-dasharray:5 4; }
+    .edge.STAIR { stroke:#f59e0b; }
+    .node { fill:#a855f7; stroke:#fff; }
+    .node.ENTRANCE, .node.GATE { fill:#f97316; }
+    .node.STAIR { fill:#f59e0b; }
+    .node.DOOR { fill:#22c55e; }
+    .stair { fill:rgba(245,158,11,.18); stroke:#f59e0b; }
+    .stair-step { stroke:#f59e0b; stroke-width:1; opacity:.8; }
+    .draft { stroke:#38bdf8; stroke-dasharray:3 2; }
+    .ext { fill:#ef4444; stroke:#fff; }
+    .rubber { stroke:#f43f5e; stroke-dasharray:4 3; fill:none; }
+  </style>
+</head>
+<body>
+<div class="ed">
+  <header class="top">
+    <strong>길 안내 모델 편집</strong>
+    <select id="buildingSel" class="sel"></select>
+    <div id="floorTabs" class="tabs"></div>
+    <button id="btnUndo" class="btn" type="button" title="되돌리기 (Ctrl+Z)">되돌리기</button>
+    <button id="btnSave" class="btn primary" type="button">저장</button>
+    <a id="btn3d" class="btn" href="/maps/floor-3d.html">3D로 보기</a>
+    <span id="status" class="status">불러오는 중…</span>
+  </header>
+  <div class="body">
+    <nav class="tools" aria-label="그리기 도구">
+      <button class="btn" data-tool="select" type="button">선택·이동</button>
+      <button class="btn" data-tool="wall" type="button">벽</button>
+      <button class="btn" data-tool="door" type="button">문</button>
+      <button class="btn" data-tool="room" type="button">방</button>
+      <button class="btn" data-tool="stair" type="button">계단</button>
+      <button class="btn" data-tool="path" type="button">통로</button>
+      <hr>
+      <button id="btnDraft" class="btn" type="button" title="평면도의 굵은 선을 읽어 벽 초안을 깐다">벽 초안</button>
+      <button id="btnFit" class="btn" type="button">화면 맞춤</button>
+      <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input id="optPlan" type="checkbox" checked> 평면도</label>
+      <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input id="optExt" type="checkbox" checked> 소화기</label>
+    </nav>
+    <div class="canvas-wrap">
+      <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="hint" class="hint"></div>
+      <div id="coord" class="coord"></div>
+    </div>
+    <aside class="props">
+      <section class="card" id="floorCard">
+        <h3>층 설정 (실제 크기)</h3>
+        <div class="row"><label for="fWidth">가로(m)</label><input id="fWidth" type="number" step="0.1" min="1"></div>
+        <div class="row"><label for="fDepth">세로(m)</label><input id="fDepth" type="number" step="0.1" min="1"></div>
+        <div class="row"><label for="fHeight">층고(m)</label><input id="fHeight" type="number" step="0.05" min="2"></div>
+        <div class="row"><label for="fElev">바닥 높이(m)</label><input id="fElev" type="number" step="0.05"></div>
+        <p class="note">가로·세로는 이 층 평면도 이미지 전체가 실제로 몇 m 인지입니다. 평면도가 실제 비율과 달라도 이 값에 맞춰 늘이고 줄입니다. 소화기 좌표(%)는 바뀌지 않습니다.</p>
+      </section>
+      <section class="card" id="selCard" hidden>
+        <h3 id="selTitle">선택한 항목</h3>
+        <div id="selBody"></div>
+        <div style="display:flex;gap:6px;margin-top:8px"><button id="btnDelete" class="btn" type="button">삭제 (Del)</button></div>
+      </section>
+      <section class="card">
+        <h3>이 층 요약</h3>
+        <div id="summary" class="note"></div>
+      </section>
+      <section class="card">
+        <h3>계단</h3>
+        <ul id="stairList" class="list"></ul>
+        <p class="note">계단 도구로 첫 단을 클릭하고, 오르는 방향으로 한 줄 끝(중간 참 앞)을 클릭합니다. 단 높이는 (위층 바닥 높이 − 아래층 바닥 높이) ÷ 단 수로 계산합니다.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+<script src="/js/csrf.js"></script>
+<script src="/js/nav-geom.js?v=20261210-ed1"></script>
+<script src="/js/nav-editor.js?v=20261210-ed1"></script>
+</body>
+</html>

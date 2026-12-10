@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D 도면 - 소화기 위치</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/floor-3d.css?v=20261210-nav1">
+  <!-- Three.js (WebGL) — 다른 소방 화면과 같이 jsDelivr CDN 에서 읽는다 -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+<div class="f3d-app">
+  <header class="f3d-top">
+    <div class="f3d-title">
+      <strong>3D 도면</strong>
+      <span id="titleBuilding">건물을 불러오는 중…</span>
+    </div>
+    <div class="f3d-top-actions">
+      <button id="btnAdd" class="f3d-btn f3d-btn-primary" type="button" hidden>소화기 추가</button>
+      <a id="btnEditor" class="f3d-btn" href="/maps/nav-editor.html">모델 편집</a>
+      <button id="btnResetView" class="f3d-btn" type="button">시점 초기화</button>
+      <a id="btn2d" class="f3d-btn" href="/maps/floor.html">2D 도면</a>
+    </div>
+  </header>
+
+  <div class="f3d-body">
+    <aside class="f3d-side">
+      <section class="f3d-card">
+        <label class="f3d-label" for="buildingSelect">건물</label>
+        <select id="buildingSelect" class="f3d-select"></select>
+      </section>
+
+      <section class="f3d-card">
+        <div class="f3d-card-head"><span>층</span><button id="btnShowAll" class="f3d-link" type="button">전체 보기</button></div>
+        <ul id="floorList" class="f3d-floor-list"></ul>
+      </section>
+
+      <section class="f3d-card">
+        <div class="f3d-card-head"><span>소화기</span><span id="extTotal" class="f3d-muted"></span></div>
+        <div id="statusChips" class="f3d-chips"></div>
+        <div class="f3d-search">
+          <input id="searchInput" class="f3d-input" list="searchList" placeholder="일련번호로 찾기" autocomplete="off">
+          <datalist id="searchList"></datalist>
+          <button id="btnSearch" class="f3d-btn" type="button">찾기</button>
+        </div>
+        <p id="noCoordNote" class="f3d-note" hidden></p>
+      </section>
+
+      <section id="stairCard" class="f3d-card" hidden>
+        <div class="f3d-card-head"><span>계단 올라가 보기 (1인칭)</span></div>
+        <div id="stairButtons" class="f3d-stair-list"></div>
+        <p class="f3d-note">사람 눈높이(1.6 m)로 계단을 한 단씩 따라 올라갑니다. [Esc] 나가기</p>
+      </section>
+
+      <section class="f3d-card">
+        <div class="f3d-card-head"><span>보기 설정</span></div>
+        <label class="f3d-check"><input id="optWalls" type="checkbox" checked> 벽 보이기</label>
+        <label class="f3d-check"><input id="optFullWalls" type="checkbox"> 벽 전체 높이 (끄면 1.3 m 로 잘라 위에서 보기 쉽게)</label>
+        <label class="f3d-check"><input id="optHydrants" type="checkbox"> 소화전도 표시</label>
+        <label class="f3d-check"><input id="optLabels" type="checkbox" checked> 층·방 이름 표시</label>
+        <label class="f3d-range">층 벌리기 <input id="optGap" type="range" min="0" max="20" step="0.5" value="4"></label>
+        <label class="f3d-range">소화기 크기 <input id="optSize" type="range" min="0.6" max="3" step="0.1" value="1.4"></label>
+        <p id="modelNote" class="f3d-note" hidden></p>
+      </section>
+    </aside>
+
+    <main class="f3d-stage">
+      <div id="viewport" class="f3d-viewport"></div>
+      <div id="loading" class="f3d-loading">3D 도면을 만드는 중…</div>
+      <div id="hoverInfo" class="f3d-hover" hidden></div>
+      <div id="modeBanner" class="f3d-banner" hidden></div>
+
+      <!-- 선택한 소화기 -->
+      <div id="infoCard" class="f3d-info" hidden>
+        <div class="f3d-info-head">
+          <span id="infoStatus" class="f3d-badge"></span>
+          <strong id="infoSerial"></strong>
+          <button id="infoClose" class="f3d-x" type="button" aria-label="닫기">×</button>
+        </div>
+        <dl class="f3d-info-grid">
+          <dt>위치</dt><dd id="infoPlace"></dd>
+          <dt>좌표</dt><dd id="infoCoord"></dd>
+          <dt>종류</dt><dd id="infoType"></dd>
+          <dt>최종 점검</dt><dd id="infoInspect"></dd>
+          <dt>교체 기한</dt><dd id="infoDue"></dd>
+        </dl>
+        <div class="f3d-info-actions">
+          <button id="infoDetails" class="f3d-btn" type="button">상세 보기</button>
+          <button id="infoInspectBtn" class="f3d-btn" type="button" hidden>점검</button>
+          <button id="infoEdit" class="f3d-btn" type="button" hidden>수정</button>
+          <a id="info2d" class="f3d-btn" href="#">2D에서 보기</a>
+        </div>
+      </div>
+
+      <!-- 1인칭 걷기 -->
+      <div id="walkPanel" class="f3d-walk" hidden>
+        <strong id="walkTitle"></strong>
+        <div class="f3d-walk-bar"><i id="walkProgress"></i></div>
+        <div class="f3d-info-actions">
+          <button id="walkBack" class="f3d-btn" type="button">◀ 뒤로</button>
+          <button id="walkPause" class="f3d-btn f3d-btn-primary" type="button">멈춤</button>
+          <button id="walkExit" class="f3d-btn" type="button">나가기 (Esc)</button>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/extinguisher-modal-host.js"></script>
+<script src="/js/csrf.js"></script>
+<script src="/js/nav-geom.js?v=20261210-ed1"></script>
+<script type="module" src="/js/floor-3d.js?v=20261210-nav2"></script>
+</body>
+</html>

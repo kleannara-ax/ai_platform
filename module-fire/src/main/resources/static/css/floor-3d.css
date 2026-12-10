@@ -1,0 +1,92 @@
+/* 3D 도면 (maps/floor-3d.html) */
+:root {
+  --f3d-bg: #0b1424;
+  --f3d-panel: #ffffff;
+  --f3d-line: #e5e7eb;
+  --f3d-text: #111827;
+  --f3d-muted: #6b7280;
+  --f3d-accent: #2563eb;
+  --f3d-ok: #22c55e;
+  --f3d-need: #f59e0b;
+  --f3d-bad: #ef4444;
+  --f3d-due: #a855f7;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif; color: var(--f3d-text); background: #f3f4f6; font-size: 13px; }
+
+.f3d-app { display: flex; flex-direction: column; height: 100vh; }
+.f3d-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--f3d-line); }
+.f3d-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.f3d-title strong { font-size: 16px; font-weight: 800; }
+.f3d-title span { color: var(--f3d-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f3d-top-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+.f3d-btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: var(--f3d-text); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.f3d-btn:hover { background: #f9fafb; }
+.f3d-btn.active { background: #eff6ff; border-color: var(--f3d-accent); color: var(--f3d-accent); }
+.f3d-btn-primary { background: var(--f3d-accent); border-color: var(--f3d-accent); color: #fff; }
+.f3d-btn-primary:hover { background: #1d4ed8; }
+.f3d-btn-primary.active { background: #1e40af; color: #fff; }
+.f3d-link { border: 0; background: none; color: var(--f3d-accent); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+.f3d-x { margin-left: auto; border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--f3d-muted); }
+
+.f3d-body { flex: 1 1 auto; display: flex; min-height: 0; }
+.f3d-side { flex: 0 0 280px; display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto; background: #f3f4f6; border-right: 1px solid var(--f3d-line); }
+.f3d-card { background: var(--f3d-panel); border: 1px solid var(--f3d-line); border-radius: 10px; padding: 10px; }
+.f3d-card-head { display: flex; justify-content: space-between; align-items: center; font-weight: 800; margin-bottom: 8px; }
+.f3d-label { display: block; font-weight: 800; margin-bottom: 6px; }
+.f3d-select, .f3d-input { width: 100%; height: 32px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 8px; font: inherit; background: #fff; }
+.f3d-muted { color: var(--f3d-muted); font-weight: 600; }
+.f3d-note { margin: 8px 0 0; color: var(--f3d-muted); line-height: 1.45; font-size: 12px; }
+
+.f3d-floor-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.f3d-floor-list li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; }
+.f3d-floor-list li.focused { background: #eff6ff; }
+.f3d-floor-list label { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; }
+.f3d-floor-list .count { color: var(--f3d-muted); font-weight: 600; font-size: 12px; }
+.f3d-floor-list button { border: 1px solid #d1d5db; background: #fff; border-radius: 6px; font: inherit; font-size: 12px; padding: 2px 6px; cursor: pointer; }
+
+.f3d-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.f3d-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #d1d5db; background: #fff; border-radius: 999px; padding: 3px 9px; font: inherit; font-weight: 700; cursor: pointer; }
+.f3d-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.f3d-chip.off { opacity: .4; }
+.f3d-search { display: flex; gap: 6px; margin-top: 8px; }
+
+.f3d-check { display: flex; align-items: center; gap: 6px; margin: 4px 0; cursor: pointer; }
+.f3d-range { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 8px; margin: 6px 0; font-weight: 700; }
+
+.f3d-stage { position: relative; flex: 1 1 auto; min-width: 0; background: var(--f3d-bg); }
+.f3d-viewport { position: absolute; inset: 0; }
+.f3d-viewport canvas { display: block; }
+.f3d-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #cbd5e1; font-weight: 700; pointer-events: none; }
+.f3d-loading[hidden] { display: none; }
+.f3d-hover { position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 8px; background: rgba(15, 23, 42, .8); color: #e2e8f0; font-variant-numeric: tabular-nums; pointer-events: none; }
+.f3d-banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: #1d4ed8; color: #fff; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+
+.f3d-info, .f3d-align { position: absolute; right: 12px; top: 12px; width: 300px; max-height: calc(100% - 24px); overflow: auto; background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.35); }
+.f3d-info-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.f3d-info-head strong { font-size: 15px; }
+.f3d-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; color: #fff; font-weight: 800; font-size: 12px; }
+.f3d-info-grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; margin: 0; }
+.f3d-info-grid dt { color: var(--f3d-muted); font-weight: 700; }
+.f3d-info-grid dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.f3d-info-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+/* 3D 위에 뜨는 글자 (CSS2DRenderer) */
+.f3d-floor-tag { padding: 3px 8px; border-radius: 6px; background: rgba(15, 23, 42, .78); color: #f8fafc; font-weight: 800; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.f3d-ext-tag { padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .95); color: #111827; font-weight: 800; font-size: 11px; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+
+@media (max-width: 900px) {
+  .f3d-body { flex-direction: column; }
+  .f3d-side { flex: 0 0 auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--f3d-line); }
+  .f3d-info, .f3d-align { width: auto; left: 12px; }
+}
+
+/* 길 안내 모델 화면 */
+.f3d-room-tag { padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, .85); color: #1e3a8a; font-weight: 800; font-size: 11px; white-space: nowrap; pointer-events: none; }
+.f3d-stair-list { display: grid; gap: 6px; }
+.f3d-stair-list .f3d-btn { justify-content: flex-start; height: auto; min-height: 32px; padding: 6px 10px; white-space: normal; text-align: left; }
+.f3d-walk { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(460px, calc(100% - 24px)); padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .96); box-shadow: 0 12px 30px rgba(0,0,0,.35); }
+.f3d-walk-bar { height: 6px; margin: 8px 0 2px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
+.f3d-walk-bar i { display: block; height: 100%; width: 0; background: #2563eb; }
