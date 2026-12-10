@@ -254,7 +254,7 @@
 | 14 | `14_single_menu.sql` | **메뉴 단일화** — `PI_MGMT` 를 최상위 메뉴 `개인정보 위수탁 관리`(`/personalinfo/index.html`)로 UPDATE, 이전 하위 메뉴 `PI_CONTRACT` 는 숨김/비활성화(삭제 없음). 두 번 실행해도 오류 없음 |
 | 15 | `15_role_pi.sql` | **권한 단순화** — 공통코드 `ROLE` 그룹에 `ROLE_PI` 추가(+`PI_MGMT` 메뉴 노출), 공통코드 그룹 `ROLE_PI_ADMIN` 추가(상세코드 CODE = 관리자 login_id 대문자), 기존 `ROLE_PI_ADMIN/USER/VIEWER` 역할 비활성화(삭제 없음). 두 번 실행해도 오류 없음 |
 | 16 | `16_service_list.sql` | **담당부서 → 서비스구분** — 공통코드 그룹 `PI_SERVICE_LIST`(PI_LOGI 물류/PI_HL HL/PI_PS PS/PI_HR HR/PI_AX AX 서비스)와 같은 이름의 코드 그룹 5개(상세코드 CODE = login_id 대문자) 추가, `DEPT_NAME` 컬럼 COMMENT 변경(타입·데이터 변경 없음). 두 번 실행해도 오류 없음 |
-| 17 | `17_consent_document_date.sql` | **재위탁 동의서 동의일** — 재위탁 동의서 업로드 시 동의일 입력(첨부 목록 연필 버튼으로 수정). `pi_contract_file.DOCUMENT_DATE` 컬럼 COMMENT 만 변경(타입·데이터 변경 없음). 두 번 실행해도 오류 없음 |
+| 17 | `17_consent_document_date.sql` | **재위탁 동의서 체결일** — 재위탁 동의서 업로드 시 체결일 입력(첨부 목록 연필 버튼으로 수정). `pi_contract_file.DOCUMENT_DATE` 컬럼 COMMENT 만 변경(타입·데이터 변경 없음). 두 번 실행해도 오류 없음 |
 
 ```bash
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/01_schema.sql
