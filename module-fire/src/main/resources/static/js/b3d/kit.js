@@ -415,20 +415,37 @@ export class Builder {
     return this;
   }
 
-  /** 모은 조각을 실제 메시로 만든다 → { groups: Map(level → { body, ceil }) } */
-  build() {
+  /**
+   * 모은 조각을 실제 메시로 만든다 → { groups: Map(level → { body, ceil }) }
+   * 큰 묶음은 바닥 평면에서 cell m 칸으로 나눈다 — 층 하나가 통째로 한 덩어리면 카메라 뒤쪽까지 늘 그리게 되므로,
+   * 칸으로 나눠 두면 three 가 시야 밖 칸을 알아서 건너뛴다(보이는 화면은 똑같다).
+   */
+  build({ cell = 12, minSplit = 1500 } = {}) {
     const groups = new Map();
-    for (const [key, b] of this.batches) {
-      if (!b.pos.length) continue;
-      const [level, part, mat] = key.split('|');
+    const add = (level, part, mat, pos, nor, uv) => {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       const mesh = new THREE.Mesh(g, this.M[mat]);
       if (this.M[mat].transparent) mesh.renderOrder = 2;
       if (!groups.has(level)) groups.set(level, { body: new THREE.Group(), ceil: new THREE.Group() });
       groups.get(level)[part === 'ceil' ? 'ceil' : 'body'].add(mesh);
+    };
+    for (const [key, b] of this.batches) {
+      if (!b.pos.length) continue;
+      const [level, part, mat] = key.split('|');
+      const tris = b.pos.length / 9;
+      if (tris < minSplit) { add(level, part, mat, b.pos, b.nor, b.uv); continue; }
+      const cells = new Map();
+      for (let t = 0; t < tris; t++) {
+        const p = t * 9, cx = (b.pos[p] + b.pos[p + 3] + b.pos[p + 6]) / 3, cz = (b.pos[p + 2] + b.pos[p + 5] + b.pos[p + 8]) / 3;
+        const k = `${Math.floor(cx / cell)}|${Math.floor(cz / cell)}`;
+        let c = cells.get(k); if (!c) { c = { pos: [], nor: [], uv: [] }; cells.set(k, c); }
+        for (let i = 0; i < 9; i++) { c.pos.push(b.pos[p + i]); c.nor.push(b.nor[p + i]); }
+        for (let i = 0; i < 6; i++) c.uv.push(b.uv[t * 6 + i]);
+      }
+      for (const c of cells.values()) add(level, part, mat, c.pos, c.nor, c.uv);
     }
     return groups;
   }

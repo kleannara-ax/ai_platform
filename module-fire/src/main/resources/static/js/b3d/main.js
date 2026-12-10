@@ -8,9 +8,9 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210p';
-import { buildBokji } from './bokji.js?v=20261210p';
-import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210p';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210s';
+import { buildBokji } from './bokji.js?v=20261210s';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210s';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -86,7 +86,7 @@ const model = (MODELS[buildingName] || buildBokji)(builder);
 const groups = builder.build();
 for (const g of groups.values()) scene.add(g.body, g.ceil);
 const walker = new Walker(builder);
-const state = { mode: 'walk', cut: model.levels[model.levels.length - 1].id, labels: [], showLabels: true };
+const state = { mode: 'walk', cut: model.levels[model.levels.length - 1].id, labels: [], showLabels: true, floorCull: true };
 
 // 방 이름표
 function makeLabel(text, color = 'rgba(22,28,38,.82)', onTop = false) {
@@ -149,8 +149,14 @@ const KINDS = [
 const probe = new Walker(builder); probe.RADIUS = 0.14;
 state.equip = []; state.show = { ext: true, hyd: true, air: true, water: true }; state.counts = {};
 const spotCount = new Map();   // 같은 좌표에 여러 대가 등록된 자리
+// 설비 목록은 이 건물 것만 받는다(전체 764 KB → 복지관 59 KB). 건물 번호를 못 찾으면 예전처럼 전부 받아 거른다.
+let buildingIdP = null;
+const buildingId = () => (buildingIdP ||= api('/fire-api/maps/building-floors')
+  .then((rows) => (Array.isArray(rows) ? rows : []).find((b) => norm(b.buildingName) === norm(model.name))?.buildingId ?? null)
+  .catch(() => null));
 async function loadKind(k) {
-  const d = await api(`${k.api}?size=3000&page=0`);
+  const bid = await buildingId();
+  const d = await api(`${k.api}?${bid != null ? `buildingId=${encodeURIComponent(bid)}&` : ''}size=3000&page=0`);
   const rows = (Array.isArray(d) ? d : (d?.content || [])).filter((x) => x.active !== false && x.isActive !== false && norm(x.buildingName) === norm(model.name));
   let n = 0, skipped = 0;
   for (const e of rows) {
@@ -349,11 +355,17 @@ function resize() {
 function applyVisibility() {
   const walk = state.mode === 'walk';
   const cutOrder = model.levels.find((l) => l.id === state.cut)?.order ?? 99;
+  // 걷기: 실내(머리 위에 천장)에서는 지금 층에서 두 층 넘게 떨어진 층은 그리지 않는다(지하 1층 ↔ 3층·옥상).
+  // 바로 위·아래 층까지만 두면 로비 트인 곳·지하 바깥 창으로 보이던 벽이 빠져서 두 층까지 둔다.
+  // 밖(천장 없음: 마당·테라스·바깥 계단)에서는 건물 전체를 그린다.
+  const here = walk ? model.levels.indexOf(currentLevel()) : -1;
+  const indoors = walk && state.floorCull && walker.ceilingAt(walker.x, walker.z, walker.feet) !== null;
   for (const [id, g] of groups) {
     const lv = model.levels.find((l) => l.id === id);
     if (!lv) { g.body.visible = true; g.ceil.visible = true; continue; }
-    g.body.visible = walk || lv.order <= cutOrder;
-    g.ceil.visible = walk || lv.order < cutOrder;
+    const near = !indoors || Math.abs(model.levels.indexOf(lv) - here) <= 2;
+    g.body.visible = walk ? near : lv.order <= cutOrder;
+    g.ceil.visible = walk ? near : lv.order < cutOrder;
   }
   const feet = walker.feet;
   for (const sp of state.labels) {
@@ -366,7 +378,7 @@ function applyVisibility() {
   }
   for (const g of state.equip) {
     const u = g.userData, dist = Math.hypot(g.position.x - walker.x, g.position.z - walker.z);
-    g.visible = state.show[u.kind] && (walk ? Math.abs(u.y - feet) < 2.2 : u.level === state.cut);
+    g.visible = state.show[u.kind] && (walk ? Math.abs(u.y - feet) < 2.2 && dist < 30 : u.level === state.cut);   // 걷기: 같은 층 30 m 안만
     u.tag.visible = g.visible && (!walk || dist < 20);   // 이름표는 벽 너머로도 보인다(같은 층, 20 m 안)
     const full = state.selected === g || (walk && dist < 5);
     if (u.full !== full) { u.full = full; u.tagEl.classList.toggle('full', full); }

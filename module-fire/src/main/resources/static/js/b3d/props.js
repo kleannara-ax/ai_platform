@@ -6,6 +6,7 @@
  * 상태 표시: 바닥 고리(상태 색) · 위에서 볼 때만 빛기둥과 공.
  * ========================================================================= */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const STATUS = {
   bad: { label: '불량', color: '#ef4444' },
@@ -110,21 +111,21 @@ const STATUS_MAT = Object.fromEntries(Object.entries(STATUS).map(([k, s]) => [k,
   pin: B(s.color),
 }]));
 
-// ── 형상 ──
+// ── 형상 ── (둥근 면은 눈에 띄지 않는 만큼만 잘게. 설비 94대 × 조각 10개라 여기서 삼각형 수가 크게 갈린다)
 const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
   plane: new THREE.PlaneGeometry(1, 1),
-  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 20),
-  cylOpen: new THREE.CylinderGeometry(0.5, 0.5, 1, 24, 1, true),
-  dome: new THREE.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-  sphere: new THREE.SphereGeometry(0.5, 16, 12),
+  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
+  cylOpen: new THREE.CylinderGeometry(0.5, 0.5, 1, 16, 1, true),
+  dome: new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+  sphere: new THREE.SphereGeometry(0.5, 12, 8),
   hose: new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
     new THREE.Vector3(0.025, 0.46, 0.0), new THREE.Vector3(0.08, 0.43, 0.02), new THREE.Vector3(0.09, 0.3, 0.035), new THREE.Vector3(0.075, 0.16, 0.04),
-  ]), 16, 0.008, 6),
-  ring: new THREE.RingGeometry(0.2, 0.27, 40).rotateX(-Math.PI / 2),
+  ]), 10, 0.008, 5),
+  ring: new THREE.RingGeometry(0.2, 0.27, 28).rotateX(-Math.PI / 2),
   beam: new THREE.CylinderGeometry(0.018, 0.018, 1, 8, 1, true),
 };
-G.extLabel = new THREE.CylinderGeometry(0.5, 0.5, 1, 24, 1, true);
+G.extLabel = new THREE.CylinderGeometry(0.5, 0.5, 1, 16, 1, true);
 
 const part = (g, geo, mat, sx, sy, sz, x, y, z, rx = 0, ry = 0) => {
   const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z);
@@ -212,13 +213,38 @@ export function depthOf(kind, mount) {
  * 설비 한 대. body 는 벽 방향으로 돌릴 수 있게 따로 둔다.
  * 돌려주는 값: { body, ring, beam, pin, labelY }
  */
+/**
+ * 조각 여러 개(소화기는 15개)를 재질별로 한 덩어리씩 합친다 — 조각 하나가 그리기 한 번이라
+ * 설비가 많은 층에서 그리기 횟수가 크게 준다. 같은 모양(종류·붙는 곳·천장 높이)은 합친 형상을 함께 쓴다.
+ */
+const SHAPES = new Map();
+function shapeOf(kind, mount, ceil) {
+  const key = `${kind}|${mount}|${kind === 'air' && mount === 'ceiling' ? ceil.toFixed(2) : ''}`;
+  let s = SHAPES.get(key);
+  if (s) return s;
+  const g = new THREE.Group();
+  let r;
+  if (kind === 'ext') r = extinguisher(g);
+  else if (kind === 'hyd') r = hydrant(g);
+  else if (kind === 'water') r = water(g);
+  else r = mount === 'ceiling' ? aircCeiling(g, ceil) : mount === 'wall' ? aircWall(g) : aircStand(g);
+  const byMat = new Map();
+  for (const m of g.children) {
+    m.updateMatrix();
+    const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+    for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
+    if (!byMat.has(m.material)) byMat.set(m.material, []);
+    byMat.get(m.material).push(geo);
+  }
+  s = { r, parts: [...byMat].map(([mat, geos]) => [mat, geos.length === 1 ? geos[0] : mergeGeometries(geos)]) };
+  SHAPES.set(key, s);
+  return s;
+}
+
 export function makeProp(kind, it, mount, ceil, status) {
   const body = new THREE.Group();
-  let r;
-  if (kind === 'ext') r = extinguisher(body);
-  else if (kind === 'hyd') r = hydrant(body);
-  else if (kind === 'water') r = water(body);
-  else r = mount === 'ceiling' ? aircCeiling(body, ceil) : mount === 'wall' ? aircWall(body) : aircStand(body);
+  const { r, parts } = shapeOf(kind, mount, ceil);
+  for (const [mat, geo] of parts) body.add(new THREE.Mesh(geo, mat));
   const sm = STATUS_MAT[status] || STATUS_MAT.ok;
   const ring = new THREE.Mesh(G.ring, sm.ring); ring.position.y = 0.015; ring.renderOrder = 2;
   // 위에서 볼 때 찾기 쉽게: 빛기둥 + 공 (천장 설비는 천장 바로 아래에 공만)
