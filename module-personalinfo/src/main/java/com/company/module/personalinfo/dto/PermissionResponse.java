@@ -20,6 +20,6 @@ public class PermissionResponse {
     private String deptName;
     /** 서비스구분 전체 목록 (공통코드 PI_SERVICE_LIST) - 선택 목록·코드명 표시용 */
     private java.util.List<ServiceCodeResponse> serviceCodes;
-    /** 본인이 선택할 수 있는 서비스구분 (관리자 = 전체) */
+    /** login_id 가 담당자로 등록된 서비스구분 (계약 등록 시 자동 선택, 비어 있으면 등록 불가) */
     private java.util.List<ServiceCodeResponse> myServiceCodes;
 }
