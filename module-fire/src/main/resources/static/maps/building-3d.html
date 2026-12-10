@@ -22,6 +22,7 @@
     .b3d-help { position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .88); font-size: 12px; color: #3a4658; max-width: 70%; }
     .b3d-pad { position: absolute; left: 22px; bottom: 60px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255, 255, 255, .45); border: 2px solid rgba(255, 255, 255, .8); touch-action: none; }
     .b3d-pad i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: rgba(31, 79, 216, .85); transform: translate(-50%, -50%); }
+    .b3d-jump { position: absolute; right: 22px; bottom: 80px; width: 76px; height: 76px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .8); background: rgba(31, 79, 216, .8); color: #fff; font: inherit; font-size: 15px; touch-action: none; }
     .b3d-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #dfe7ef; font-size: 15px; }
     [hidden] { display: none !important; }
   </style>
@@ -41,8 +42,12 @@
     <button id="btnWalk" class="b3d-btn active" type="button">건물 안 걷기</button>
     <button id="btnOver" class="b3d-btn" type="button">위에서 보기</button>
     <select id="spots" class="b3d-select" title="바로 가기"></select>
-    <label class="b3d-check"><input id="optExt" type="checkbox" checked> 소화기</label>
+    <label class="b3d-check"><input id="opt_ext" type="checkbox" checked> 소화기</label>
+    <label class="b3d-check"><input id="opt_hyd" type="checkbox" checked> 소화전</label>
+    <label class="b3d-check"><input id="opt_air" type="checkbox" checked> 에어컨</label>
+    <label class="b3d-check"><input id="opt_water" type="checkbox" checked> 정수기</label>
     <label class="b3d-check"><input id="optLabels" type="checkbox" checked> 방 이름</label>
+    <label class="b3d-check" title="위에서 보기에서 2D 도면 선을 모델 위에 겹쳐 좌표가 맞는지 확인합니다"><input id="optPlan" type="checkbox"> 도면 겹치기</label>
     <span id="extNote" class="b3d-check" style="color:#6b7686"></span>
     <span class="b3d-spacer"></span>
     <a id="btnPlan" class="b3d-btn" href="/maps/floor-3d.html">도면 3D (보조)</a>
@@ -52,12 +57,13 @@
     <canvas id="view"></canvas>
     <div id="hud" class="b3d-hud"></div>
     <div id="floors" class="b3d-floors"></div>
-    <div class="b3d-help">W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · Shift 달리기 · 계단은 직접 걸어서 오르내립니다</div>
+    <div class="b3d-help">W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · Shift 달리기 · Space 점프 · 계단은 직접 걸어서 오르내립니다</div>
     <div id="pad" class="b3d-pad" hidden><i id="knob"></i></div>
+    <button id="btnJump" class="b3d-jump" type="button" hidden>점프</button>
     <div id="loading" class="b3d-loading">3D 모델을 만드는 중…</div>
   </div>
 </div>
 <script src="/js/csrf.js"></script>
-<script type="module" src="/js/b3d/main.js?v=20261210e"></script>
+<script type="module" src="/js/b3d/main.js?v=20261210i"></script>
 </body>
 </html>

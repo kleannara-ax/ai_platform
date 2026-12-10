@@ -99,6 +99,12 @@ export function makeMaterials(envMap) {
     stair: S({ map: T.terrazzo(), roughness: 0.4, envMapIntensity: 0.4 }),
     nosing: S({ color: 0x3a3a3c, roughness: 0.6 }),
     red: S({ color: 0xd3261f, roughness: 0.4 }),
+    chairRed: S({ color: 0x6d2a31 }),
+    curtain: S({ color: 0x7c1f2c }),
+    tableCream: S({ color: 0xe9dfc8 }),
+    granite: S({ map: T.concrete(), color: 0xc9c9c6 }),
+    aircon: S({ color: 0xf3f5f6 }),
+    waterBlue: S({ color: 0x2f7fd0 }),
     paintA: S({ color: 0x3b6ea8, roughness: 0.8 }),
     paintB: S({ color: 0xb5532f, roughness: 0.8 }),
     trunk: S({ color: 0x5b4634, roughness: 1 }),
@@ -215,6 +221,21 @@ export class Builder {
     const part = this.part; this.part = 'ceil';
     this.poly(mat, pts, y, { holes, up: false });
     this.part = part; return this;
+  }
+  /** a→b 로 선 세로 벽. 아랫변 y0, 윗변은 a 에서 ya · b 에서 yb (경사 가능). 계단 옆 난간벽용 */
+  slopeWall(mat, ax, az, bx, bz, y0, ya, yb, t = 0.25, y0b = y0) {
+    const b = this._b(mat), Y = this.Y, dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, h = t / 2;
+    const P = (s, y, side) => [s ? bx + nx * h * side : ax + nx * h * side, Y + y, s ? bz + nz * h * side : az + nz * h * side];
+    const quad = (p, q, r2, s2, n, uv) => { for (const [v, k] of [[p, 0], [r2, 2], [q, 1], [p, 0], [s2, 3], [r2, 2]]) { b.pos.push(...v); b.nor.push(...n); b.uv.push(...uv[k]); } };
+    const sl = Math.hypot(L, yb - ya) || 1;
+    for (const side of [1, -1]) {
+      const A = P(0, y0, side), B = P(1, y0b, side), C = P(1, yb, side), D = P(0, ya, side), uv = [[0, y0], [L, y0b], [L, yb], [0, ya]];
+      if (side > 0) quad(A, D, C, B, [nx, 0, nz], [uv[0], uv[3], uv[2], uv[1]]); else quad(A, B, C, D, [-nx, 0, -nz], uv);
+    }
+    quad(P(0, ya, 1), P(0, ya, -1), P(1, yb, -1), P(1, yb, 1), [-(yb - ya) / sl * (dx / L), L / sl, -(yb - ya) / sl * (dz / L)], [[0, 0], [t, 0], [t, L], [0, L]]);
+    quad(P(0, y0, -1), P(0, ya, -1), P(0, ya, 1), P(0, y0, 1), [-dx / L, 0, -dz / L], [[0, y0], [0, ya], [t, ya], [t, y0]]);
+    quad(P(1, y0b, 1), P(1, yb, 1), P(1, yb, -1), P(1, y0b, -1), [dx / L, 0, dz / L], [[0, y0b], [0, yb], [t, yb], [t, y0b]]);
+    return this;
   }
   collide(ax, az, bx, bz, y0, y1, r = 0.1) { this.colliders.push({ ax, az, bx, bz, r, y0: this.Y + y0, y1: this.Y + y1 }); return this; }
   label(text, x, z, y = 2.35) { this.labels.push({ text, x, y: this.Y + y, z, level: this.level }); return this; }
@@ -358,7 +379,23 @@ export class Builder {
    * 계단 한 줄 (Z 방향). z0 에서 z1 쪽으로 가며 ya → yb 로 오른다 (절대 높이가 아니라 층 기준).
    * rail: { x, side } 난간을 세울 변
    */
-  flight({ x0, x1, z0, z1, ya, yb, n, mat = 'stair', rails = [], solid = false }) {
+  flight({ x0, x1, z0, z1, ya, yb, n, mat = 'stair', rails = [], solid = false, axis = 'z' }) {
+    if (axis === 'x') {
+      // X 방향: x0 에서 x1 쪽으로 가며 ya → yb 로 오른다. z0~z1 이 폭. rails 는 손잡이를 세울 z 값
+      const dx = (x1 - x0) / n, r = (yb - ya) / n, sgn = Math.sign(dx), zl = Math.min(z0, z1), zh = Math.max(z0, z1);
+      for (let i = 0; i < n; i++) {
+        const xa = x0 + dx * i, xb = xa + dx, top = ya + r * (i + 1);
+        this.box(mat, xa, solid ? ya : top - r - 0.16, zl, xb, top, zh);
+        this.box('nosing', xa, top, zl, xa + sgn * 0.04, top + 0.006, zh);
+      }
+      this.ramps.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: zl, z1: zh, axis: 'x', a: x0, b: x1, ya: this.Y + ya, yb: this.Y + yb });
+      for (const z of rails) {
+        this.beam('steel', x0, ya + 0.95, z, x1, yb + 0.95, z, 0.05);
+        const k = Math.max(2, Math.round(n / 3));
+        for (let i = 0; i <= k; i++) { const f = i / k; this.box('steel', x0 + (x1 - x0) * f - 0.02, ya + (yb - ya) * f, z - 0.02, x0 + (x1 - x0) * f + 0.02, ya + (yb - ya) * f + 0.95, z + 0.02); }
+      }
+      return this;
+    }
     const dz = (z1 - z0) / n, r = (yb - ya) / n, sgn = Math.sign(dz);
     for (let i = 0; i < n; i++) {
       const za = z0 + dz * i, zb = za + dz, top = ya + r * (i + 1);
@@ -410,14 +447,14 @@ export class Walker {
     this.w = world;
     this.x = 0; this.z = 0; this.feet = 0; this.yaw = 0; this.pitch = 0; this.vy = 0;
     this.keys = new Set(); this.joy = { x: 0, y: 0 };
-    this.EYE = 1.62; this.RADIUS = 0.28; this.STEP = 0.42; this.WALK = 2.0; this.RUN = 4.6; this.TURN = 1.9;
+    this.EYE = 1.62; this.RADIUS = 0.28; this.STEP = 0.42; this.WALK = 2.0; this.RUN = 4.6; this.TURN = 1.9; this.JUMP = 3.6; this.jump = false;
   }
   place(x, z, y, yaw = 0) { this.x = x; this.z = z; this.feet = y; this.yaw = yaw; this.pitch = 0; this.vy = 0; }
   /** 그 자리의 바닥·계단 높이들 */
   heightsAt(x, z) {
     const out = [];
     for (const s of this.w.surfaces) if (inPoly(x, z, s.pts) && !s.holes.some((h) => inPoly(x, z, h))) out.push({ y: s.y, thick: s.thick });
-    for (const r of this.w.ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) out.push({ y: r.ya + ((z - r.a) / (r.b - r.a)) * (r.yb - r.ya), thick: 0.3 });
+    for (const r of this.w.ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) out.push({ y: r.ya + (((r.axis === 'x' ? x : z) - r.a) / (r.b - r.a)) * (r.yb - r.ya), thick: 0.3 });
     return out;
   }
   groundAt(x, z, feet = this.feet) {
@@ -471,7 +508,15 @@ export class Walker {
     }
     const g = this.groundAt(this.x, this.z);
     if (g === -Infinity) return;
-    if (g >= this.feet - 0.02) { this.feet += (g - this.feet) * Math.min(1, dt * 14); this.vy = 0; }
+    // 점프: 땅에 서 있을 때만. 오르는 동안 머리 위가 막히면 멈춘다
+    if (this.jump) { this.jump = false; if (this.vy === 0 && Math.abs(this.feet - g) < 0.05) this.vy = this.JUMP; }
+    if (this.vy > 0) {
+      this.vy -= 9.8 * dt; const next = this.feet + this.vy * dt;
+      const bump = this.heightsAt(this.x, this.z).some((h) => h.y > next + this.STEP && h.y - h.thick < next + 1.75);
+      if (bump) this.vy = 0; else this.feet = next;
+      if (this.vy === 0) this.vy = -0.01;
+    }
+    else if (g >= this.feet - 0.02) { this.feet += (g - this.feet) * Math.min(1, dt * 14); this.vy = 0; }
     else { this.vy -= 9.8 * dt; this.feet = Math.max(g, this.feet + this.vy * dt); if (this.feet === g) this.vy = 0; }
   }
 }
