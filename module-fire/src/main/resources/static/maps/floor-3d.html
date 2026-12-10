@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>3D 도면 - 소화기 위치</title>
+  <title>3D 도면 · 길 안내</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="/css/floor-3d.css?v=20261210-nav1">
+  <link rel="stylesheet" href="/css/floor-3d.css?v=20261210-walk1">
   <!-- Three.js (WebGL) — 다른 소방 화면과 같이 jsDelivr CDN 에서 읽는다 -->
   <script type="importmap">
   {
@@ -24,9 +24,11 @@
       <span id="titleBuilding">건물을 불러오는 중…</span>
     </div>
     <div class="f3d-top-actions">
+      <button id="btnWalk" class="f3d-btn active" type="button">건물 안 걷기</button>
+      <button id="btnOverview" class="f3d-btn" type="button">위에서 보기</button>
       <button id="btnAdd" class="f3d-btn f3d-btn-primary" type="button" hidden>소화기 추가</button>
       <a id="btnEditor" class="f3d-btn" href="/maps/nav-editor.html">모델 편집</a>
-      <button id="btnResetView" class="f3d-btn" type="button">시점 초기화</button>
+      <button id="btnResetView" class="f3d-btn" type="button">처음 자리로</button>
       <a id="btn2d" class="f3d-btn" href="/maps/floor.html">2D 도면</a>
     </div>
   </header>
@@ -55,18 +57,19 @@
       </section>
 
       <section id="stairCard" class="f3d-card" hidden>
-        <div class="f3d-card-head"><span>계단 올라가 보기 (1인칭)</span></div>
+        <div class="f3d-card-head"><span>계단 앞으로 가기</span></div>
         <div id="stairButtons" class="f3d-stair-list"></div>
-        <p class="f3d-note">사람 눈높이(1.6 m)로 계단을 한 단씩 따라 올라갑니다. [Esc] 나가기</p>
+        <p class="f3d-note">계단 앞으로 옮겨 줍니다. 그다음은 직접 걸어서 한 단씩 오르세요.</p>
       </section>
 
       <section class="f3d-card">
         <div class="f3d-card-head"><span>보기 설정</span></div>
         <label class="f3d-check"><input id="optWalls" type="checkbox" checked> 벽 보이기</label>
-        <label class="f3d-check"><input id="optFullWalls" type="checkbox"> 벽 전체 높이 (끄면 1.3 m 로 잘라 위에서 보기 쉽게)</label>
+        <label class="f3d-check"><input id="optFullWalls" type="checkbox"> 위에서 볼 때 벽 전체 높이</label>
         <label class="f3d-check"><input id="optHydrants" type="checkbox"> 소화전도 표시</label>
         <label class="f3d-check"><input id="optLabels" type="checkbox" checked> 층·방 이름 표시</label>
-        <label class="f3d-range">층 벌리기 <input id="optGap" type="range" min="0" max="20" step="0.5" value="4"></label>
+        <label class="f3d-check"><input id="optPlanFloor" type="checkbox"> 바닥에 평면도 깔기 (건물 안)</label>
+        <label class="f3d-range">층 벌리기(위에서) <input id="optGap" type="range" min="0" max="20" step="0.5" value="4"></label>
         <label class="f3d-range">소화기 크기 <input id="optSize" type="range" min="0.6" max="3" step="0.1" value="1.4"></label>
         <p id="modelNote" class="f3d-note" hidden></p>
       </section>
@@ -100,16 +103,19 @@
         </div>
       </div>
 
-      <!-- 1인칭 걷기 -->
-      <div id="walkPanel" class="f3d-walk" hidden>
-        <strong id="walkTitle"></strong>
-        <div class="f3d-walk-bar"><i id="walkProgress"></i></div>
-        <div class="f3d-info-actions">
-          <button id="walkBack" class="f3d-btn" type="button">◀ 뒤로</button>
-          <button id="walkPause" class="f3d-btn f3d-btn-primary" type="button">멈춤</button>
-          <button id="walkExit" class="f3d-btn" type="button">나가기 (Esc)</button>
+      <!-- 건물 안 걷기 -->
+      <div id="walkHud" class="f3d-hud">
+        <div class="f3d-hud-help"><b id="hudFloor"></b><span class="f3d-keys">W·A·S·D / 방향키 이동 · ←→ 돌기 · 마우스 끌어 둘러보기 · Shift 달리기</span></div>
+        <div class="f3d-mini">
+          <div class="f3d-mini-head">
+            <button id="btnFloorDown" class="f3d-btn" type="button" title="아래층으로">▼ 아래층</button>
+            <button id="btnFloorUp" class="f3d-btn" type="button" title="위층으로">▲ 위층</button>
+            <button id="btnMiniToggle" class="f3d-btn" type="button" title="지도 접기·펴기">지도</button>
+          </div>
+          <div id="minimapWrap"><canvas id="minimap" width="220" height="140" title="누르면 그 자리로 이동"></canvas></div>
         </div>
       </div>
+      <div id="joy" class="f3d-joy" hidden><div id="joyKnob" class="f3d-joy-knob"></div></div>
     </main>
   </div>
 </div>
@@ -118,6 +124,6 @@
 <script src="/js/extinguisher-modal-host.js"></script>
 <script src="/js/csrf.js"></script>
 <script src="/js/nav-geom.js?v=20261210-ed1"></script>
-<script type="module" src="/js/floor-3d.js?v=20261210-nav2"></script>
+<script type="module" src="/js/floor-3d.js?v=20261210-walk3"></script>
 </body>
 </html>

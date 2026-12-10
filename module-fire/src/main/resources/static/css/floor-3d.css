@@ -90,3 +90,22 @@ body { font-family: 'Pretendard Variable', Pretendard, system-ui, sans-serif; co
 .f3d-walk { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(460px, calc(100% - 24px)); padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .96); box-shadow: 0 12px 30px rgba(0,0,0,.35); }
 .f3d-walk-bar { height: 6px; margin: 8px 0 2px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
 .f3d-walk-bar i { display: block; height: 100%; width: 0; background: #2563eb; }
+
+/* 건물 안 걷기 */
+.f3d-hud { position: absolute; inset: 0; pointer-events: none; }
+.f3d-hud[hidden] { display: none; }
+.f3d-hud-help { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: 10px; background: rgba(15, 23, 42, .72); color: #f1f5f9; }
+.f3d-hud-help b { font-size: 14px; }
+.f3d-keys { font-size: 12px; color: #cbd5e1; }
+.f3d-mini { position: absolute; right: 12px; bottom: 12px; pointer-events: auto; background: rgba(255,255,255,.95); border-radius: 12px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.f3d-mini-head { display: flex; gap: 6px; margin-bottom: 6px; }
+.f3d-mini-head .f3d-btn { height: 28px; padding: 0 8px; font-size: 12px; }
+#minimap { display: block; width: 220px; border-radius: 6px; cursor: crosshair; }
+.f3d-ext-tag i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.f3d-joy { position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%; background: rgba(15, 23, 42, .25); border: 2px solid rgba(255,255,255,.6); touch-action: none; }
+.f3d-joy-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.9); transform: translate(-50%, -50%); box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.f3d-viewport:focus { outline: none; }
+@media (max-width: 900px) {
+  .f3d-keys { display: none; }
+  #minimap { width: 160px; }
+}

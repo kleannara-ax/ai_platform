@@ -62,6 +62,10 @@
     .draft { stroke:#38bdf8; stroke-dasharray:3 2; }
     .ext { fill:#ef4444; stroke:#fff; }
     .rubber { stroke:#f43f5e; stroke-dasharray:4 3; fill:none; }
+    .handle { fill:#fff; stroke:#94a3b8; }
+    .handle.live { stroke:#f43f5e; }
+    .guide { stroke:#ec4899; stroke-dasharray:6 4; pointer-events:none; }
+    .marquee { fill:rgba(59,130,246,.12); stroke:#3b82f6; stroke-dasharray:5 3; }
   </style>
 </head>
 <body>
@@ -77,14 +81,16 @@
   </header>
   <div class="body">
     <nav class="tools" aria-label="그리기 도구">
-      <button class="btn" data-tool="select" type="button">선택·이동</button>
+      <button class="btn" data-tool="select" type="button" title="눌러 선택 · 빈 곳을 끌어 네모 선택 (V)">선택 (V)</button>
+      <button class="btn" data-tool="move" type="button" title="끌어 옮기기 · □ 손잡이로 늘이기 (M)">이동 (M)</button>
       <button class="btn" data-tool="wall" type="button">벽</button>
       <button class="btn" data-tool="door" type="button">문</button>
       <button class="btn" data-tool="room" type="button">방</button>
       <button class="btn" data-tool="stair" type="button">계단</button>
       <button class="btn" data-tool="path" type="button">통로</button>
       <hr>
-      <button id="btnDraft" class="btn" type="button" title="평면도의 굵은 선을 읽어 벽 초안을 깐다">벽 초안</button>
+      <button id="btnDraft" class="btn" type="button" title="이 층의 벽·문을 지우고 평면도의 선을 읽어 다시 그린다">평면도에서 벽 읽기</button>
+      <button id="btnCleanup" class="btn" type="button" title="끊긴 벽을 잇고, 모서리를 맞추고, 문 폭만큼 빈 곳은 문으로">벽 정리</button>
       <button id="btnFit" class="btn" type="button">화면 맞춤</button>
       <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input id="optPlan" type="checkbox" checked> 평면도</label>
       <label style="display:flex;gap:6px;align-items:center;font-weight:700"><input id="optExt" type="checkbox" checked> 소화기</label>
@@ -99,7 +105,7 @@
         <h3>층 설정 (실제 크기)</h3>
         <div class="row"><label for="fWidth">가로(m)</label><input id="fWidth" type="number" step="0.1" min="1"></div>
         <div class="row"><label for="fDepth">세로(m)</label><input id="fDepth" type="number" step="0.1" min="1"></div>
-        <div class="row"><label for="fHeight">층고(m)</label><input id="fHeight" type="number" step="0.05" min="2"></div>
+        <div class="row"><label for="fHeight">층고(m)</label><input id="fHeight" type="number" step="0.05" min="2" placeholder="3"></div>
         <div class="row"><label for="fElev">바닥 높이(m)</label><input id="fElev" type="number" step="0.05"></div>
         <p class="note">가로·세로는 이 층 평면도 이미지 전체가 실제로 몇 m 인지입니다. 평면도가 실제 비율과 달라도 이 값에 맞춰 늘이고 줄입니다. 소화기 좌표(%)는 바뀌지 않습니다.</p>
       </section>
@@ -121,7 +127,7 @@
   </div>
 </div>
 <script src="/js/csrf.js"></script>
-<script src="/js/nav-geom.js?v=20261210-ed1"></script>
-<script src="/js/nav-editor.js?v=20261210-ed1"></script>
+<script src="/js/nav-geom.js?v=20261210-ed2"></script>
+<script src="/js/nav-editor.js?v=20261210-ed8"></script>
 </body>
 </html>
