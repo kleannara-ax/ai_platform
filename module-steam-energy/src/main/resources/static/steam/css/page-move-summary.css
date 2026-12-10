@@ -1,29 +1,66 @@
 /* ============================================================
-   page-move-summary.css — 운영 최적화 › 연료비 요약 (energy-move-summary.html)
+   page-move-summary.css — 연료비 요약 두 화면이 같이 쓴다
+     · 운영 최적화 › 연료비 요약   (energy-move-summary.html, data-page="move-summary", 묶음 클래스 ms-g-*)
+     · 에너지 회계비용 › 연료비 요약 (energy-fuel-summary.html, data-page="fuel-summary", 묶음 클래스 efs-g-*)
    배치 · 카드 · 표 기본 모양은 page-move-plan.css (data-page-kind="move-plan") 를 그대로 쓴다.
    여기서는 비교 월 / 당월 / 증감 묶음의 바탕색과 음수 글자색만 정한다.
    ============================================================ */
-body[data-page="move-summary"] .landing-filter-box + .landing-filter-box { margin-left:8px; }
-body[data-page="move-summary"] select:disabled { opacity:.55; }
+body:is([data-page="move-summary"], [data-page="fuel-summary"]) .landing-filter-box + .landing-filter-box { margin-left:8px; }
+body:is([data-page="move-summary"], [data-page="fuel-summary"]) select:disabled { opacity:.55; }
 
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table { width:max-content; min-width:100%; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td { text-align:right; padding-right:9px !important; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody th { text-align:left; padding-left:10px !important; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody th.ms-group { text-align:center; padding-left:6px !important; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table { width:max-content; min-width:100%; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td { text-align:right; padding-right:9px !important; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody th { text-align:left; padding-left:10px !important; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody th.ms-group { text-align:center; padding-left:6px !important; }
 /* 묶음 머리글 — 비교 월(회색) · 당월(파랑) · 증감/효과(노랑) · 참고(연회색) */
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-cmp { background:#e9edf2 !important; color:#3a4b5a; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-cur { background:#d6e8fb !important; color:#123d6b; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-eff { background:#fdf0cf !important; color:#6b4a00; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table thead th.ms-g-ref { background:#f1f3f5 !important; color:#5b6b78; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-cmp { background:#f7f9fb !important; color:#4a5b69; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-cur { background:#f3f8ff !important; color:#143a55; font-weight:600; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-eff { background:#fffbf0 !important; color:#143a55; font-weight:600; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-g-ref { background:#fafbfc !important; color:#5b6b78; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-neg { color:#c0392b; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody td.ms-none { color:#a3b1bd; font-weight:400; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table thead th.ms-g-cmp { background:#e9edf2 !important; color:#3a4b5a; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table thead th.ms-g-cur { background:#d6e8fb !important; color:#123d6b; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table thead th.ms-g-eff { background:#fdf0cf !important; color:#6b4a00; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table thead th.ms-g-ref { background:#f1f3f5 !important; color:#5b6b78; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td.ms-g-cmp { background:#f7f9fb !important; color:#4a5b69; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td.ms-g-cur { background:#f3f8ff !important; color:#143a55; font-weight:600; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td.ms-g-eff { background:#fffbf0 !important; color:#143a55; font-weight:600; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td.ms-g-ref { background:#fafbfc !important; color:#5b6b78; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td.ms-neg { color:#c0392b; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td.ms-none { color:#a3b1bd; font-weight:400; }
 /* 묶음 사이 굵은 세로선 */
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table :is(th, td).ms-edge { border-left:2px solid #b9c9d8 !important; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table :is(th, td).ms-edge { border-left:2px solid #b9c9d8 !important; }
 /* 소계 · 합계 줄은 묶음 바탕색보다 합계 줄 색이 먼저다 */
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody tr.summary-row > td { background:var(--stu-sum, #e8f4ec) !important; color:var(--stu-sum-text, #1f4d38); font-weight:700; }
-body.landing-body:not(#_)[data-page="move-summary"] table.ms-table tbody tr.summary-row > td.ms-neg { color:#c0392b; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody tr.summary-row > td { background:var(--stu-sum, #e8f4ec) !important; color:var(--stu-sum-text, #1f4d38); font-weight:700; }
+body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody tr.summary-row > td.ms-neg { color:#c0392b; }
 .ms-note { margin:8px 2px 0; font-size:12px; line-height:1.55; color:#6b7f90; }
+
+/* ── 에너지 회계비용 › 연료비 요약 (efs-g-*) — 같은 묶음 색을 쓴다 ──
+   전월 · 계획 = 비교(회색), 당월 · 실적 = 당월(파랑), 증감 · 효과 = 노랑, 참고 = 연회색 */
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table thead th:is(.efs-g-prev, .efs-g-plan) { background:#e9edf2 !important; color:#3a4b5a; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table thead th:is(.efs-g-curr, .efs-g-act) { background:#d6e8fb !important; color:#123d6b; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table thead th:is(.efs-g-change, .efs-g-eff) { background:#fdf0cf !important; color:#6b4a00; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table thead th.efs-g-ref { background:#f1f3f5 !important; color:#5b6b78; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table tbody td:is(.efs-g-prev, .efs-g-plan) { background:#f7f9fb !important; color:#4a5b69; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table tbody td:is(.efs-g-curr, .efs-g-act) { background:#f3f8ff !important; color:#143a55; font-weight:600; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table tbody td:is(.efs-g-change, .efs-g-eff) { background:#fffbf0 !important; color:#143a55; font-weight:600; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table tbody td.efs-g-ref { background:#fafbfc !important; color:#5b6b78; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table tbody tr.summary-row > td { background:var(--stu-sum, #e8f4ec) !important; color:var(--stu-sum-text, #1f4d38); font-weight:700; }
+/* 묶음 사이 굵은 세로선 — 앞 칸과 묶음이 바뀌는 곳 */
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table :is(
+  :not(.efs-g-prev) + .efs-g-prev, :not(.efs-g-curr) + .efs-g-curr, :not(.efs-g-change) + .efs-g-change,
+  :not(.efs-g-eff) + .efs-g-eff, :not(.efs-g-ref) + .efs-g-ref, :not(.efs-g-plan) + .efs-g-plan, :not(.efs-g-act) + .efs-g-act,
+  :is(.efs-g-prev, .efs-g-curr, .efs-g-change, .efs-g-eff, .efs-g-ref, .efs-g-plan, .efs-g-act):first-child) { border-left:2px solid #b9c9d8 !important; }
+/* 계산 칸 글자는 묶음 색을 따르고, 음수만 빨강 */
+body[data-page="fuel-summary"] .efs-calc { color:inherit; }
+body[data-page="fuel-summary"] .efs-calc.neg { color:#c0392b; }
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table tbody td.ms-none { color:#a3b1bd; font-weight:400; }
+/* 직접 입력 칸 — 평소에는 숫자처럼, 올리면 테두리, 누르면 흰 바탕 */
+body[data-page="fuel-summary"] .efs-input {
+  width:92px; box-sizing:border-box; border:1px solid transparent; border-radius:6px;
+  padding:2px 4px; background:transparent; color:inherit; font:inherit; text-align:right; outline:none;
+}
+body[data-page="fuel-summary"] .efs-input:hover { border-color:#b9cde0; background:#fff; }
+body[data-page="fuel-summary"] .efs-input:focus { background:#fff; border-color:#3d7fc1; box-shadow:0 0 0 2px rgba(61,127,193,.18); }
+/* 열 묶음 보기 버튼(전월/당월 비교 · 증감 · 참고 · 전체) */
+body[data-page="fuel-summary"] .energy-tab-bar { margin:0 0 10px; }
+body[data-page="fuel-summary"] .efs-excel-btn { background:#fff !important; color:#1f4f82 !important; border:1px solid #c9dcec !important; }
+body[data-page="fuel-summary"] .efs-excel-btn:hover { background:#eff5fb !important; }
+body[data-page="fuel-summary"] .efs-excel-btn i { margin-right:4px; font-size:12px; }
+/* 표 안 입력 칸은 공통 규칙(width:100%)이 먼저 잡혀 열이 넓어진다 — 이 화면은 숫자 너비로 고정 */
+body.landing-body:not(#_)[data-page="fuel-summary"] table.efs-table tbody td > input.efs-input { width:92px !important; min-width:0 !important; }
