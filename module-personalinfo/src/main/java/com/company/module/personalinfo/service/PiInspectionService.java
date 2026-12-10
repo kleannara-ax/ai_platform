@@ -60,15 +60,55 @@ public class PiInspectionService {
                 .stream().map(InspectionResponse::from).toList();
     }
 
+    @Transactional
     public InspectionResponse getDetail(Long inspectionId) {
         PiInspection inspection = findActive(inspectionId);
         PiContract c = findContract(inspection.getContractId());
         accessLog.record(com.company.module.personalinfo.entity.AccessActionType.VIEW_INSPECTION, c, inspectionId,
                 inspection.getInspectionType().getLabel() + " " + inspection.getInspectionDate());
-        List<InspectionItemResponse> items = itemRepository
-                .findByInspectionIdAndDeletedYnOrderBySortOrderAsc(inspectionId, N)
-                .stream().map(InspectionItemResponse::from).toList();
+        List<PiInspectionItem> rows = itemRepository.findByInspectionIdAndDeletedYnOrderBySortOrderAsc(inspectionId, N);
+        recheckSystemOwned(inspection, rows, c);
+        List<InspectionItemResponse> items = rows.stream().map(InspectionItemResponse::from).toList();
         return InspectionResponse.of(inspection, items, null);
+    }
+
+    /**
+     * 업로드 당시 보유여부를 인식하지 못해 2번 시트 항목이 집계된 정기 점검을, 원본 파일을 다시 읽어 '미보유'면 보정한다.
+     * (협력사마다 보유여부 위치·표기가 달라 생긴 이전 점검용. 항목은 지우지 않고 집계에서만 뺀다)
+     */
+    private void recheckSystemOwned(PiInspection inspection, List<PiInspectionItem> rows, PiContract contract) {
+        if (inspection.getInspectionType() != InspectionType.REGULAR || "N".equals(inspection.getSystemOwnedYn())
+                || !StringUtils.hasText(inspection.getStoredPath())
+                || rows.stream().noneMatch(r -> r.getSheetType() == com.company.module.personalinfo.entity.ChecklistSheetType.SYSTEM)) {
+            return;
+        }
+        String owned;
+        try {
+            owned = parser.detectSystemOwned(new java.io.ByteArrayInputStream(storage.read(inspection.getStoredPath())));
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (!"N".equals(owned)) {
+            return;
+        }
+        int y = 0, n = 0, na = 0, blank = 0, total = 0;
+        for (PiInspectionItem it : rows) {
+            if (it.getSheetType() == com.company.module.personalinfo.entity.ChecklistSheetType.SYSTEM) {
+                continue;
+            }
+            total++;
+            String ev = it.getEvaluation();
+            if (ev == null) blank++;
+            else if ("Y".equals(ev)) y++;
+            else if ("N".equals(ev)) n++;
+            else na++;
+        }
+        com.company.module.personalinfo.entity.InspectionResult result = n > 0
+                ? com.company.module.personalinfo.entity.InspectionResult.NEED_ACTION
+                : (blank > 0 ? com.company.module.personalinfo.entity.InspectionResult.INCOMPLETE
+                        : com.company.module.personalinfo.entity.InspectionResult.PASS);
+        inspection.markSystemNotOwned(total, y, n, na, blank, result);
+        refreshLatest(contract, null);
     }
 
     @Transactional

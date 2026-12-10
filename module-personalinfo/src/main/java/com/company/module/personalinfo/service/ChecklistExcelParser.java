@@ -80,7 +80,7 @@ public class ChecklistExcelParser {
                 warnings.add("'1. 관리체계' 시트가 없어 관리체계 항목은 집계하지 않았습니다.");
             }
             if (s2 != null) {
-                String owned = labelValue(s2, "보유여부");
+                String owned = ownedValue(s2);
                 String ownedYn = normalizeOwned(owned);
                 meta.systemOwnedYn(ownedYn);
                 meta.systemName(labelValue(s2, "시스템명"));
@@ -263,6 +263,55 @@ public class ChecklistExcelParser {
         return null;
     }
 
+    /**
+     * '2. 개인정보처리시스템' 시트의 보유여부 값.
+     * 협력사 작성본마다 위치·표기가 달라 넓게 찾는다:
+     *   - 라벨: "보유여부", "보유 여부", "*보유여부", "보유여부:" 등 (공백 무시, 포함 여부로 판단)
+     *   - 값: 라벨 오른쪽 6칸(병합 셀 포함) 또는 라벨 칸 안의 "보유여부: 미보유"
+     *   - 그래도 없으면 상단 20행 안에 '미보유'만 적힌 칸이 있으면 미보유로 본다
+     */
+    private String ownedValue(Sheet sheet) {
+        int last = Math.min(sheet.getLastRowNum(), 20);
+        for (int r = 0; r <= last; r++) {
+            Row row = sheet.getRow(r);
+            if (row == null) {
+                continue;
+            }
+            for (int c = 0; c < Math.max(row.getLastCellNum(), 0); c++) {
+                String label = PiExcelSupport.rawText(sheet, r, c).replaceAll("[\\s\\u00A0\\u3000]+", "");
+                int at = label.indexOf("보유여부");
+                if (at < 0 || label.length() > 30) {
+                    continue;
+                }
+                String inline = label.substring(at + 4).replaceFirst("^[:：\\-=]+", "");
+                if (normalizeOwned(inline) != null) {
+                    return inline;
+                }
+                for (int cc = c + 1; cc <= c + 6; cc++) {
+                    String v = PiExcelSupport.text(sheet, r, cc);
+                    if (!v.isBlank() && !v.replaceAll("[\\s\\u00A0\\u3000]+", "").contains("보유여부")) {
+                        return PiExcelSupport.truncate(v, 500);
+                    }
+                }
+            }
+        }
+        for (int r = 0; r <= last; r++) {
+            Row row = sheet.getRow(r);
+            if (row == null) {
+                continue;
+            }
+            for (int c = 0; c < Math.max(row.getLastCellNum(), 0); c++) {
+                String raw = PiExcelSupport.rawText(sheet, r, c);
+                String v = raw.replaceAll("[\\s\\u00A0\\u3000]+", "");
+                if (v.equals("미보유") || v.equals("미보유함") || v.equals("해당없음(미보유)")
+                        || (v.length() <= 12 && "N".equals(normalizeOwned(raw)) && v.contains("미보유"))) {
+                    return v;
+                }
+            }
+        }
+        return null;
+    }
+
     private LocalDate labelDate(Sheet sheet, String label) {
         int[] pos = findLabel(sheet, label);
         if (pos == null) {
@@ -317,16 +366,41 @@ public class ChecklistExcelParser {
         return null;
     }
 
-    private static String normalizeOwned(String raw) {
-        String v = PiExcelSupport.compact(raw);
+    /**
+     * 보유여부 값을 Y(보유) / N(미보유) / null(판단 불가) 로.
+     * "미 보유", "미보유", "없음", "해당없음", "무", "N", 체크 표기("□ 보유 ■ 미보유", "☑미보유") 를 인식한다.
+     */
+    static String normalizeOwned(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String v = raw.replaceAll("[\\s\\u00A0\\u3000]+", "");
         if (v.isEmpty()) {
             return null;
         }
-        // "미 보유" / "미보유" / "없음" / "해당없음" / "무" / N → 미보유 (공백은 compact 로 제거됨)
+        // 체크 표기: 표시된 쪽을 따른다
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[■☑✔✓●▣Vv]+(미보유|보유)").matcher(v);
+        if (m.find()) {
+            return m.group(1).startsWith("미") ? "N" : "Y";
+        }
+        if (v.contains("미보유")) {
+            // "□보유□미보유" 처럼 둘 다 적힌 빈 선택지는 판단 불가
+            return v.replace("미보유", "").contains("보유") ? null : "N";
+        }
         if (v.startsWith("미") || v.equalsIgnoreCase("N") || v.contains("없음") || v.equals("무")) {
             return "N";
         }
         return v.startsWith("보유") || v.equalsIgnoreCase("Y") ? "Y" : null;
+    }
+
+    /** 저장된 체크리스트 원본에서 '2. 개인정보처리시스템' 보유여부만 다시 읽는다 (Y/N/null) */
+    public String detectSystemOwned(InputStream in) {
+        try (Workbook wb = WorkbookFactory.create(in)) {
+            Sheet s2 = findSheets(wb).get(ChecklistSheetType.SYSTEM);
+            return s2 == null ? null : normalizeOwned(ownedValue(s2));
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     private static boolean isBlankOrPlaceholder(String s) {
