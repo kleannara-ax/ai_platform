@@ -1,8 +1,12 @@
 package com.company.module.dailyreport.repository;
 
 import com.company.module.dailyreport.entity.DailyReportRemark;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,4 +45,28 @@ public interface DailyReportRemarkRepository extends JpaRepository<DailyReportRe
      */
     Optional<DailyReportRemark> findByDailyReport_ReportIdAndTableCodeAndCategory(
             Long reportId, String tableCode, String category);
+
+    /**
+     * ★★ 2026-12 추가 — "저장 이력 없음" 개선: 현재 행이 이어받기 상태
+     * (CREATED_BY가 null)일 때, 같은 tableCode+category로 과거 날짜 중
+     * CREATED_BY가 실제로 채워진(=사람이 직접 저장한) 가장 최근 조상 행을
+     * 찾는다. 이어받기 체인은 그 조상 행의 content가 그대로 복사되어 내려온
+     * 것이므로, 조상 행의 CREATED_BY/UPDATED_BY/CREATED_AT/UPDATED_AT이
+     * "실제로 이 내용이 마지막으로 사람 손을 탄 시점"이다.
+     *
+     * - beforeDate(현재 조회 중인 리포트의 날짜)보다 과거 날짜 중에서만 찾는다
+     *   (이어받기는 항상 과거 → 현재 방향으로만 전파되므로).
+     * - CREATED_BY IS NOT NULL 조건으로 "사람이 직접 입력한 행"만 후보로 삼는다.
+     * - 날짜 내림차순으로 가장 가까운(최근) 1건만 필요하므로 Pageable로 LIMIT 1.
+     */
+    @Query("SELECT r FROM DailyReportRemark r " +
+           "WHERE r.tableCode = :tableCode AND r.category = :category " +
+           "AND r.createdBy IS NOT NULL " +
+           "AND r.dailyReport.reportDate < :beforeDate " +
+           "ORDER BY r.dailyReport.reportDate DESC")
+    List<DailyReportRemark> findLastDirectlySavedAncestor(
+            @Param("tableCode") String tableCode,
+            @Param("category") String category,
+            @Param("beforeDate") LocalDate beforeDate,
+            Pageable pageable);
 }
