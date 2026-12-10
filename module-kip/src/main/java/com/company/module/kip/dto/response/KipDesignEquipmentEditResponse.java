@@ -16,7 +16,13 @@ public class KipDesignEquipmentEditResponse {
     private String editItemNo;
     private String editCapacity;
     private String editCount;
+    private String editWwCode;
+    private String editWasteCode;
+    private String editNoiseCode;
+    private String editAirCode;
     private Long requestId;
+    private String noBalanceYn;
+    private String closedYn;
 
     public static KipDesignEquipmentEditResponse from(KipDesignEquipmentEdit e) {
         return KipDesignEquipmentEditResponse.builder()
@@ -26,7 +32,13 @@ public class KipDesignEquipmentEditResponse {
                 .editItemNo(e.getEditItemNo())
                 .editCapacity(e.getEditCapacity())
                 .editCount(e.getEditCount())
+                .editWwCode(e.getEditWwCode())
+                .editWasteCode(e.getEditWasteCode())
+                .editNoiseCode(e.getEditNoiseCode())
+                .editAirCode(e.getEditAirCode())
                 .requestId(e.getRequestId())
+                .noBalanceYn(e.getNoBalanceYn())
+                .closedYn(e.getClosedYn())
                 .build();
     }
 }

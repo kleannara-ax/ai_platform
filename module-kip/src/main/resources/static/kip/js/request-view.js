@@ -74,25 +74,25 @@
     out += '<table class="check"><thead><tr><th>제목</th><th>상태</th><th>내용</th><th>수정한 때</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
         var what = [r.addEquipment.length ? '설비 추가 ' + r.addEquipment.length : '', r.addPipes.length ? '배관 추가 ' + r.addPipes.length : '',
-          r.removeEquipment.length ? '설비 제거 ' + r.removeEquipment.length : '', r.removePipes.length ? '배관 제거 ' + r.removePipes.length : '',
+          r.removeEquipment.length ? '설비 폐쇄 ' + r.removeEquipment.length : '', r.removePipes.length ? '배관 제거 ' + r.removePipes.length : '',
           Object.keys(r.fixed).length ? '고정 ' + Object.keys(r.fixed).length : '', Object.keys(r.editEquipment || {}).length ? '설비 정보 수정 ' + Object.keys(r.editEquipment).length : ''].filter(Boolean).join(' · ') || '(내용 없음)';
         return '<tr class="' + (r.uid === ui.open ? 'on' : '') + '"><td>' + esc(r.title || '(제목 없음)') + '</td>' +
           '<td>' + (r.status === 'confirmed' ? '<span class="pill ok">확정</span>' : '<span class="pill warn">초안</span>') + '</td>' +
           '<td>' + esc(what) + '</td><td>' + esc((r.confirmedAt || r.updatedAt).slice(0, 16).replace('T', ' ')) + '</td>' +
           '<td><button class="small" data-act="rq-open" data-uid="' + esc(r.uid) + '">' + (r.uid === ui.open ? '닫기' : '열기') + '</button>' +
-          (r.status === 'draft' ? ' <button class="small danger" data-act="rq-del-row" data-uid="' + esc(r.uid) + '" title="이 요청에 담긴 변경 내용(설비·배관·유량 지정)을 한 번에 지웁니다">삭제</button>' : '') + '</td></tr>';
+          ' <button class="small danger" data-act="rq-del-row" data-uid="' + esc(r.uid) + '" title="' + (r.status === 'draft' ? '이 요청에 담긴 변경 내용(설비·배관·유량 지정)을 한 번에 지웁니다' : '확정된 요청을 지우고, 확정 설계에서 이 요청이 바꾼 부분을 되돌립니다') + '">삭제</button></td></tr>';
       }).join('') : '<tr><td colspan="5" class="empty">변경 요청이 없습니다. 왼쪽에서 시트를 고르면 시작됩니다.</td></tr>') + '</tbody></table>';
 
-    if (!req) return out + '<div class="rq-steps"><button class="rq-search" data-act="ee-search" title="기존 설비를 찾아 기본정보와 연결 배관을 고칩니다">검색/수정</button></div><p class="empty">왼쪽 목록에서 <b>공정·시트</b>를 고르면 그 시트가 엑셀 배치 그대로 나오고, 거기서 설비를 추가할 수 있습니다. 저장된 요청은 위 표의 <b>열기</b>로 다시 엽니다.</p>';
+    if (!req) return out + '<div class="rq-steps">' + KIP.sheetEditor.findHtml(ui) + '</div><p class="empty">왼쪽 목록에서 <b>공정·시트</b>를 고르면 그 시트가 엑셀 배치 그대로 나오고, 거기서 설비를 추가할 수 있습니다. 저장된 요청은 위 표의 <b>열기</b>로 다시 엽니다.</p>';
     // 확정된 요청을 열어 둔 화면에서도 새 변경을 어디서 시작하는지 보이게 한다(사용자 요구 2026-12-10)
-    if (req.status === 'confirmed') return out + '<div class="rq-steps"><button class="rq-search" data-act="ee-search" title="기존 설비를 찾아 기본정보와 연결 배관을 고칩니다">검색/수정</button></div>' +
+    if (req.status === 'confirmed') return out + '<div class="rq-steps">' + KIP.sheetEditor.findHtml(ui) + '</div>' +
       '<p class="note">새 변경을 시작하려면 왼쪽 목록에서 <b>공정·시트</b>를 고르세요. 그 시트가 엑셀 배치 그대로 나오고, 거기서 설비를 추가할 수 있습니다.</p>' + confirmedHtml(req);
 
     repairVia(req, b);
     var result = KIP.redistribute.compute(b, req);
     var steps =[['place', '① 설비 배치'], ['review', '② 변경안 흐름도 · 확정']];
-    out += '<div class="rq-steps">' + steps.map(function (s) { return '<button data-act="rq-step" data-step="' + s[0] + '" class="' + (ui.step === s[0] ? 'on' : '') + '">' + s[1] + '</button>'; }).join('<i>→</i>') + ' <button class="rq-search" data-act="ee-search" title="기존 설비를 찾아 기본정보와 연결 배관을 고칩니다">검색/수정</button></div>';
-    if (ui.step === 'place') return out + KIP.sheetEditor.html(req, b, ui);
+    out += '<div class="rq-steps">' + steps.map(function (s) { return '<button data-act="rq-step" data-step="' + s[0] + '" class="' + (ui.step === s[0] ? 'on' : '') + '">' + s[1] + '</button>'; }).join('<i>→</i>') + '' + (ui.step === 'place' ? '' : ' ' + KIP.sheetEditor.findHtml(ui)) + '</div>';
+    if (ui.step === 'place') return out + KIP.sheetEditor.html(req, b, ui, result);
     var sheets = [];
     if (project().flowsheets) project().flowsheets.files.forEach(function (f) { f.sheets.forEach(function (s) { sheets.push(s.name); }); });
 
@@ -164,7 +164,7 @@
     function chip(text, act, attr) { return '<span class="chip">' + esc(text) + ' <button data-act="' + act + '" ' + attr + '>✕</button></span>'; }
     var byKey = {};
     b.pipes.forEach(function (x) { byKey[x.key] = x; });
-    out += '<h4>③ 제거 · 고정 · 총량 유지</h4>' +
+    out += '<h4>③ 폐쇄 · 고정 · 총량 유지</h4>' +
       '<div class="rq-row"><label>설비 번호 <input id="rqPickNode" value="' + esc(ui.pickNode) + '" list="rqSug" data-sug="1" autocomplete="off" placeholder="예: C-PW12010" size="14"></label>' +
       (ui.pickNode && !b.nodes[ui.pickNode] ? ' <span class="bad">공정도에 없는 번호입니다</span>' : '') +
       (ui.pickNode && b.nodes[ui.pickNode] ? ' <b>' + esc(b.nodes[ui.pickNode].name) + '</b> ' +
@@ -175,7 +175,7 @@
         '<label>고정 유량 <input id="rqFixValue" size="8" placeholder="수치"></label> <button class="small" data-act="fix-pipe">이 값으로 고정</button>' +
         '<em>수치 없는 (필요시) 배관에 유량을 배정할 때도 "고정"을 씁니다.</em></div>' : '') +
       '<div class="rq-row chips">' +
-      req.removeEquipment.map(function (id) { return chip('설비 제거: ' + id + (b.nodes[id] ? ' ' + b.nodes[id].name : ''), 'rm-eq-undo', 'data-id="' + esc(id) + '"'); }).join('') +
+      req.removeEquipment.map(function (id) { return chip('설비 폐쇄: ' + id + (b.nodes[id] ? ' ' + b.nodes[id].name : ''), 'rm-eq-undo', 'data-id="' + esc(id) + '"'); }).join('') +
       req.removePipes.map(function (k) { return chip('배관 제거: ' + (byKey[k] ? pipeText(byKey[k], b, true) : k), 'rm-pipe-undo', 'data-key="' + esc(k) + '"'); }).join('') +
       Object.keys(req.keep).map(function (id) {
         return (req.keep[id]['in'] ? chip('총유입 유지: ' + id, 'keep-undo', 'data-id="' + esc(id) + '" data-side="in"') : '') +
@@ -192,7 +192,7 @@
     var checks = result.issues.filter(function (x) { return x.level === 'check'; });
     var infos = result.issues.filter(function (x) { return x.level === 'info'; });
     var editCount = Object.keys(req.editEquipment || {}).length;
-    var hasContent = result.rows.length > 0 || editCount > 0;
+    var hasContent = result.rows.length > 0 || editCount > 0 || Object.keys(req.noBalance || {}).length > 0 || req.removeEquipment.length > 0;
     out += '<section class="block request"><h3>변경표 <small>배관 ' + result.rows.length + '개 · 설비 ' + result.nodes.length + '개</small> ' +
       (!hasContent ? '<span class="pill warn">내용 없음</span>' : errors.length ? '<span class="pill error">확정 불가 ' + errors.length + '</span>' : '<span class="pill ok">검증 통과</span>') +
       (checks.length ? ' <span class="pill warn">확인 ' + checks.length + '</span>' : '') + '</h3><div class="rq-body">' +
@@ -206,7 +206,7 @@
         result.rows.map(function (r) {
           var cls = r.isNew ? 'new' : r.removed ? 'gone' : '';
           var fixable = !r.isNew && !r.removed;
-          return '<tr class="' + cls + '"><td>' + esc(r.name) + (r.isNew ? ' <span class="pill new">신규</span>' : '') + (r.removed ? ' <span class="pill error">제거</span>' : '') +
+          return '<tr class="' + cls + '"><td>' + esc(r.name) + (r.isNew ? ' <span class="pill new">신규</span>' : '') + (r.removed ? ' <span class="pill error">폐쇄 · 0</span>' : '') +
             (r.isNew ? '' : '<br><small class="cellref">' + esc(r.key) + '</small>') + '</td>' +
             '<td class="num">' + (r.pipe.permit === null || r.pipe.permit === undefined ? (r.isNew ? '—' : '(필요시)') : fmt(r.pipe.permit)) + '</td>' +
             '<td class="num">' + (r.old === null ? (r.isNew ? '—' : '(필요시)') : fmt(r.old)) + '</td>' +
@@ -357,7 +357,9 @@
     if (act === 'rq-open') { ui.open = ui.open === btn.dataset.uid ? null : btn.dataset.uid; ui.extra = {}; ui.depth = 0; ui.scroll = [0, 0]; ui.step = 'place'; KIP.app.commit(); return true; }
     if (act === 'rq-del-row') {       // 표에서 바로 지우기(사용자 요구 2026-12-02): 초안에 담긴 변경 내용을 한 번에 삭제
       var target = changes().requests.filter(function (x) { return x.uid === btn.dataset.uid; })[0];
-      if (!target || target.status !== 'draft') return true;
+      if (!target) return true;
+      if (target.status === 'confirmed') { deleteConfirmed(target); return true; }
+      if (target.status !== 'draft') return true;
       if (!window.confirm('"' + (target.title || '(제목 없음)') + '" 요청의 변경 내용을 모두 삭제할까요?\n\n추가한 설비·배관과 유량 지정이 한 번에 지워지고 되돌릴 수 없습니다. 확정 설계와 인허가 기준은 바뀌지 않습니다.')) return true;
       changes().requests = changes().requests.filter(function (x) { return x !== target; });
       if (ui.open === target.uid) { ui.open = null; ui.temp = null; }
@@ -400,7 +402,7 @@
       if (!KIP.redistribute.confirm(project(), req, result)) { alert('확정하지 못했습니다.'); return true; }
       req.status = 'confirmed'; req.confirmedAt = new Date().toISOString();
       req.summary = {
-        rows: result.rows.map(function (r) { return { key: r.key, name: r.name + (r.isNew ? ' (신규)' : r.removed ? ' (제거)' : ''), old: r.old, now: r.now, diff: r.diff, rules: r.rules.concat(r.notes).join(', ') }; }),
+        rows: result.rows.map(function (r) { return { key: r.key, name: r.name + (r.isNew ? ' (신규)' : r.removed ? ' (폐쇄)' : ''), old: r.old, now: r.now, diff: r.diff, rules: r.rules.concat(r.notes).join(', ') }; }),
         checks: checks.map(function (x) { return x.text; })
       };
       KIP.app.commit(); return true;
@@ -408,6 +410,43 @@
     else return false;
     touch(req);
     return true;
+  }
+
+  /* ---------- 확정된 요청 삭제 (사용자 요구 2026-12-10) ----------
+   * 확정 설계는 확정된 요청들이 차례로 쌓여 만들어진다. 그래서 하나를 지우면 나머지 확정 요청만으로 확정 설계를 처음부터 다시 만든다.
+   * 다시 계산한 결과가 남은 요청에 기록된 변경표와 달라지면(= 지우려는 요청에 기대고 있으면) 삭제하지 않는다.
+   */
+  function sameSummary(req, result) {
+    var saved = (req.summary && req.summary.rows) || [], now = {};
+    function eq(a, b) { return a === null || a === undefined ? (b === null || b === undefined) : (b !== null && b !== undefined && Math.abs(a - b) < 1e-6); }
+    if (saved.length !== result.rows.length) return false;
+    result.rows.forEach(function (r) { now[r.key] = r; });
+    return saved.every(function (w) { return now[w.key] && eq(w.old, now[w.key].old) && eq(w.now, now[w.key].now); });
+  }
+  function deleteConfirmed(target) {
+    var p = project(), c = changes(), name = '"' + (target.title || '(제목 없음)') + '"';
+    if (!window.confirm(name + ' 요청은 이미 확정된 요청입니다. 삭제할까요?\n\n' +
+      '이 요청이 추가한 설비·배관과 바꾼 유량이 확정 설계에서 빠지고, 모든 사용자의 화면에 반영됩니다. 되돌릴 수 없습니다.\n' +
+      '인허가 기준(엑셀 수치)은 바뀌지 않습니다.')) return;
+    var oldDesign = c.design, blocked = null;
+    var rest = c.requests.filter(function (r) { return r !== target && r.status === 'confirmed'; })
+      .sort(function (a, b) { return String(a.confirmedAt).localeCompare(String(b.confirmedAt)); });
+    c.design = KIP.changes.empty().design;
+    try {
+      rest.forEach(function (r) {
+        if (blocked) return;
+        var result = KIP.redistribute.compute(KIP.redistribute.base(p), r);
+        if (!result.valid || !sameSummary(r, result) || !KIP.redistribute.confirm(p, r, result)) blocked = r;
+      });
+    } catch (e) { blocked = blocked || { title: '(다시 계산하는 중 오류: ' + e.message + ')' }; }
+    if (blocked) {
+      c.design = oldDesign;
+      alert('삭제할 수 없습니다.\n\n다른 확정 요청 "' + (blocked.title || '(제목 없음)') + '"이(가) 이 요청의 결과에 이어져 있어, 이 요청만 빼면 그 요청의 확정 내용이 달라집니다.\n나중에 확정한 요청부터 차례로 삭제해 주세요.');
+      return;
+    }
+    c.requests = c.requests.filter(function (x) { return x !== target; });
+    if (ui.open === target.uid) { ui.open = null; ui.temp = null; }
+    KIP.app.commit();
   }
 
   function count() { return changes().requests.length; }
@@ -420,7 +459,7 @@
    */
   function hasContent(r) {
     return r.addEquipment.length || r.addPipes.length || r.removeEquipment.length || r.removePipes.length ||
-      Object.keys(r.fixed).length || Object.keys(r.keep).length || Object.keys(r.standby).length || Object.keys(r.editEquipment || {}).length;
+      Object.keys(r.fixed).length || Object.keys(r.keep).length || Object.keys(r.standby).length || Object.keys(r.editEquipment || {}).length || Object.keys(r.noBalance || {}).length;
   }
   function adopt() {
     var t = ui.temp;
@@ -438,6 +477,10 @@
 
   // 탭을 새로 눌렀을 때: 열려 있던 요청을 닫아 빈 화면(요청 목록과 안내)에서 시작한다
   function reset() { ui.open = null; ui.temp = null; }
+  // 화면 위 "신규" · "수정" 탭: 수정이면 시트의 설비를 한 번만 눌러도 설비 정보가 열린다
+  function seState() { if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] }; return ui.se; }
+  function editMode() { return !!(ui.se && ui.se.pick); }
+  function setEditMode(on) { seState().pick = !!on; }
 
   // 왼쪽 목록에서 시트를 눌렀을 때: 열려 있는 초안이 있으면 그 초안에서, 없으면 새 초안으로 그 시트의 배치 화면을 연다
   function pickSheet(fi, si) {
@@ -451,7 +494,7 @@
       ui.open = ui.temp.uid; ui.extra = {}; ui.depth = 0; ui.scroll = [0, 0];
     } else if (ui.temp === cur) ui.temp.sheetHint = f.sheets[si] ? f.sheets[si].name : '';
     ui.step = 'place';
-    if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1.4, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
+    if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
     ui.se.file = fi; ui.se.sheet = idx < 0 ? 0 : idx; ui.se.scroll = [0, 0]; ui.se.form = ui.se.pending = ui.se.modal = null; ui.se.ghost = false;
   }
 
@@ -465,6 +508,15 @@
       if (ui.temp) ui.temp.sheetHint = id + ' 수정 ·';
     }
     ui.pickNode = id; ui.step = 'review'; ui.extra = {}; ui.depth = 0;
+    KIP.app.commit();
+  }
+  // 설비 찾기·수정 모드에서 설비를 골랐을 때: 그 설비가 있는 시트의 배치 화면을 열고 오른쪽에 설비 정보 창을 띄운다(사용자 요구 2026-12-10)
+  function showEquipment(id) {
+    var cur = current(), draft = cur && cur.status === 'draft' ? cur : null, info = KIP.equipEdit.index(draft)[id];
+    if (info && info.fi >= 0 && info.si >= 0) pickSheet(info.fi, info.si);
+    else if (!draft) { ui.temp = KIP.changes.createRequest(''); ui.open = ui.temp.uid; ui.scroll = [0, 0]; }
+    if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
+    ui.step = 'place'; ui.se.panel = { id: id, fresh: true }; ui.se.panelScroll = 0; ui.se.focus = id;
     KIP.app.commit();
   }
   function selected() {
@@ -487,5 +539,5 @@
     dl.innerHTML = hit.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('');
   }
 
-  KIP.requestView = { currentRequest: current, editNode: editNode, adoptNow: adopt, onInput: onInput, html: html, onChange: onChange, onClick: onClick, afterRender: afterRender, count: count, ui: ui, reset: reset, pickSheet: pickSheet, selected: selected };
+  KIP.requestView = { currentRequest: current, editNode: editNode, showEquipment: showEquipment, adoptNow: adopt, onInput: onInput, html: html, onChange: onChange, onClick: onClick, afterRender: afterRender, count: count, ui: ui, reset: reset, pickSheet: pickSheet, selected: selected, editMode: editMode, setEditMode: setEditMode };
 })(window.KIP = window.KIP || {});

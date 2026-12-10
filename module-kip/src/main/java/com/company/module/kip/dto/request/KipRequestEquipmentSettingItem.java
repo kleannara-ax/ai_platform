@@ -42,4 +42,28 @@ public class KipRequestEquipmentSettingItem {
     @Size(max = 20)
     private String editCount;
 
+    /** 고친 폐수 배출 번호 */
+    @Size(max = 30)
+    private String editWwCode;
+
+    /** 고친 폐기물 배출 번호 */
+    @Size(max = 30)
+    private String editWasteCode;
+
+    /** 고친 소음진동 배출 번호 */
+    @Size(max = 30)
+    private String editNoiseCode;
+
+    /** 고친 대기 배출 번호 */
+    @Size(max = 30)
+    private String editAirCode;
+
+    /** 물질수지 미계산 시설로 지정 여부. 비우면 N */
+    @Size(max = 1)
+    private String noBalanceYn;
+
+    /** 설비 폐쇄 요청 여부. 비우면 N */
+    @Size(max = 1)
+    private String closeYn;
+
 }

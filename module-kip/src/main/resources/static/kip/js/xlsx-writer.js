@@ -184,7 +184,7 @@
       return b;
     }
     // 서식 s 를 바탕으로 일부만 바꾼 새 서식 번호.
-    //   o.border 테두리(왼1 위2 오른4 아래8) · o.fill 'none' 또는 '#RRGGBB' · o.h 가로 정렬 · o.v 세로 정렬 · o.wrap 줄바꿈 · o.shrink 셀에 맞춤 · o.size 글자 크기(pt)
+    //   o.border 테두리(왼1 위2 오른4 아래8) · o.fill 'none' 또는 '#RRGGBB' · o.h 가로 정렬 · o.v 세로 정렬 · o.wrap 줄바꿈 · o.shrink 셀에 맞춤 · o.size 글자 크기(pt) · o.strike 취소선
     function variant(s, o) {
       if (!list.xfs[s]) s = 0;
       var ck = s + '|' + JSON.stringify(o);
@@ -205,6 +205,16 @@
         if (!sz) { sz = doc.createElementNS(NS, 'sz'); font.insertBefore(sz, font.firstChild); }
         sz.setAttribute('val', String(o.size));
         x.setAttribute('fontId', add('fonts', font)); x.setAttribute('applyFont', '1');
+      }
+      if (o.strike) {
+        var sf = list.fonts[num(x, 'fontId')].cloneNode(true);
+        if (!kid(sf, 'strike')) {
+          // 글꼴 요소 순서: b, i, strike, ... (엑셀이 쓰는 순서를 따른다)
+          var before = null;
+          kids(sf).some(function (y) { if (y.localName !== 'b' && y.localName !== 'i') { before = y; return true; } return false; });
+          sf.insertBefore(doc.createElementNS(NS, 'strike'), before);
+        } else { kid(sf, 'strike').removeAttribute('val'); }
+        x.setAttribute('fontId', add('fonts', sf)); x.setAttribute('applyFont', '1');
       }
       if (o.h !== undefined || o.v !== undefined || o.wrap !== undefined || o.shrink !== undefined) {
         var al = kid(x, 'alignment');
@@ -418,6 +428,7 @@
 
   /* ================= 시트 하나 고치기 ================= */
 
+  var EXEMPT_FILL = '#CCFFCC';     // 물질수지 미계산 시설 상자 채우기(연한 초록)
   function hex(c) { return /^#[0-9A-Fa-f]{6}$/.test(c || '') ? c.toUpperCase() : null; }
   function numText(oldText, oldAmount, now) {
     // 원래 문구에서 수치만 바꾼다(소수 자리·천 단위 쉼표는 원래 표기를 따른다)
@@ -436,7 +447,20 @@
   // 확정 설계에서 달라진 기존 문구: [{ cell, text }] (이 시트의 것만)
   function textChanges(project, fileName, sheetName, sheet, L, notes) {
     var d = project.changes.design, data = project.flowsheets, out = [], fmt = KIP.changes.fmt;
-    KIP.redistribute.graph(data).pipes.forEach(function (p) {
+    var G0 = KIP.redistribute.graph(data), gone = d.removedEquipment || {}, nb = d.noBalance || {};
+    function txAt(cell) { var p = splitRef(cell); return p ? L.tx.filter(function (t) { return t[0] === p.r && t[1] === p.c; })[0] : null; }
+    function isOn(map, blk) { return [blk.id].concat(blk.ids || []).some(function (id) { return id && (map[id] || map[G0.canon[id]]); }); }
+    G0.pipes.forEach(function (p) {
+      // 폐쇄한 설비에 닿는 배관: 수치는 그대로 두고 취소선을 긋는다(이 양식에서 취소선 = 삭제 표시)
+      if ((p.from && gone[p.from]) || (p.to && gone[p.to])) {
+        (p.texts || []).forEach(function (t) {
+          if (t.sheet !== sheetName || !data.files[t.fi] || data.files[t.fi].fileName !== fileName) return;
+          var tx = txAt(t.cell);
+          if (tx && norm(tx[2]) === norm(t.text)) out.push({ cell: t.cell, text: tx[2], strike: true });
+          else notes.push(sheetName + ' ' + t.cell + ' "' + t.text + '": 폐쇄한 설비의 배관인데 한 칸에 다른 글자가 함께 있어 취소선을 긋지 못했습니다.');
+        });
+        return;
+      }
       var hasAmt = d.amounts[p.key] !== undefined, hasSb = d.standby[p.key] !== undefined;
       if (!hasAmt && !hasSb) return;
       var standby = hasSb ? !!d.standby[p.key] : !!p.standby, now = hasAmt ? d.amounts[p.key] : p.orig;
@@ -465,6 +489,24 @@
         if (hit) out.push({ cell: colName(hit[1]) + hit[0], text: String(ed[f[0]]) });
         else notes.push(sheetName + ' ' + id + ' ' + f[2] + ': 원본에서 "' + old + '" 칸을 찾지 못해 고치지 못했습니다.');
       });
+      // 배출 번호(폐수·폐기물 등) 수정: 발생물질 칸의 번호만 바꾼다
+      KIP.sheetEditor.emissionsOf(L, sheet.header || L.header, blk).forEach(function (x) {
+        if (!x.field || ed[x.field] === undefined || ed[x.field] === x.code) return;
+        out.push({ cell: colName(x.c) + x.r, text: x.both ? x.text.replace(x.code, function () { return String(ed[x.field]); }) : String(ed[x.field]) });
+      });
+    });
+    // 폐쇄한 설비: 상자 안 글자에 취소선 · 물질수지 미계산 시설: 상자를 초록으로 채운다 (사용자 요구 2026-12-10)
+    (sheet.blocks || []).forEach(function (blk) {
+      if (blk.zone !== 'emit' && blk.zone !== 'prevent') return;
+      var closed = isOn(gone, blk), exempt = !closed && isOn(nb, blk);
+      if (!closed && !exempt) return;
+      var box = KIP.sheetEditor.blockBox(L, sheet.header || L.header, blk), r, c;
+      if (closed) L.tx.forEach(function (t) {
+        if (t[0] < box.top || t[0] > box.bottom || t[1] < box.left || t[1] > box.outer) return;
+        var cell = colName(t[1]) + t[0], prev = out.filter(function (x) { return x.cell === cell; })[0];
+        if (prev) prev.strike = true; else out.push({ cell: cell, text: t[2], strike: true });
+      });
+      else for (r = box.top; r <= box.bottom; r++) for (c = box.left; c <= box.main; c++) out.push({ cell: colName(c) + r, fill: EXEMPT_FILL });
     });
     return out;
   }
@@ -474,7 +516,12 @@
     function shift(r) { var n = r; placed.forEach(function (P) { if (P.I <= r) n += P.D; }); return n; }
 
     // 1) 기존 문구(원본 좌표)
-    changes.forEach(function (c) { var p = splitRef(c.cell); if (p) S.setText(p.r, p.c, c.text); });
+    changes.forEach(function (c) {
+      var p = splitRef(c.cell); if (!p) return;
+      if (c.text !== undefined) S.setText(p.r, p.c, c.text);
+      if (c.strike) S.setStyle(p.r, p.c, st.variant(S.os(p.r, p.c), { strike: true }));
+      if (c.fill) S.setStyle(p.r, p.c, st.variant(S.os(p.r, p.c), { fill: c.fill }));
+    });
     if (!placed.length) return shift;
 
     // 2) 행 삽입 (행 높이는 화면 배치와 같게: 이 시트의 기존 유입원·유출처 상자 행 높이)
@@ -742,6 +789,19 @@
       });
       var idx = KIP.equipEdit ? KIP.equipEdit.index(null) : {};
       Object.keys(req.editEquipment || {}).forEach(function (id) { if (idx[id] && !idx[id].isNew) add(idx[id].file, idx[id].sheet); });
+    }
+    var G0 = data ? KIP.redistribute.graph(data) : null, marked = {};
+    (req.removeEquipment || []).forEach(function (id) { marked[id] = true; });
+    Object.keys(req.noBalance || {}).forEach(function (id) { marked[id] = true; });
+    if (G0 && Object.keys(marked).length) {
+      data.files.forEach(function (f) { f.sheets.forEach(function (s) {
+        if (s.hidden) return;
+        (s.blocks || []).forEach(function (b) { if ([b.id].concat(b.ids || []).some(function (id) { return id && (marked[id] || marked[G0.canon[id]]); })) add(f.fileName, s.name); });
+      }); });
+      G0.pipes.forEach(function (p) {
+        if (!((p.from && (req.removeEquipment || []).indexOf(p.from) !== -1) || (p.to && (req.removeEquipment || []).indexOf(p.to) !== -1))) return;
+        (p.texts || []).forEach(function (t) { if (data.files[t.fi]) add(data.files[t.fi].fileName, t.sheet); });
+      });
     }
     return order.map(function (f) { return { file: f, sheets: map[f] }; });
   }

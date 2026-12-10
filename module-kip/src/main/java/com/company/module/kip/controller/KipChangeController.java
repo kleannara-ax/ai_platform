@@ -3,6 +3,7 @@ package com.company.module.kip.controller;
 import com.company.core.common.response.ApiResponse;
 import com.company.module.kip.dto.request.KipChangeRequestSaveRequest;
 import com.company.module.kip.dto.request.KipConfirmRequest;
+import com.company.module.kip.dto.request.KipConfirmedDeleteRequest;
 import com.company.module.kip.dto.response.KipChangesResponse;
 import com.company.module.kip.dto.response.KipSaveResultResponse;
 import com.company.module.kip.service.KipChangeService;
@@ -53,6 +54,15 @@ public class KipChangeController {
             @PathVariable String requestUid, @Valid @RequestBody KipConfirmRequest request, Authentication authentication) {
         String user = authentication.getName();
         return ResponseEntity.ok(ApiResponse.success(writeGuard.run(() -> changeService.confirm(requestUid, request, user))));
+    }
+
+    /** 확정된 변경 요청 삭제: 확정 설계에서 이 요청이 만든 부분도 함께 되돌린다 (관리자만) */
+    @PostMapping("/requests/{requestUid}/delete-confirmed")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<KipSaveResultResponse>> deleteConfirmed(
+            @PathVariable String requestUid, @Valid @RequestBody KipConfirmedDeleteRequest request, Authentication authentication) {
+        String user = authentication.getName();
+        return ResponseEntity.ok(ApiResponse.success(writeGuard.run(() -> changeService.deleteConfirmed(requestUid, request, user))));
     }
 
     /** 작성 중인 변경 요청 삭제 (관리자만) */

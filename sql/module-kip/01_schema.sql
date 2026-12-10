@@ -471,6 +471,7 @@ CREATE TABLE IF NOT EXISTS kip_request_equipment (
     WASTE_CODE VARCHAR(30) NULL COMMENT '폐기물 번호',
     NOISE_CODE VARCHAR(30) NULL COMMENT '소음진동 번호',
     AIR_CODE VARCHAR(30) NULL COMMENT '대기 번호',
+    WW_YN CHAR(1) NOT NULL DEFAULT 'Y' COMMENT '폐수 배출 여부 (Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비)',
     CREATED_AT DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY VARCHAR(50) NULL COMMENT '생성자 로그인 ID',
     UPDATED_AT DATETIME NULL COMMENT '수정일시',
@@ -564,6 +565,12 @@ CREATE TABLE IF NOT EXISTS kip_request_equipment_setting (
     EDIT_ITEM_NO VARCHAR(50) NULL COMMENT '고친 ItemNo',
     EDIT_CAPACITY VARCHAR(50) NULL COMMENT '고친 용량',
     EDIT_COUNT VARCHAR(20) NULL COMMENT '고친 수량',
+    EDIT_WW_CODE VARCHAR(30) NULL COMMENT '고친 폐수 배출 번호',
+    EDIT_WASTE_CODE VARCHAR(30) NULL COMMENT '고친 폐기물 배출 번호',
+    EDIT_NOISE_CODE VARCHAR(30) NULL COMMENT '고친 소음진동 배출 번호',
+    EDIT_AIR_CODE VARCHAR(30) NULL COMMENT '고친 대기 배출 번호',
+    NO_BALANCE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '물질수지 미계산 시설 지정 (Y: 지정, C: 지정 해제, N: 변경 없음)',
+    CLOSE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '설비 폐쇄 요청 여부',
     CREATED_AT DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY VARCHAR(50) NULL COMMENT '생성자 로그인 ID',
     UPDATED_AT DATETIME NULL COMMENT '수정일시',
@@ -691,6 +698,7 @@ CREATE TABLE IF NOT EXISTS kip_design_equipment (
     WASTE_CODE VARCHAR(30) NULL COMMENT '폐기물 번호',
     NOISE_CODE VARCHAR(30) NULL COMMENT '소음진동 번호',
     AIR_CODE VARCHAR(30) NULL COMMENT '대기 번호',
+    WW_YN CHAR(1) NOT NULL DEFAULT 'Y' COMMENT '폐수 배출 여부 (Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비)',
     CREATED_AT DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY VARCHAR(50) NULL COMMENT '생성자 로그인 ID',
     UPDATED_AT DATETIME NULL COMMENT '수정일시',
@@ -712,7 +720,13 @@ CREATE TABLE IF NOT EXISTS kip_design_equipment_edit (
     EDIT_ITEM_NO VARCHAR(50) NULL COMMENT '고친 ItemNo',
     EDIT_CAPACITY VARCHAR(50) NULL COMMENT '고친 용량',
     EDIT_COUNT VARCHAR(20) NULL COMMENT '고친 수량',
+    EDIT_WW_CODE VARCHAR(30) NULL COMMENT '고친 폐수 배출 번호',
+    EDIT_WASTE_CODE VARCHAR(30) NULL COMMENT '고친 폐기물 배출 번호',
+    EDIT_NOISE_CODE VARCHAR(30) NULL COMMENT '고친 소음진동 배출 번호',
+    EDIT_AIR_CODE VARCHAR(30) NULL COMMENT '고친 대기 배출 번호',
     REQUEST_ID BIGINT NULL COMMENT '마지막으로 바꾼 변경 요청 ID',
+    NO_BALANCE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '물질수지 미계산 시설 여부(확정)',
+    CLOSED_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '폐쇄된 설비 여부(확정)',
     CREATED_AT DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY VARCHAR(50) NULL COMMENT '생성자 로그인 ID',
     UPDATED_AT DATETIME NULL COMMENT '수정일시',
@@ -726,3 +740,38 @@ CREATE TABLE IF NOT EXISTS kip_design_equipment_edit (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='확정 설계의 설비 정보 수정';
 
+
+-- ============================================================
+-- 나중에 더한 컬럼 (이 파일 하나만 실행하면 되도록 여기에 둔다)
+-- ============================================================
+-- 위의 CREATE TABLE 에는 이미 들어 있다. 아래 문장은 "예전 판의 이 파일을 이미 실행한 DB"를
+-- 다시 실행했을 때 빠진 컬럼만 채운다(MariaDB 의 ADD COLUMN IF NOT EXISTS).
+-- 새 DB 에서는 바뀌는 것이 없고, 지우는 문장도 없다. 컬럼을 더할 일이 또 생기면 CREATE TABLE 과 이곳 두 군데에 적는다.
+
+-- 2026-12-10 설비 여부 컬럼 5개 (폐수 배출 여부, 물질수지 미계산 시설, 설비 폐쇄)
+ALTER TABLE kip_request_equipment
+    ADD COLUMN IF NOT EXISTS WW_YN CHAR(1) NOT NULL DEFAULT 'Y' COMMENT '폐수 배출 여부 (Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비)' AFTER AIR_CODE;
+
+ALTER TABLE kip_design_equipment
+    ADD COLUMN IF NOT EXISTS WW_YN CHAR(1) NOT NULL DEFAULT 'Y' COMMENT '폐수 배출 여부 (Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비)' AFTER AIR_CODE;
+
+ALTER TABLE kip_request_equipment_setting
+    ADD COLUMN IF NOT EXISTS NO_BALANCE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '물질수지 미계산 시설 지정 (Y: 지정, C: 지정 해제, N: 변경 없음)' AFTER EDIT_COUNT,
+    ADD COLUMN IF NOT EXISTS CLOSE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '설비 폐쇄 요청 여부' AFTER NO_BALANCE_YN;
+
+ALTER TABLE kip_design_equipment_edit
+    ADD COLUMN IF NOT EXISTS NO_BALANCE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '물질수지 미계산 시설 여부(확정)' AFTER REQUEST_ID,
+    ADD COLUMN IF NOT EXISTS CLOSED_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT '폐쇄된 설비 여부(확정)' AFTER NO_BALANCE_YN;
+
+-- 2026-12-10 기존 설비의 배출 번호(폐수·폐기물·소음진동·대기) 수정 컬럼 4개씩
+ALTER TABLE kip_request_equipment_setting
+    ADD COLUMN IF NOT EXISTS EDIT_WW_CODE VARCHAR(30) NULL COMMENT '고친 폐수 배출 번호' AFTER EDIT_COUNT,
+    ADD COLUMN IF NOT EXISTS EDIT_WASTE_CODE VARCHAR(30) NULL COMMENT '고친 폐기물 배출 번호' AFTER EDIT_WW_CODE,
+    ADD COLUMN IF NOT EXISTS EDIT_NOISE_CODE VARCHAR(30) NULL COMMENT '고친 소음진동 배출 번호' AFTER EDIT_WASTE_CODE,
+    ADD COLUMN IF NOT EXISTS EDIT_AIR_CODE VARCHAR(30) NULL COMMENT '고친 대기 배출 번호' AFTER EDIT_NOISE_CODE;
+
+ALTER TABLE kip_design_equipment_edit
+    ADD COLUMN IF NOT EXISTS EDIT_WW_CODE VARCHAR(30) NULL COMMENT '고친 폐수 배출 번호' AFTER EDIT_COUNT,
+    ADD COLUMN IF NOT EXISTS EDIT_WASTE_CODE VARCHAR(30) NULL COMMENT '고친 폐기물 배출 번호' AFTER EDIT_WW_CODE,
+    ADD COLUMN IF NOT EXISTS EDIT_NOISE_CODE VARCHAR(30) NULL COMMENT '고친 소음진동 배출 번호' AFTER EDIT_WASTE_CODE,
+    ADD COLUMN IF NOT EXISTS EDIT_AIR_CODE VARCHAR(30) NULL COMMENT '고친 대기 배출 번호' AFTER EDIT_NOISE_CODE;

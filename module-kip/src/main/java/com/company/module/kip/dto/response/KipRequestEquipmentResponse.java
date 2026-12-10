@@ -33,6 +33,7 @@ public class KipRequestEquipmentResponse {
     private String wasteCode;
     private String noiseCode;
     private String airCode;
+    private String wwYn;
 
     public static KipRequestEquipmentResponse from(KipRequestEquipment e) {
         return KipRequestEquipmentResponse.builder()
@@ -58,6 +59,7 @@ public class KipRequestEquipmentResponse {
                 .wasteCode(e.getWasteCode())
                 .noiseCode(e.getNoiseCode())
                 .airCode(e.getAirCode())
+                .wwYn(e.getWwYn())
                 .build();
     }
 }

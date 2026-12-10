@@ -17,6 +17,8 @@
  *     fixed:   { 배관 키: 고정 유량 },          // 수동 고정. 수치 없는 (필요시) 배관에 유량을 배정할 때도 쓴다
  *     standby: { 배관 키: true | false },       // (필요시) 표기 변경. 유량과 따로 관리한다
  *     keep:    { 설비 번호: { in: 총유입 유지, out: 총유출 유지 } },
+ *     noBalance: { 설비 번호: true | false },   // 물질수지 미계산 시설 지정(true)·해제(false). 가스처럼 입출량을 맞출 수 없는 설비 (사용자 요구 2026-12-10)
+ *                                // removeEquipment 는 "설비 폐쇄"로 쓴다(사용자 요구 2026-12-10): 연결된 배관 유량이 모두 0이 되고 시트에 가로줄로 표시한다
  *     summary: { rows, checks }  // 확정했을 때의 결과 요약
  *   }]
  *   design: {                    // 확정 설계 = 인허가 기준과 다른 부분만
@@ -32,14 +34,15 @@
 
   var ID_FORMAT = /^[A-Z]-[A-Z]{2}\d{5,6}$/;
 
-  function emptyDesign() { return { amounts: {}, removedPipes: {}, standby: {}, pipes: [], equipment: [], removedEquipment: {}, equipmentEdits: {} }; }
+  function emptyDesign() { return { amounts: {}, removedPipes: {}, standby: {}, pipes: [], equipment: [], removedEquipment: {}, equipmentEdits: {}, noBalance: {} }; }
   // 설비 정보 수정 목록 { 설비 번호: { name, itemNo, capacity, count } } — 적힌 항목만 바꾼다
   function editMap(m) {
     var o = {};
     Object.keys(m && typeof m === 'object' ? m : {}).forEach(function (id) {
       var e = m[id], x = {};
       if (!e || typeof e !== 'object') return;
-      ['name', 'itemNo', 'capacity', 'count'].forEach(function (f) { if (e[f] !== undefined && e[f] !== null) x[f] = String(e[f]); });
+      // wwCode·wasteCode·noiseCode·airCode: 기존 설비의 배출 번호 수정(사용자 요구 2026-12-10)
+      ['name', 'itemNo', 'capacity', 'count', 'wwCode', 'wasteCode', 'noiseCode', 'airCode'].forEach(function (f) { if (e[f] !== undefined && e[f] !== null) x[f] = String(e[f]); });
       if (Object.keys(x).length) o[id] = x;
     });
     return o;
@@ -83,11 +86,11 @@
     var now = new Date().toISOString();
     return {
       uid: uid(), title: title || '', status: 'draft', createdAt: now, updatedAt: now, confirmedAt: '',
-      autoRatio: false, autoAsked: false, addEquipment: [], removeEquipment: [], addPipes: [], removePipes: [], fixed: {}, standby: {}, keep: {}, editEquipment: {}, summary: null
+      autoRatio: false, autoAsked: false, addEquipment: [], removeEquipment: [], addPipes: [], removePipes: [], fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null
     };
   }
   function createPipe() { return { uid: uid(), from: '', to: '', fromLabel: '', toLabel: '', material: '', amount: null, replaces: [], box: null, via: '' }; }
-  function createEquipment() { return { id: '', name: '', permitName: '', itemNo: '????', capacity: '', count: '1ea', limit: null, sheetName: '', place: null, color: '', extras: [], codes: {} }; }
+  function createEquipment() { return { id: '', name: '', permitName: '', itemNo: '????', capacity: '', count: '1ea', limit: null, sheetName: '', place: null, color: '', extras: [], codes: {}, ww: true }; }
 
   function validateRequest(r) {
     var q = createRequest(str(r.title));
@@ -98,7 +101,7 @@
     q.autoAsked = r.autoAsked === true;
     q.autoRatio = r.autoRatio === true && (q.autoAsked || q.status === 'confirmed');
     q.addEquipment = (Array.isArray(r.addEquipment) ? r.addEquipment : []).map(function (e) {
-      return { id: str(e.id), name: str(e.name), permitName: str(e.permitName), itemNo: str(e.itemNo) || '????', capacity: str(e.capacity), count: str(e.count), limit: num(e.limit), sheetName: str(e.sheetName), place: placeOf(e.place), color: str(e.color), extras: extrasOf(e), codes: codesOf(e) };
+      return { id: str(e.id), name: str(e.name), permitName: str(e.permitName), itemNo: str(e.itemNo) || '????', capacity: str(e.capacity), count: str(e.count), limit: num(e.limit), sheetName: str(e.sheetName), place: placeOf(e.place), color: str(e.color), extras: extrasOf(e), codes: codesOf(e), ww: e.ww !== false };
     });
     q.removeEquipment = (Array.isArray(r.removeEquipment) ? r.removeEquipment : []).map(str);
     q.addPipes = (Array.isArray(r.addPipes) ? r.addPipes : []).map(function (p) {
@@ -109,9 +112,10 @@
       };
     });
     q.removePipes = (Array.isArray(r.removePipes) ? r.removePipes : []).map(str);
-    // 설비·배관 제거는 쓰지 않는다(사용자 결정 2026-12-02: 배관은 (필요시)로만 바꾸고, 설비를 없앨 때는 엑셀 시트를 새로 올린다).
-    // 이미 확정된 요청의 기록만 남기고, 작성 중인 요청에 남은 제거 항목은 버린다.
-    if (q.status !== 'confirmed') { q.removeEquipment = []; q.removePipes = []; }
+    // 배관 제거는 쓰지 않는다(사용자 결정 2026-12-02: 배관은 (필요시)로만 바꾼다). 이미 확정된 요청의 기록만 남긴다.
+    // 설비 제거(removeEquipment)는 "설비 폐쇄"로 다시 쓴다(사용자 요구 2026-12-10).
+    if (q.status !== 'confirmed') q.removePipes = [];
+    q.noBalance = boolMap(r.noBalance);
     q.fixed = numMap(r.fixed); q.standby = boolMap(r.standby); q.editEquipment = editMap(r.editEquipment);
     Object.keys(r.keep || {}).forEach(function (id) { var k = r.keep[id] || {}; if (k['in'] || k.out) q.keep[id] = { 'in': !!k['in'], out: !!k.out }; });
     q.summary = r.summary && typeof r.summary === 'object' ? r.summary : null;
@@ -127,11 +131,12 @@
     if (d && typeof d === 'object') {
       out.design.amounts = numMap(d.amounts); out.design.removedPipes = boolMap(d.removedPipes); out.design.standby = boolMap(d.standby);
       out.design.removedEquipment = boolMap(d.removedEquipment); out.design.equipmentEdits = editMap(d.equipmentEdits);
+      Object.keys(d.noBalance || {}).forEach(function (id) { if (d.noBalance[id]) out.design.noBalance[id] = true; });
       out.design.pipes = (Array.isArray(d.pipes) ? d.pipes : []).filter(function (p) { return p && p.key; }).map(function (p) {
         return { key: str(p.key), from: str(p.from) || null, to: str(p.to) || null, fromLabel: str(p.fromLabel), toLabel: str(p.toLabel), material: str(p.material), amount: num(p.amount), request: str(p.request), box: boxOf(p.box), via: str(p.via) };
       });
       out.design.equipment = (Array.isArray(d.equipment) ? d.equipment : []).filter(function (e) { return e && e.id; }).map(function (e) {
-        return { id: str(e.id), name: str(e.name), permitName: str(e.permitName), itemNo: str(e.itemNo) || '????', capacity: str(e.capacity), count: str(e.count), limit: num(e.limit), sheetName: str(e.sheetName), request: str(e.request), place: placeOf(e.place), color: str(e.color), extras: extrasOf(e), codes: codesOf(e) };
+        return { id: str(e.id), name: str(e.name), permitName: str(e.permitName), itemNo: str(e.itemNo) || '????', capacity: str(e.capacity), count: str(e.count), limit: num(e.limit), sheetName: str(e.sheetName), request: str(e.request), place: placeOf(e.place), color: str(e.color), extras: extrasOf(e), codes: codesOf(e), ww: e.ww !== false };
       });
     }
     if (Array.isArray(raw.equipment) && raw.equipment.length) {

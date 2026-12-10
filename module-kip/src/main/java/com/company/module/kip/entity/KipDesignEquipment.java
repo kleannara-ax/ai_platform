@@ -106,8 +106,12 @@ public class KipDesignEquipment extends KipBaseEntity {
     @Column(name = "AIR_CODE", length = 30)
     private String airCode;
 
+    /** 폐수 배출 여부 (Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비) */
+    @Column(name = "WW_YN", nullable = false, length = 1)
+    private String wwYn;
+
     @Builder
-    private KipDesignEquipment(Long requestId, String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String createdBy) {
+    private KipDesignEquipment(Long requestId, String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String wwYn, String createdBy) {
         this.requestId = requestId;
         this.permitNo = permitNo;
         this.facilityName = facilityName;
@@ -128,11 +132,12 @@ public class KipDesignEquipment extends KipBaseEntity {
         this.wasteCode = wasteCode;
         this.noiseCode = noiseCode;
         this.airCode = airCode;
+        this.wwYn = wwYn;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String updatedBy) {
+    public void update(String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String wwYn, String updatedBy) {
         this.permitNo = permitNo;
         this.facilityName = facilityName;
         this.permitName = permitName;
@@ -152,6 +157,7 @@ public class KipDesignEquipment extends KipBaseEntity {
         this.wasteCode = wasteCode;
         this.noiseCode = noiseCode;
         this.airCode = airCode;
+        this.wwYn = wwYn;
         markUpdated(updatedBy);
     }
 

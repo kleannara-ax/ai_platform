@@ -426,6 +426,7 @@ public final class KipAssembler {
                 .requestId(requestId)
                 .seqNo(r.getSeqNo())
                 .permitNo(r.getPermitNo())
+                .wwYn(ynOr(r.getWwYn(), KipYn.Y))
                 .facilityName(r.getFacilityName())
                 .permitName(r.getPermitName())
                 .itemNo(r.getItemNo())
@@ -449,7 +450,7 @@ public final class KipAssembler {
     }
 
     public static void apply(KipRequestEquipment e, KipRequestEquipmentItem r, String user) {
-        e.update(r.getSeqNo(), r.getPermitNo(), r.getFacilityName(), r.getPermitName(), r.getItemNo(), r.getCapacity(), r.getCountText(), r.getInflowLimit(), r.getSheetName(), r.getPlaceFile(), r.getPlaceSheet(), r.getPlaceAfter(), r.getPlaceZone(), r.getBoxColor(), r.getExtraKind1(), r.getExtraKind2(), r.getWwCode(), r.getWasteCode(), r.getNoiseCode(), r.getAirCode(), user);
+        e.update(r.getSeqNo(), r.getPermitNo(), r.getFacilityName(), r.getPermitName(), r.getItemNo(), r.getCapacity(), r.getCountText(), r.getInflowLimit(), r.getSheetName(), r.getPlaceFile(), r.getPlaceSheet(), r.getPlaceAfter(), r.getPlaceZone(), r.getBoxColor(), r.getExtraKind1(), r.getExtraKind2(), r.getWwCode(), r.getWasteCode(), r.getNoiseCode(), r.getAirCode(), ynOr(r.getWwYn(), KipYn.Y), user);
     }
 
     public static KipRequestPipe toKipRequestPipe(KipRequestPipeItem r, Long requestId, String user) {
@@ -513,16 +514,22 @@ public final class KipAssembler {
                 .permitNo(r.getPermitNo())
                 .keepInYn(r.getKeepInYn())
                 .keepOutYn(r.getKeepOutYn())
+                .noBalanceYn(ynOr(r.getNoBalanceYn(), KipYn.N))
+                .closeYn(ynOr(r.getCloseYn(), KipYn.N))
                 .editName(r.getEditName())
                 .editItemNo(r.getEditItemNo())
                 .editCapacity(r.getEditCapacity())
                 .editCount(r.getEditCount())
+                .editWwCode(r.getEditWwCode())
+                .editWasteCode(r.getEditWasteCode())
+                .editNoiseCode(r.getEditNoiseCode())
+                .editAirCode(r.getEditAirCode())
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipRequestEquipmentSetting e, KipRequestEquipmentSettingItem r, String user) {
-        e.update(r.getPermitNo(), r.getKeepInYn(), r.getKeepOutYn(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), user);
+        e.update(r.getPermitNo(), r.getKeepInYn(), r.getKeepOutYn(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), r.getEditWwCode(), r.getEditWasteCode(), r.getEditNoiseCode(), r.getEditAirCode(), ynOr(r.getNoBalanceYn(), KipYn.N), ynOr(r.getCloseYn(), KipYn.N), user);
     }
 
     public static KipRequestResultRow toKipRequestResultRow(KipRequestResultRowItem r, Long requestId, String user) {
@@ -599,6 +606,7 @@ public final class KipAssembler {
     public static KipDesignEquipment toKipDesignEquipment(KipDesignEquipmentItem r, Long requestId, String user) {
         return KipDesignEquipment.builder()
                 .requestId(requestId)
+                .wwYn(ynOr(r.getWwYn(), KipYn.Y))
                 .permitNo(r.getPermitNo())
                 .facilityName(r.getFacilityName())
                 .permitName(r.getPermitName())
@@ -623,23 +631,34 @@ public final class KipAssembler {
     }
 
     public static void apply(KipDesignEquipment e, KipDesignEquipmentItem r, String user) {
-        e.update(r.getPermitNo(), r.getFacilityName(), r.getPermitName(), r.getItemNo(), r.getCapacity(), r.getCountText(), r.getInflowLimit(), r.getSheetName(), r.getPlaceFile(), r.getPlaceSheet(), r.getPlaceAfter(), r.getPlaceZone(), r.getBoxColor(), r.getExtraKind1(), r.getExtraKind2(), r.getWwCode(), r.getWasteCode(), r.getNoiseCode(), r.getAirCode(), user);
+        e.update(r.getPermitNo(), r.getFacilityName(), r.getPermitName(), r.getItemNo(), r.getCapacity(), r.getCountText(), r.getInflowLimit(), r.getSheetName(), r.getPlaceFile(), r.getPlaceSheet(), r.getPlaceAfter(), r.getPlaceZone(), r.getBoxColor(), r.getExtraKind1(), r.getExtraKind2(), r.getWwCode(), r.getWasteCode(), r.getNoiseCode(), r.getAirCode(), ynOr(r.getWwYn(), KipYn.Y), user);
     }
 
     public static KipDesignEquipmentEdit toKipDesignEquipmentEdit(KipDesignEquipmentEditItem r, String user) {
         return KipDesignEquipmentEdit.builder()
                 .permitNo(r.getPermitNo())
+                .noBalanceYn(ynOr(r.getNoBalanceYn(), KipYn.N))
+                .closedYn(ynOr(r.getClosedYn(), KipYn.N))
                 .editName(r.getEditName())
                 .editItemNo(r.getEditItemNo())
                 .editCapacity(r.getEditCapacity())
                 .editCount(r.getEditCount())
+                .editWwCode(r.getEditWwCode())
+                .editWasteCode(r.getEditWasteCode())
+                .editNoiseCode(r.getEditNoiseCode())
+                .editAirCode(r.getEditAirCode())
                 .requestId(r.getRequestId())
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipDesignEquipmentEdit e, KipDesignEquipmentEditItem r, String user) {
-        e.update(r.getPermitNo(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), r.getRequestId(), user);
+        e.update(r.getPermitNo(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), r.getEditWwCode(), r.getEditWasteCode(), r.getEditNoiseCode(), r.getEditAirCode(), r.getRequestId(), ynOr(r.getNoBalanceYn(), KipYn.N), ynOr(r.getClosedYn(), KipYn.N), user);
+    }
+
+    /** Y/N 값이 비어 있으면 기본값을 쓴다 */
+    public static String ynOr(String value, String fallback) {
+        return value == null ? fallback : value;
     }
 
 }

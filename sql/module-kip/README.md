@@ -27,7 +27,7 @@
 | 상황 | 처리 |
 |---|---|
 | 같은 변경 요청을 두 사람이 고침 | 요청마다 `VERSION_NO` 가 있다. 먼저 저장한 사람이 반영되고, 나중 사람은 409 를 받아 "다른 사람이 먼저 고쳤습니다" 안내 뒤 최신 내용을 다시 받는다 |
-| 내가 계산하는 사이 다른 요청이 확정됨 | 확정 요청에 화면이 쓴 확정 설계 판 번호(확정된 요청 수)를 함께 보낸다. 서버 값과 다르면 409 — 최신 확정 설계로 다시 계산해야 확정된다 |
+| 내가 계산하는 사이 다른 요청이 확정됨 | 확정 요청에 화면이 쓴 확정 설계 판 번호(확정한 횟수 + 확정된 요청을 삭제한 횟수)를 함께 보낸다. 서버 값과 다르면 409 — 최신 확정 설계로 다시 계산해야 확정된다 |
 | 저장·삭제·확정이 동시에 들어옴 | `KipWriteGuard` 가 한 번에 하나씩 처리한다(app 1대 전제) |
 
 ## 생성 테이블 목록
@@ -52,17 +52,17 @@
 | `kip_master_import` | 12 | 설비 마스터 엑셀 불러오기 기록 |
 | `kip_master_equipment` | 48 | 설비 마스터 |
 | `kip_change_request` | 16 | 변경 요청 |
-| `kip_request_equipment` | 29 | 변경 요청의 신규 설비 |
+| `kip_request_equipment` | 30 | 변경 요청의 신규 설비 |
 | `kip_request_pipe` | 25 | 변경 요청의 신규 배관 |
 | `kip_request_pipe_replace` | 12 | 신규 배관이 대체하는 기존 배관 |
 | `kip_request_pipe_setting` | 12 | 변경 요청의 기존 배관 설정 |
-| `kip_request_equipment_setting` | 16 | 변경 요청의 기존 설비 설정 |
+| `kip_request_equipment_setting` | 22 | 변경 요청의 기존 설비 설정 |
 | `kip_request_result_row` | 16 | 변경 요청 확정 결과(배관) |
 | `kip_request_result_check` | 11 | 변경 요청 확정 결과(확인 항목) |
 | `kip_design_pipe_amount` | 12 | 확정 설계의 배관 유량 |
 | `kip_design_pipe` | 24 | 확정 설계의 신규 배관 |
-| `kip_design_equipment` | 28 | 확정 설계의 신규 설비 |
-| `kip_design_equipment_edit` | 14 | 확정 설계의 설비 정보 수정 |
+| `kip_design_equipment` | 29 | 확정 설계의 신규 설비 |
+| `kip_design_equipment_edit` | 20 | 확정 설계의 설비 정보 수정 |
 
 모든 테이블에 공통 컬럼 7개(`CREATED_AT, CREATED_BY, UPDATED_AT, UPDATED_BY, DELETED_YN, DELETED_AT, DELETED_BY`)가 있다.
 삭제는 모두 `DELETED_YN='Y'` 소프트 삭제다. 메타(EAV) 테이블·JSON 컬럼·범용 저장 테이블은 없다.
@@ -294,6 +294,7 @@
 |  |  | WASTE_CODE | VARCHAR(30) | Y | 폐기물 번호 | 폐기물 번호 |
 |  |  | NOISE_CODE | VARCHAR(30) | Y | 소음진동 번호 | 소음진동 번호 |
 |  |  | AIR_CODE | VARCHAR(30) | Y | 대기 번호 | 대기 번호 |
+|  |  | WW_YN | CHAR(1) | N | 폐수 배출 여부 | Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비. 기본 Y |
 | 변경 요청의 신규 배관 | kip_request_pipe | REQUEST_PIPE_ID | BIGINT | N | 신규 배관 ID | (PK) |
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
@@ -331,6 +332,12 @@
 |  |  | EDIT_ITEM_NO | VARCHAR(50) | Y | 고친 ItemNo | 고친 ItemNo |
 |  |  | EDIT_CAPACITY | VARCHAR(50) | Y | 고친 용량 | 고친 용량 |
 |  |  | EDIT_COUNT | VARCHAR(20) | Y | 고친 수량 | 고친 수량 |
+|  |  | EDIT_WW_CODE | VARCHAR(30) | Y | 고친 폐수 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | EDIT_WASTE_CODE | VARCHAR(30) | Y | 고친 폐기물 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | EDIT_NOISE_CODE | VARCHAR(30) | Y | 고친 소음진동 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | EDIT_AIR_CODE | VARCHAR(30) | Y | 고친 대기 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | NO_BALANCE_YN | CHAR(1) | N | 물질수지 미계산 시설 지정 | Y: 지정, C: 지정 해제, N: 변경 없음(기본) |
+|  |  | CLOSE_YN | CHAR(1) | N | 설비 폐쇄 요청 여부 | 기본 N |
 | 변경 요청 확정 결과(배관) | kip_request_result_row | RESULT_ROW_ID | BIGINT | N | 결과 행 ID | (PK) |
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
@@ -387,13 +394,20 @@
 |  |  | WASTE_CODE | VARCHAR(30) | Y | 폐기물 번호 | 폐기물 번호 |
 |  |  | NOISE_CODE | VARCHAR(30) | Y | 소음진동 번호 | 소음진동 번호 |
 |  |  | AIR_CODE | VARCHAR(30) | Y | 대기 번호 | 대기 번호 |
+|  |  | WW_YN | CHAR(1) | N | 폐수 배출 여부 | Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비. 기본 Y |
 | 확정 설계의 설비 정보 수정 | kip_design_equipment_edit | DESIGN_EDIT_ID | BIGINT | N | 설비 수정 ID | (PK) |
 |  |  | PERMIT_NO | VARCHAR(30) | N | 설비 번호 | 설비 번호 |
 |  |  | EDIT_NAME | VARCHAR(200) | Y | 고친 시설명 | 고친 시설명 |
 |  |  | EDIT_ITEM_NO | VARCHAR(50) | Y | 고친 ItemNo | 고친 ItemNo |
 |  |  | EDIT_CAPACITY | VARCHAR(50) | Y | 고친 용량 | 고친 용량 |
 |  |  | EDIT_COUNT | VARCHAR(20) | Y | 고친 수량 | 고친 수량 |
+|  |  | EDIT_WW_CODE | VARCHAR(30) | Y | 고친 폐수 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | EDIT_WASTE_CODE | VARCHAR(30) | Y | 고친 폐기물 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | EDIT_NOISE_CODE | VARCHAR(30) | Y | 고친 소음진동 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | EDIT_AIR_CODE | VARCHAR(30) | Y | 고친 대기 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
 |  |  | REQUEST_ID | BIGINT | Y | 마지막으로 바꾼 변경 요청 ID | 마지막으로 바꾼 변경 요청 ID |
+|  |  | NO_BALANCE_YN | CHAR(1) | N | 물질수지 미계산 시설 여부(확정) | 기본 N |
+|  |  | CLOSED_YN | CHAR(1) | N | 폐쇄된 설비 여부(확정) | 기본 N |
 
 ## API 목록
 
@@ -411,7 +425,8 @@
 | GET | `/kip-api/changes` | 변경 요청 전체와 확정 설계 | 로그인 |
 | PUT | `/kip-api/changes/requests/{requestUid}` | 작성 중인 변경 요청 저장 | ADMIN, MANAGER, USER |
 | POST | `/kip-api/changes/requests/{requestUid}/confirm` | 변경 요청 확정 | ADMIN, MANAGER, USER |
-| DELETE | `/kip-api/changes/requests/{requestUid}` | 작성 중인 변경 요청 삭제(확정된 요청은 불가) | ADMIN |
+| DELETE | `/kip-api/changes/requests/{requestUid}` | 작성 중인 변경 요청 삭제 | ADMIN |
+| POST | `/kip-api/changes/requests/{requestUid}/delete-confirmed` | 확정된 변경 요청 삭제. 화면이 나머지 확정 요청만으로 다시 만든 확정 설계를 함께 보내고, 서버는 확정 설계가 줄어들기만 했는지 확인한다. 다른 확정 요청의 결과가 달라지면 400, 판 번호가 다르면 409 | ADMIN |
 
 응답은 모두 core 의 `ApiResponse<T>` 다. 원본 엑셀 내려받기 한 곳만 파일 그 자체를 돌려준다.
 
@@ -439,7 +454,7 @@ core 에 권한 코드(`hasAuthority`) 체계가 아직 쓰이지 않아 다른 
 | `KIP_READ` | 조회, 엑셀 내려받기 | 로그인한 모든 사용자 |
 | `KIP_WRITE` | 변경 요청 작성·확정 | ROLE_ADMIN, ROLE_MANAGER, ROLE_USER |
 | `KIP_IMPORT` | 마스터·공정도 엑셀 불러오기(모든 사용자의 기준 데이터가 바뀐다) | ROLE_ADMIN, ROLE_MANAGER |
-| `KIP_DELETE` | 작성 중인 변경 요청 삭제 | ROLE_ADMIN |
+| `KIP_DELETE` | 변경 요청 삭제(작성 중·확정 모두) | ROLE_ADMIN |
 
 역할 기준은 표준 프롬프트의 기본값(관리자 전체 / 일반 사용자 등록·조회 / 삭제는 관리자만)을 따랐다.
 엑셀 불러오기를 ADMIN·MANAGER 로 좁힌 것은 구현하면서 정한 것이므로 담당자 확인이 필요하다.
@@ -448,7 +463,7 @@ core 에 권한 코드(`hasAuthority`) 체계가 아직 쓰이지 않아 다른 
 
 | 순서 | 파일 | 설명 |
 |---|---|---|
-| 1 | `01_schema.sql` | `kip_*` 테이블 29개. 여러 번 실행해도 된다 |
+| 1 | `01_schema.sql` | `kip_*` 테이블 29개. 여러 번 실행해도 된다. 나중에 더한 컬럼도 이 파일 끝에 있어, 예전 판을 실행한 DB 는 이 파일을 다시 실행하면 빠진 컬럼만 채워진다 |
 | 2 | `02_seed_data.sql` | 넣는 데이터 없음(안내만 있다). 실행하지 않아도 된다 |
 | 3 | `03_menu.sql` | 플랫폼 메뉴 4개(그룹 1 + 세부 3)와 관리자 노출. 여러 번 실행해도 된다 |
 
@@ -460,6 +475,21 @@ mysql -u platform_user --default-character-set=utf8mb4 platform_db < 01_schema.s
 
 1. 설비 마스터 탭 → "마스터 엑셀 불러오기" → `전체 목록.xlsx`
 2. 공정도 원본 탭 → "공정도 엑셀 불러오기" → 통합공정도 엑셀 15개(한 번에 여러 개 선택 가능)
+
+## 나중에 넓힐 곳
+
+### 기존 설비의 발생물질 수정 (2026-12-10 담당자: "그런 경우도 생길 수 있으니 수정의 여지는 남겨 둘 것")
+
+지금은 원본 엑셀에 번호가 적힌 칸만, 종류(폐수·폐기물·소음진동·대기)마다 첫 칸 하나씩 번호를 고친다.
+아래 세 경우는 아직 만들지 않았고, 필요해지면 이렇게 넓힌다.
+
+| 경우 | 지금 | 넓힐 때 고칠 곳 |
+|---|---|---|
+| 번호 없는 발생물질에 번호 넣기 | 보기만 | 화면: `sheet-editor.js` `emissionsOf` 의 `x.field` 조건(번호가 있어야 함)을 풀고, 엑셀: `xlsx-writer.js` `textChanges` 에서 번호를 적을 칸(이름 칸 아래 또는 같은 칸 줄바꿈)을 정한다. 컬럼은 그대로 쓴다 |
+| 같은 종류의 두 번째 칸 | 첫 칸만 | `EDIT_*_CODE` 가 종류마다 1개라 담을 수 없다. `kip_request_equipment_setting` · `kip_design_equipment_edit` 에 둘째 칸용 컬럼(예: `EDIT_WASTE_CODE2`)을 더하고 `emissionsOf` 에서 둘째 칸에 그 항목을 붙인다 |
+| 기존 설비에 발생물질 넣기·빼기 | 신규 설비만 | 원본 시트의 상자 모양(칸 수)이 바뀌는 일이라 인허가 양식 수정에 해당한다. 담당자 결정 뒤, 신규 설비처럼 배출 여부(Y/N) 컬럼과 엑셀 칸 그리기·지우기를 더한다 |
+
+컬럼을 더할 때는 `01_schema.sql` 의 CREATE TABLE 과 파일 끝 "나중에 더한 컬럼" 두 군데에 적는다(메타·JSON 컬럼은 쓰지 않는다).
 
 ## 운영 반영 시 필요한 설정
 

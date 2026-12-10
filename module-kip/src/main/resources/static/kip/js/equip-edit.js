@@ -57,6 +57,7 @@
     return out;
   }
   function pick(e) { return { name: e.name, itemNo: e.itemNo, capacity: e.capacity, count: e.count }; }
+  var CODE_FIELDS = [['wwCode', '폐수 번호'], ['wasteCode', '폐기물 번호'], ['noiseCode', '소음진동 번호'], ['airCode', '대기 번호']];
   function apply(e, ed) { FIELDS.forEach(function (f) { if (ed && ed[f[0]] !== undefined) e[f[0]] = ed[f[0]]; }); }
   function processName(file) { return String(file || '').replace(/\.xlsx?$/i, '').replace(/\s*★.*$/, ''); }
   function where(e) { return [processName(e.file), e.sheet].filter(Boolean).join(' · '); }
@@ -146,6 +147,8 @@
         var diff = {};
         FIELDS.forEach(function (f) { if (vals[f[0]] !== e.orig[f[0]]) diff[f[0]] = vals[f[0]]; });
         req.editEquipment = req.editEquipment || {};
+        var kept = req.editEquipment[id] || {};        // 설비 정보 창에서 고친 배출 번호는 그대로 둔다
+        CODE_FIELDS.forEach(function (f) { if (kept[f[0]] !== undefined) diff[f[0]] = kept[f[0]]; });
         if (Object.keys(diff).length) req.editEquipment[id] = diff; else delete req.editEquipment[id];
       }
       done(req);
@@ -282,10 +285,14 @@
     var idx = index(req);
     return '<h4>설비 정보 수정 <small>' + ids.length + '개 · 확정하면 함께 반영됩니다</small></h4><table class="check rq-table"><thead><tr><th>설비</th><th>항목</th><th>기존</th><th>변경</th><th></th></tr></thead><tbody>' +
       ids.sort().map(function (id) {
-        var e = idx[id], ed = req.editEquipment[id], keys = FIELDS.filter(function (f) { return ed[f[0]] !== undefined; });
+        var e = idx[id], ed = req.editEquipment[id], keys = FIELDS.concat(CODE_FIELDS).filter(function (f) { return ed[f[0]] !== undefined; });
+        var was = {};
+        FIELDS.forEach(function (f) { was[f[0]] = e && e.orig ? e.orig[f[0]] : ''; });
+        var codes = KIP.sheetEditor && KIP.sheetEditor.emissionCodes ? KIP.sheetEditor.emissionCodes(id) : {};
+        CODE_FIELDS.forEach(function (f) { was[f[0]] = codes[f[0]] || ''; });
         return keys.map(function (f, i) {
           return '<tr>' + (i ? '' : '<td rowspan="' + keys.length + '"><b>' + esc(id) + '</b>' + (e ? '<br><small>' + esc(where(e)) + '</small>' : '') + '</td>') +
-            '<td>' + f[1] + '</td><td>' + esc(e && e.orig ? e.orig[f[0]] : '') + '</td><td><b>' + esc(ed[f[0]]) + '</b></td>' +
+            '<td>' + f[1] + '</td><td>' + esc(was[f[0]]) + '</td><td><b>' + esc(ed[f[0]]) + '</b></td>' +
             (i ? '' : '<td rowspan="' + keys.length + '"><button class="small" data-act="fd-eq" data-id="' + esc(id) + '">고치기</button></td>') + '</tr>';
         }).join('');
       }).join('') + '</tbody></table>';

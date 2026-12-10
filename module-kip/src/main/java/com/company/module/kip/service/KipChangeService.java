@@ -5,6 +5,7 @@ import com.company.core.common.exception.EntityNotFoundException;
 import com.company.core.common.exception.ErrorCode;
 import com.company.module.kip.dto.request.KipChangeRequestSaveRequest;
 import com.company.module.kip.dto.request.KipConfirmRequest;
+import com.company.module.kip.dto.request.KipConfirmedDeleteRequest;
 import com.company.module.kip.dto.request.KipDesignEquipmentEditItem;
 import com.company.module.kip.dto.request.KipDesignEquipmentSaveRequest;
 import com.company.module.kip.dto.request.KipDesignPipeAmountItem;
@@ -105,9 +106,14 @@ public class KipChangeService {
 
     /* ---------- 조회 ---------- */
 
-    /** 확정 설계 판 번호 = 확정된 변경 요청 수 (확정된 요청은 지울 수 없으므로 줄어들지 않는다) */
+    /**
+     * 확정 설계 판 번호 = 확정한 횟수 + 확정된 요청을 삭제한 횟수.
+     * 확정할 때도, 확정된 요청을 삭제할 때도 1씩 늘어나므로 줄어들거나 같은 번호가 다시 나오지 않는다.
+     */
     public long designVersion() {
-        return requestRepository.countByStatusAndDeletedYn(CONFIRMED, KipYn.N);
+        long confirmedAll = requestRepository.countByStatus(CONFIRMED);
+        long confirmedLive = requestRepository.countByStatusAndDeletedYn(CONFIRMED, KipYn.N);
+        return confirmedAll + (confirmedAll - confirmedLive);
     }
 
     public List<KipRequestStampResponse> stamps() {
@@ -311,7 +317,12 @@ public class KipChangeService {
             if (old == null) {
                 designEditRepository.save(KipAssembler.toKipDesignEquipmentEdit(item, user));
             } else if (!java.util.Objects.equals(old.getEditName(), item.getEditName()) || !java.util.Objects.equals(old.getEditItemNo(), item.getEditItemNo())
-                    || !java.util.Objects.equals(old.getEditCapacity(), item.getEditCapacity()) || !java.util.Objects.equals(old.getEditCount(), item.getEditCount())) {
+                    || !java.util.Objects.equals(old.getEditCapacity(), item.getEditCapacity()) || !java.util.Objects.equals(old.getEditCount(), item.getEditCount())
+                    || !java.util.Objects.equals(old.getEditWwCode(), item.getEditWwCode())
+                    || !java.util.Objects.equals(old.getEditWasteCode(), item.getEditWasteCode())
+                    || !java.util.Objects.equals(old.getEditNoiseCode(), item.getEditNoiseCode())
+                    || !java.util.Objects.equals(old.getEditAirCode(), item.getEditAirCode())
+                    || !java.util.Objects.equals(old.getNoBalanceYn(), KipAssembler.ynOr(item.getNoBalanceYn(), KipYn.N)) || !java.util.Objects.equals(old.getClosedYn(), KipAssembler.ynOr(item.getClosedYn(), KipYn.N))) {
                 KipAssembler.apply(old, item, user);
             }
         }
@@ -362,15 +373,118 @@ public class KipChangeService {
 
     /* ---------- 삭제 ---------- */
 
-    /** 작성 중인 변경 요청 삭제 (지움 표시). 확정된 요청은 지울 수 없다. */
+    /** 작성 중인 변경 요청 삭제 (지움 표시). 확정된 요청은 deleteConfirmed 로 지운다. */
     @Transactional
     public KipSaveResultResponse deleteDraft(String requestUid, String user) {
         KipChangeRequest found = requestRepository.findFirstByRequestUidOrderByRequestIdDesc(requestUid)
                 .filter(r -> KipYn.N.equals(r.getDeletedYn()))
                 .orElseThrow(() -> new EntityNotFoundException("변경 요청", requestUid));
         if (CONFIRMED.equals(found.getStatus())) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "확정된 변경 요청은 삭제할 수 없습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "확정된 변경 요청은 확정 설계를 함께 되돌려야 합니다. 화면을 새로 고친 뒤 다시 삭제해 주세요.");
         }
+        return softDelete(found, user);
+    }
+
+    /**
+     * 확정된 변경 요청 삭제: 요청을 지움 표시하고, 확정 설계에서 이 요청이 만든 부분을 걷어 낸다.
+     * 화면이 나머지 확정 요청만으로 다시 만든 확정 설계를 보내고, 서버는 "줄어들기만 했는지" 확인한다.
+     * 남는 유량·설비 수정 값이 지금과 달라지면(= 다른 확정 요청의 결과가 달라지면) 삭제하지 않는다.
+     */
+    @Transactional
+    public KipSaveResultResponse deleteConfirmed(String requestUid, KipConfirmedDeleteRequest body, String user) {
+        KipChangeRequest found = requestRepository.findFirstByRequestUidOrderByRequestIdDesc(requestUid)
+                .filter(r -> KipYn.N.equals(r.getDeletedYn()))
+                .orElseThrow(() -> new EntityNotFoundException("변경 요청", requestUid));
+        if (!CONFIRMED.equals(found.getStatus())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "확정된 변경 요청이 아닙니다.");
+        }
+        if (designVersion() != body.getDesignVersion()) {
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "그 사이 확정 설계가 바뀌었습니다. 최신 내용을 확인한 뒤 다시 삭제해 주세요.");
+        }
+        shrinkDesign(body.getDesign(), found.getRequestId(), user);
+        return softDelete(found, user);
+    }
+
+    /** 확정 설계를 보낸 내용만 남기고 줄인다. 새로 생기거나 값이 달라지는 항목이 있으면 막는다. */
+    private void shrinkDesign(KipDesignSaveRequest design, Long deletingId, String user) {
+        String changed = "이 요청을 삭제하면 다른 확정 요청의 결과가 달라져 삭제할 수 없습니다.";
+
+        Map<String, KipDesignPipeAmountItem> keepAmounts = new HashMap<>();
+        orEmpty(design.getAmounts()).forEach(a -> keepAmounts.put(a.getPipeKey(), a));
+        Set<String> liveAmounts = new HashSet<>();
+        for (KipDesignPipeAmount old : designAmountRepository.findByDeletedYnOrderByDesignAmountIdAsc(KipYn.N)) {
+            liveAmounts.add(old.getPipeKey());
+            KipDesignPipeAmountItem item = keepAmounts.get(old.getPipeKey());
+            if (item == null) {
+                old.delete(user);
+            } else if (!same(old.getAmount(), item.getAmount()) || !java.util.Objects.equals(old.getStandbyYn(), item.getStandbyYn())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+            }
+        }
+        if (!liveAmounts.containsAll(keepAmounts.keySet())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+        }
+
+        Map<String, KipDesignEquipmentEditItem> keepEdits = new HashMap<>();
+        orEmpty(design.getEdits()).forEach(e -> keepEdits.put(e.getPermitNo(), e));
+        Set<String> liveEdits = new HashSet<>();
+        for (KipDesignEquipmentEdit old : designEditRepository.findByDeletedYnOrderByDesignEditIdAsc(KipYn.N)) {
+            liveEdits.add(old.getPermitNo());
+            KipDesignEquipmentEditItem item = keepEdits.get(old.getPermitNo());
+            if (item == null) {
+                old.delete(user);
+            } else if (!java.util.Objects.equals(old.getEditName(), item.getEditName()) || !java.util.Objects.equals(old.getEditItemNo(), item.getEditItemNo())
+                    || !java.util.Objects.equals(old.getEditCapacity(), item.getEditCapacity()) || !java.util.Objects.equals(old.getEditCount(), item.getEditCount())
+                    || !java.util.Objects.equals(old.getEditWwCode(), item.getEditWwCode())
+                    || !java.util.Objects.equals(old.getEditWasteCode(), item.getEditWasteCode())
+                    || !java.util.Objects.equals(old.getEditNoiseCode(), item.getEditNoiseCode())
+                    || !java.util.Objects.equals(old.getEditAirCode(), item.getEditAirCode())
+                    || !java.util.Objects.equals(old.getNoBalanceYn(), KipAssembler.ynOr(item.getNoBalanceYn(), KipYn.N)) || !java.util.Objects.equals(old.getClosedYn(), KipAssembler.ynOr(item.getClosedYn(), KipYn.N))) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+            }
+        }
+        if (!liveEdits.containsAll(keepEdits.keySet())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+        }
+
+        // 신규 배관·설비: 삭제하는 요청이 만든 것은 반드시 빠져야 하고, 없던 것이 생기면 안 된다
+        Set<String> keepPipes = new HashSet<>();
+        orEmpty(design.getPipes()).forEach(p -> keepPipes.add(p.getPipeKey()));
+        Set<String> livePipes = new HashSet<>();
+        for (KipDesignPipe old : designPipeRepository.findByDeletedYnOrderByDesignPipeIdAsc(KipYn.N)) {
+            livePipes.add(old.getPipeKey());
+            boolean mine = deletingId.equals(old.getRequestId());
+            if (mine && keepPipes.contains(old.getPipeKey())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+            }
+            if (mine || !keepPipes.contains(old.getPipeKey())) {
+                old.delete(user);
+            }
+        }
+        if (!livePipes.containsAll(keepPipes)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+        }
+
+        Set<String> keepEquipment = new HashSet<>();
+        orEmpty(design.getEquipment()).forEach(e -> keepEquipment.add(e.getPermitNo()));
+        Set<String> liveEquipment = new HashSet<>();
+        for (KipDesignEquipment old : designEquipmentRepository.findByDeletedYnOrderByDesignEquipmentIdAsc(KipYn.N)) {
+            liveEquipment.add(old.getPermitNo());
+            boolean mine = deletingId.equals(old.getRequestId());
+            if (mine && keepEquipment.contains(old.getPermitNo())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+            }
+            if (mine || !keepEquipment.contains(old.getPermitNo())) {
+                old.delete(user);
+            }
+        }
+        if (!liveEquipment.containsAll(keepEquipment)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, changed);
+        }
+    }
+
+    private KipSaveResultResponse softDelete(KipChangeRequest found, String user) {
+        String requestUid = found.getRequestUid();
         LocalDateTime now = LocalDateTime.now();
         List<Long> key = List.of(found.getRequestId());
         List<Long> pipeIds = pipeRepository.findByRequestIdInAndDeletedYnOrderByRequestPipeIdAsc(key, KipYn.N).stream().map(KipRequestPipe::getRequestPipeId).toList();

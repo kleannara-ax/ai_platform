@@ -14,4 +14,6 @@ public interface KipChangeRequestRepository extends JpaRepository<KipChangeReque
     java.util.Optional<KipChangeRequest> findFirstByRequestUidOrderByRequestIdDesc(String requestUid);
 
     long countByStatusAndDeletedYn(String status, String deletedYn);
+
+    long countByStatus(String status);
 }

@@ -213,15 +213,21 @@ svg.fd text { text-anchor: middle; font-size: 11px; fill: var(--text); pointer-e
 .fd-band-total { font-size: 13px !important; font-weight: 700; }
 .fd-band-diff { fill: var(--muted) !important; }
 .fd-band-diff.changed { fill: var(--error) !important; font-weight: 700; }
-.fd-edge { fill: none; stroke-width: 5; stroke-linecap: butt; }
+.fd-edge { fill: none; stroke-width: 1.6; stroke-linecap: butt; stroke-linejoin: miter; }
 .fd-edge.on { stroke: var(--accent); }
 .fd-edge.off { stroke: #b6bec9; }
-.fd-edge.gone { stroke: #e2b6b2; stroke-width: 3; stroke-dasharray: 6 5; }
+.fd-edge.gone { stroke: #e2b6b2; stroke-width: 1.4; stroke-dasharray: 6 5; }
 .fd-head.on path { fill: var(--accent); }
 .fd-head.off path { fill: #b6bec9; }
 .fd-head.gone path { fill: #e2b6b2; }
+.fd-edge.new { stroke: #e6b400; }
+.fd-edge.chg { stroke: #16a34a; }
+.fd-head.new path { fill: #e6b400; }
+.fd-head.chg path { fill: #16a34a; }
+.fd-legend i.ln.new { background: #e6b400; }
+.fd-legend i.ln.chg { background: #16a34a; }
 .fd-fixed { fill: #fff; stroke: #5b3fc4; stroke-width: 3; pointer-events: none; }
-.fd-hit { fill: none; stroke: transparent; stroke-width: 16; cursor: pointer; pointer-events: stroke; }
+.fd-hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; pointer-events: stroke; }
 .fd-hit:hover { stroke: rgba(29, 111, 216, .18); }
 .fd-node .box { fill: #fff; stroke: #9aa5b3; stroke-width: 1.2; }
 .fd-node.new .box { stroke: #5b3fc4; stroke-width: 2; fill: #faf8ff; }
@@ -319,7 +325,7 @@ svg.se-svg { display: block; font-family: "Malgun Gothic", sans-serif; user-sele
 .se-grid .se-unit b { margin-top: 3px; font-weight: 600; }
 .se-modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 /* 검토 흐름도의 변경 위치 강조 */
-.fd-halo { fill: none; stroke: #f5c400; stroke-width: 13; stroke-linecap: round; opacity: .85; }
+.fd-halo { fill: none; stroke: #f5c400; stroke-width: 6; stroke-linecap: butt; opacity: .7; }
 .fd-node rect.halo { fill: none; stroke: #f5c400; stroke-width: 4; }
 .fd-legend i.hl { width: 22px; height: 12px; border: 3px solid #f5c400; box-sizing: border-box; border-radius: 3px; }
 .se-pipe .se-max { display: block; flex-basis: 100%; margin-top: 0; color: var(--muted, #6b7280); font-size: 11px; }
@@ -377,3 +383,82 @@ select.se-extra { font-size: 12px; margin-left: 4px; }
 .sync-user { font-size: 12px; color: #fff; opacity: .85; padding-left: 8px; }
 body.kip-noimport #btnSheetsImport, body.kip-noimport #btnMasterImport { display: none; }
 body.kip-nodelete [data-act="rq-del-row"], body.kip-nodelete [data-act="rq-delete"] { display: none; }
+
+/* ---------- 설비 정보 창(오른쪽 슬라이드) · 설비 찾기 · 설비 표시 (2026-12-10) ---------- */
+.se-panel { position: relative; flex: 0 1 440px; min-width: 280px; height: 74vh; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px; }
+.se-panel-grip { position: absolute; left: -7px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 3; touch-action: none; }
+.se-panel-grip::after { content: ''; position: absolute; left: 4px; top: 50%; width: 3px; height: 44px; margin-top: -22px; border-radius: 2px; background: #b6bec9; }
+.se-panel-grip:hover::after, body.se-resizing .se-panel-grip::after { background: var(--accent); }
+body.se-resizing { cursor: col-resize; user-select: none; }
+.se-main > .se-wrap { min-width: 220px; }
+.se-side.off { width: 30px; }
+.se-panel.off { flex: 0 0 30px; min-width: 30px; height: auto; border: 0; background: none; }
+button.se-fold { display: block; margin: 0 0 8px auto; white-space: nowrap; }
+.se-side.off button.se-fold, .se-panel.off button.se-fold { width: 30px; margin: 0; padding: 8px 0; line-height: 1.2; }
+.se-side.off button.se-fold span, .se-panel.off button.se-fold span { display: block; margin: 6px auto 0; writing-mode: vertical-rl; font-size: 11.5px; }
+.se-panel-btns { display: inline-flex; gap: 4px; flex: none; }
+.subtabs button.fold-btn { margin-right: 8px; color: var(--muted); }
+.sheets-body.list-off { grid-template-columns: minmax(0, 1fr); }
+.sheets-body.list-off > #sheetList { display: none; }
+.se-panel.fresh { animation: sePanelIn .18s ease-out; }
+@keyframes sePanelIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.se-panel-head { border-radius: 6px 6px 0 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #f8fafc; }
+.se-panel-head b { font-size: 15px; }
+.se-panel-body { flex: 1; overflow: auto; padding: 4px 14px 24px; }
+.se-panel h4 { margin: 16px 0 6px; font-size: 13px; }
+.se-panel h4 small, .se-panel h5 small { font-weight: 400; color: var(--muted); }
+.se-panel h5 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
+.se-pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.se-pgrid label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11.5px; }
+.se-pgrid input { font: inherit; font-size: 12.5px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; color: #111; min-width: 0; }
+.se-pgrid input:disabled { background: #f1f5f9; color: #64748b; }
+.se-pgrid input[type="color"] { padding: 0; height: 26px; width: 60px; }
+.se-psum { margin: 4px 0; line-height: 1.9; }
+.se-psum small { color: var(--muted); }
+table.se-ptable { width: 100%; font-size: 12px; }
+table.se-ptable td, table.se-ptable th { padding: 3px 6px; }
+table.se-ptable s { color: var(--muted); }
+.se-panel a[data-act] { color: var(--accent); cursor: pointer; text-decoration: none; }
+.se-panel a[data-act]:hover { text-decoration: underline; }
+.se-pem { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 0; border-top: 1px dashed var(--line); }
+.se-pem label.chk { min-width: 96px; font-weight: 600; }
+.se-pem input[data-pcode] { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; width: 110px; }
+.se-pem small { flex-basis: 100%; color: var(--muted); }
+.se-pnb { display: block; margin: 8px 0 2px; font-weight: 600; color: #15803d; }
+.se-pbtns { margin: 8px 0 4px; }
+.se-panel button.danger { border-color: var(--error); color: var(--error); background: #fff; }
+.se-panel button.danger:hover { background: #fef2f2; }
+
+.se-find { position: relative; display: inline-block; margin-left: 12px; }
+.se-find input { font: inherit; font-size: 12.5px; padding: 5px 10px; border: 1px solid var(--accent); border-radius: 999px; }
+.se-find-list { display: none; position: absolute; left: 0; top: 100%; z-index: 66; width: 460px; max-height: 340px; overflow: auto; margin-top: 3px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); }
+.se-find-list a { display: block; padding: 6px 10px; border-bottom: 1px solid #eef1f5; cursor: pointer; font-size: 12.5px; }
+.se-find-list a:hover { background: #e8f0fb; }
+.se-find-list a small { display: block; color: var(--muted); }
+.se-find-list p.empty { margin: 8px 10px; }
+button.se-pickbtn { margin-left: 6px; border-radius: 999px; }
+button.se-pickbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.se-wrap.picking .se-blk, .se-wrap.picking .se-hit { cursor: crosshair; }
+.se-wrap.picking { outline: 2px solid var(--accent); }
+
+.se-bal { margin: 6px 0; padding: 6px 10px; border: 1px solid #f3c7c2; border-radius: 6px; background: #fff7f6; font-size: 12px; line-height: 1.9; }
+.se-bal a { color: var(--accent); cursor: pointer; font-weight: 600; }
+.se-bal small { color: var(--muted); }
+
+.se-svg rect.se-blk { fill: transparent; stroke: none; cursor: pointer; }
+.se-svg rect.se-blk:hover { fill: rgba(29, 111, 216, .08); }
+.se-eq[data-drag="move"] rect.se-hit { cursor: grab; }
+.se-mark { pointer-events: none; }
+.se-mark rect { fill: none; stroke: none; }
+/* 설비 배치(시트)에서는 색으로 표시하지 않는다(사용자 요구 2026-12-10: 색 표시는 흐름도에서만).
+   폐쇄는 가로줄, 미계산·수지 불일치는 글자로만 알리고, 찾은 설비를 가리키는 노란 테두리만 남긴다. */
+.se-mark.sel rect { stroke: #f5c400; stroke-width: 4; stroke-dasharray: none; }
+.se-mark path.strike { stroke: #1f2937; stroke-width: 1.4; fill: none; }
+.se-svg .se-mark text { font-size: 11px; font-weight: 700; fill: #1f2937; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+
+/* 흐름도: 물질수지 미계산 시설(초록) · 폐쇄 설비(가로줄) */
+.fd-node.exempt .box { stroke: #16a34a; stroke-width: 2.5; fill: #f0fdf4; }
+.fd-node text.exempt { fill: #15803d; font-size: 10.5px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.fd-node path.strike { stroke: #b91c1c; stroke-width: 1.6; fill: none; }
+.fd-legend i.ex { width: 18px; height: 12px; border: 2px solid #16a34a; background: #f0fdf4; box-sizing: border-box; border-radius: 3px; }
+.fd-legend i.ln { height: 2px; }

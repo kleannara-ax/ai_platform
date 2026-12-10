@@ -45,29 +45,65 @@ public class KipDesignEquipmentEdit extends KipBaseEntity {
     @Column(name = "EDIT_COUNT", length = 20)
     private String editCount;
 
+    /** 고친 폐수 배출 번호 */
+    @Column(name = "EDIT_WW_CODE", length = 30)
+    private String editWwCode;
+
+    /** 고친 폐기물 배출 번호 */
+    @Column(name = "EDIT_WASTE_CODE", length = 30)
+    private String editWasteCode;
+
+    /** 고친 소음진동 배출 번호 */
+    @Column(name = "EDIT_NOISE_CODE", length = 30)
+    private String editNoiseCode;
+
+    /** 고친 대기 배출 번호 */
+    @Column(name = "EDIT_AIR_CODE", length = 30)
+    private String editAirCode;
+
     /** 마지막으로 바꾼 변경 요청 ID */
     @Column(name = "REQUEST_ID")
     private Long requestId;
 
+    /** 물질수지 미계산 시설 여부(확정) */
+    @Column(name = "NO_BALANCE_YN", nullable = false, length = 1)
+    private String noBalanceYn;
+
+    /** 폐쇄된 설비 여부(확정) */
+    @Column(name = "CLOSED_YN", nullable = false, length = 1)
+    private String closedYn;
+
     @Builder
-    private KipDesignEquipmentEdit(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, Long requestId, String createdBy) {
+    private KipDesignEquipmentEdit(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, Long requestId, String noBalanceYn, String closedYn, String createdBy) {
         this.permitNo = permitNo;
         this.editName = editName;
         this.editItemNo = editItemNo;
         this.editCapacity = editCapacity;
         this.editCount = editCount;
+        this.editWwCode = editWwCode;
+        this.editWasteCode = editWasteCode;
+        this.editNoiseCode = editNoiseCode;
+        this.editAirCode = editAirCode;
         this.requestId = requestId;
+        this.noBalanceYn = noBalanceYn;
+        this.closedYn = closedYn;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, Long requestId, String updatedBy) {
+    public void update(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, Long requestId, String noBalanceYn, String closedYn, String updatedBy) {
         this.permitNo = permitNo;
         this.editName = editName;
         this.editItemNo = editItemNo;
         this.editCapacity = editCapacity;
         this.editCount = editCount;
+        this.editWwCode = editWwCode;
+        this.editWasteCode = editWasteCode;
+        this.editNoiseCode = editNoiseCode;
+        this.editAirCode = editAirCode;
         this.requestId = requestId;
+        this.noBalanceYn = noBalanceYn;
+        this.closedYn = closedYn;
         markUpdated(updatedBy);
     }
 

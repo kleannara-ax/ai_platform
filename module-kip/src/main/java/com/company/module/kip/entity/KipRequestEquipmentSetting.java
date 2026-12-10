@@ -57,8 +57,32 @@ public class KipRequestEquipmentSetting extends KipBaseEntity {
     @Column(name = "EDIT_COUNT", length = 20)
     private String editCount;
 
+    /** 고친 폐수 배출 번호 */
+    @Column(name = "EDIT_WW_CODE", length = 30)
+    private String editWwCode;
+
+    /** 고친 폐기물 배출 번호 */
+    @Column(name = "EDIT_WASTE_CODE", length = 30)
+    private String editWasteCode;
+
+    /** 고친 소음진동 배출 번호 */
+    @Column(name = "EDIT_NOISE_CODE", length = 30)
+    private String editNoiseCode;
+
+    /** 고친 대기 배출 번호 */
+    @Column(name = "EDIT_AIR_CODE", length = 30)
+    private String editAirCode;
+
+    /** 물질수지 미계산 시설로 지정 여부 */
+    @Column(name = "NO_BALANCE_YN", nullable = false, length = 1)
+    private String noBalanceYn;
+
+    /** 설비 폐쇄 요청 여부 */
+    @Column(name = "CLOSE_YN", nullable = false, length = 1)
+    private String closeYn;
+
     @Builder
-    private KipRequestEquipmentSetting(Long requestId, String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String createdBy) {
+    private KipRequestEquipmentSetting(Long requestId, String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String noBalanceYn, String closeYn, String createdBy) {
         this.requestId = requestId;
         this.permitNo = permitNo;
         this.keepInYn = keepInYn;
@@ -67,11 +91,17 @@ public class KipRequestEquipmentSetting extends KipBaseEntity {
         this.editItemNo = editItemNo;
         this.editCapacity = editCapacity;
         this.editCount = editCount;
+        this.editWwCode = editWwCode;
+        this.editWasteCode = editWasteCode;
+        this.editNoiseCode = editNoiseCode;
+        this.editAirCode = editAirCode;
+        this.noBalanceYn = noBalanceYn;
+        this.closeYn = closeYn;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String updatedBy) {
+    public void update(String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String noBalanceYn, String closeYn, String updatedBy) {
         this.permitNo = permitNo;
         this.keepInYn = keepInYn;
         this.keepOutYn = keepOutYn;
@@ -79,6 +109,12 @@ public class KipRequestEquipmentSetting extends KipBaseEntity {
         this.editItemNo = editItemNo;
         this.editCapacity = editCapacity;
         this.editCount = editCount;
+        this.editWwCode = editWwCode;
+        this.editWasteCode = editWasteCode;
+        this.editNoiseCode = editNoiseCode;
+        this.editAirCode = editAirCode;
+        this.noBalanceYn = noBalanceYn;
+        this.closeYn = closeYn;
         markUpdated(updatedBy);
     }
 

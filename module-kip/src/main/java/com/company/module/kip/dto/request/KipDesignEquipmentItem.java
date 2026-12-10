@@ -88,4 +88,8 @@ public class KipDesignEquipmentItem {
     @Size(max = 30)
     private String airCode;
 
+    /** 폐수 배출 여부 (Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비). 비우면 Y */
+    @Size(max = 1)
+    private String wwYn;
+
 }

@@ -344,7 +344,7 @@
       id: e.permitNo || '', name: e.facilityName || '', permitName: e.permitName || '', itemNo: e.itemNo || '????', capacity: e.capacity || '', count: e.countText || '',
       limit: numOrNull(e.inflowLimit), sheetName: e.sheetName || '',
       place: e.placeSheet ? { file: e.placeFile || '', sheet: e.placeSheet, after: e.placeAfter || '', zone: e.placeZone || '' } : null,
-      color: e.boxColor || '', extras: [e.extraKind1, e.extraKind2].filter(Boolean), codes: codes
+      color: e.boxColor || '', extras: [e.extraKind1, e.extraKind2].filter(Boolean), codes: codes, ww: e.wwYn !== 'N'
     };
   }
   function pipeFromServer(p) {
@@ -377,7 +377,7 @@
           o.replaces = (replacesByPipe[p.requestPipeId] || []).map(function (y) { return { pipe: y.targetPipeKey, amount: numOrNull(y.amount), toStandby: isY(y.toStandbyYn) }; });
           return o;
         }),
-        fixed: {}, standby: {}, keep: {}, editEquipment: {}, summary: null
+        fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null
       };
       (x.pipeSettings || []).forEach(function (s) {
         if (s.fixedAmount !== undefined && s.fixedAmount !== null) q.fixed[s.pipeKey] = Number(s.fixedAmount);
@@ -390,7 +390,11 @@
         if (s.editItemNo !== undefined && s.editItemNo !== null) ed.itemNo = s.editItemNo;
         if (s.editCapacity !== undefined && s.editCapacity !== null) ed.capacity = s.editCapacity;
         if (s.editCount !== undefined && s.editCount !== null) ed.count = s.editCount;
+        CODE_EDITS.forEach(function (c) { if (s[c[1]] !== undefined && s[c[1]] !== null) ed[c[0]] = s[c[1]]; });
         if (Object.keys(ed).length) q.editEquipment[s.permitNo] = ed;
+        // 물질수지 미계산 지정(Y) · 해제(C), 설비 폐쇄(Y)
+        if (s.noBalanceYn === 'Y') q.noBalance[s.permitNo] = true; else if (s.noBalanceYn === 'C') q.noBalance[s.permitNo] = false;
+        if (isY(s.closeYn)) q.removeEquipment.push(s.permitNo);
       });
       if (q.status === 'confirmed') {
         q.summary = {
@@ -402,7 +406,7 @@
       }
       return q;
     });
-    var g = d.design || {}, design = { amounts: {}, removedPipes: {}, standby: {}, pipes: [], equipment: [], removedEquipment: {}, equipmentEdits: {} };
+    var g = d.design || {}, design = { amounts: {}, removedPipes: {}, standby: {}, pipes: [], equipment: [], removedEquipment: {}, equipmentEdits: {}, noBalance: {} };
     (g.amounts || []).forEach(function (a) {
       if (a.amount !== undefined && a.amount !== null) design.amounts[a.pipeKey] = Number(a.amount);
       if (a.standbyYn === 'Y' || a.standbyYn === 'N') design.standby[a.pipeKey] = isY(a.standbyYn);
@@ -415,7 +419,10 @@
       if (e.editItemNo !== undefined && e.editItemNo !== null) ed.itemNo = e.editItemNo;
       if (e.editCapacity !== undefined && e.editCapacity !== null) ed.capacity = e.editCapacity;
       if (e.editCount !== undefined && e.editCount !== null) ed.count = e.editCount;
+      CODE_EDITS.forEach(function (c) { if (e[c[1]] !== undefined && e[c[1]] !== null) ed[c[0]] = e[c[1]]; });
       if (Object.keys(ed).length) design.equipmentEdits[e.permitNo] = ed;
+      if (isY(e.noBalanceYn)) design.noBalance[e.permitNo] = true;
+      if (isY(e.closedYn)) design.removedEquipment[e.permitNo] = true;
     });
     return { changes: KIP.changes.validate({ requests: requests, design: design }), meta: meta };
   }
@@ -428,7 +435,7 @@
       permitNo: orNull(cut(e.id, 30)), facilityName: orNull(cut(e.name, 200)), permitName: orNull(cut(e.permitName, 200)), itemNo: orNull(cut(e.itemNo, 50)),
       capacity: orNull(cut(e.capacity, 50)), countText: orNull(cut(e.count, 20)), inflowLimit: numOrNull(e.limit), sheetName: orNull(cut(e.sheetName, 100)),
       placeFile: p ? orNull(p.file) : null, placeSheet: p ? orNull(p.sheet) : null, placeAfter: p ? orNull(p.after) : null, placeZone: p ? orNull(p.zone) : null,
-      boxColor: orNull(e.color), extraKind1: orNull(x[0]), extraKind2: orNull(x[1]),
+      boxColor: orNull(e.color), extraKind1: orNull(x[0]), extraKind2: orNull(x[1]), wwYn: e.ww === false ? 'N' : 'Y',
       wwCode: orNull(cut(c.ww, 30)), wasteCode: orNull(cut(c['폐기물'], 30)), noiseCode: orNull(cut(c['소음진동'], 30)), airCode: orNull(cut(c['대기'], 30))
     };
   }
@@ -449,6 +456,8 @@
     Object.keys(r.standby || {}).forEach(function (k) { settingKeys[k] = true; });
     Object.keys(r.keep || {}).forEach(function (k) { eqKeys[k] = true; });
     Object.keys(r.editEquipment || {}).forEach(function (k) { eqKeys[k] = true; });
+    Object.keys(r.noBalance || {}).forEach(function (k) { eqKeys[k] = true; });
+    (r.removeEquipment || []).forEach(function (k) { eqKeys[k] = true; });
     var s = r.summary || null;
     return {
       requestUid: r.uid, title: cut(r.title, 200), status: r.status, autoRatioYn: yn(r.autoRatio), autoAskedYn: yn(r.autoAsked),
@@ -464,11 +473,12 @@
       }),
       equipmentSettings: Object.keys(eqKeys).sort().map(function (k) {
         var keep = (r.keep || {})[k] || {}, ed = (r.editEquipment || {})[k] || {};
-        return {
+        return codeEdits(ed, {
           permitNo: k, keepInYn: yn(keep['in']), keepOutYn: yn(keep.out),
           editName: ed.name === undefined ? null : cut(ed.name, 200), editItemNo: ed.itemNo === undefined ? null : cut(ed.itemNo, 50),
-          editCapacity: ed.capacity === undefined ? null : cut(ed.capacity, 50), editCount: ed.count === undefined ? null : cut(ed.count, 20)
-        };
+          editCapacity: ed.capacity === undefined ? null : cut(ed.capacity, 50), editCount: ed.count === undefined ? null : cut(ed.count, 20),
+          noBalanceYn: (r.noBalance || {})[k] === true ? 'Y' : (r.noBalance || {})[k] === false ? 'C' : 'N', closeYn: yn((r.removeEquipment || []).indexOf(k) !== -1)
+        });
       }),
       resultRows: s ? (s.rows || []).map(function (w, i) {
         return { seqNo: i + 1, pipeKey: w.key, pipeName: cut(w.name, 500), oldAmount: numOrNull(w.old), newAmount: numOrNull(w.now), diffAmount: numOrNull(w.diff), ruleText: orNull(cut(w.rules, 500)) };
@@ -477,22 +487,32 @@
     };
   }
 
+  // 기존 설비의 배출 번호 수정: [화면 항목, 서버 항목]
+  var CODE_EDITS = [['wwCode', 'editWwCode'], ['wasteCode', 'editWasteCode'], ['noiseCode', 'editNoiseCode'], ['airCode', 'editAirCode']];
+  function codeEdits(ed, o) { CODE_EDITS.forEach(function (c) { o[c[1]] = ed[c[0]] === undefined ? null : cut(ed[c[0]], 30); }); return o; }
+
   function designBody(d) {
     var keys = {};
     Object.keys(d.amounts || {}).forEach(function (k) { keys[k] = true; });
     Object.keys(d.standby || {}).forEach(function (k) { keys[k] = true; });
+    // 설비별 확정 기록: 정보 수정 · 물질수지 미계산 지정 · 폐쇄
+    var editKeys = {};
+    Object.keys(d.equipmentEdits || {}).forEach(function (k) { editKeys[k] = true; });
+    Object.keys(d.noBalance || {}).forEach(function (k) { if (d.noBalance[k]) editKeys[k] = true; });
+    Object.keys(d.removedEquipment || {}).forEach(function (k) { if (d.removedEquipment[k]) editKeys[k] = true; });
     return {
       amounts: Object.keys(keys).sort().map(function (k) {
         return { pipeKey: k, amount: d.amounts[k] === undefined ? null : numOrNull(d.amounts[k]), standbyYn: d.standby[k] === undefined ? null : yn(d.standby[k]) };
       }),
       pipes: (d.pipes || []).map(function (p) { var o = pipeBody(p); o.pipeKey = p.key; o.requestUid = p.request; return o; }),
       equipment: (d.equipment || []).filter(function (e) { return e.id; }).map(function (e) { var o = equipmentBody(e); o.requestUid = e.request; return o; }),
-      edits: Object.keys(d.equipmentEdits || {}).sort().map(function (id) {
-        var ed = d.equipmentEdits[id];
-        return {
+      edits: Object.keys(editKeys).sort().map(function (id) {
+        var ed = (d.equipmentEdits || {})[id] || {};
+        return codeEdits(ed, {
           permitNo: id, editName: ed.name === undefined ? null : cut(ed.name, 200), editItemNo: ed.itemNo === undefined ? null : cut(ed.itemNo, 50),
-          editCapacity: ed.capacity === undefined ? null : cut(ed.capacity, 50), editCount: ed.count === undefined ? null : cut(ed.count, 20)
-        };
+          editCapacity: ed.capacity === undefined ? null : cut(ed.capacity, 50), editCount: ed.count === undefined ? null : cut(ed.count, 20),
+          noBalanceYn: yn((d.noBalance || {})[id]), closedYn: yn((d.removedEquipment || {})[id])
+        });
       })
     };
   }
@@ -548,7 +568,13 @@
     info('저장 중…');
     var work;
     if (job.kind === 'delete') {
-      work = call('DELETE', '/changes/requests/' + encodeURIComponent(job.uid)).then(function () { delete snap[job.uid]; delete versions[job.uid]; });
+      // 확정된 요청을 지울 때는 나머지 확정 요청으로 다시 만든 확정 설계를 함께 보낸다(request-view.js 의 deleteConfirmed)
+      var wasConfirmed = false;
+      try { wasConfirmed = JSON.parse(snap[job.uid]).status === 'confirmed'; } catch (e) { /* 비교용 글자가 없으면 작성 중인 요청으로 본다 */ }
+      work = (wasConfirmed
+        ? call('POST', '/changes/requests/' + encodeURIComponent(job.uid) + '/delete-confirmed', { designVersion: known.design, design: designBody(changes().design) })
+        : call('DELETE', '/changes/requests/' + encodeURIComponent(job.uid))
+      ).then(function (res) { delete snap[job.uid]; delete versions[job.uid]; if (res && res.designVersion !== undefined && res.designVersion !== null) known.design = res.designVersion; });
     } else {
       var body = JSON.parse(job.text);
       body.versionNo = versions[job.uid] || 0;

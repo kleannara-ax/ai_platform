@@ -172,7 +172,10 @@
         standby: !!standby[p.key], isNew: true, texts: []
       });
     });
-    return { nodes: nodes, pipes: pipes };
+    // 물질수지 미계산 시설(확정된 지정): 가스처럼 입출량을 맞출 수 없는 설비. 수지 검사와 자동 전달에서 뺀다
+    var noBalance = {};
+    Object.keys(d.noBalance || {}).forEach(function (id) { if (d.noBalance[id]) noBalance[id] = true; });
+    return { nodes: nodes, pipes: pipes, noBalance: noBalance };
   }
 
   // 공정 밖과 이어진 배관인가: 'in'(밖에서 들어옴) | 'out'(밖으로 나감) | null(설비 사이 배관)
@@ -254,6 +257,10 @@
 // 이 요청의 설비 정보 수정: 이름은 화면 표시에 바로 쓴다. 배관·유량 계산에는 영향이 없다.
     Object.keys(req.editEquipment || {}).forEach(function (id) { var ed = req.editEquipment[id]; if (nodes[id] && ed && ed.name !== undefined) nodes[id].name = ed.name; });
     function label(id) { return id + (nodes[id] && nodes[id].name ? ' ' + nodes[id].name : ''); }
+    // 물질수지 미계산 시설: 확정된 지정에 이 요청의 지정(true)·해제(false)를 덮는다
+    var exempt = {};
+    Object.keys(b.noBalance || {}).forEach(function (id) { if (b.noBalance[id]) exempt[id] = true; });
+    Object.keys(req.noBalance || {}).forEach(function (id) { if (req.noBalance[id]) exempt[id] = true; else delete exempt[id]; });
 
     // 배관 상태. old/now 가 null 이면 수치 없는 (필요시) 배관
     var st = {}, list = [];
@@ -273,12 +280,12 @@
       nodes[id] = { name: e.name || '', isNew: true, removed: false, limit: e.limit === undefined ? null : e.limit };
     });
     (req.removeEquipment || []).forEach(function (id) {
-      if (!nodes[id]) { issue('error', '제거할 설비 ' + id + ' 를 찾을 수 없습니다.', { node: id }); return; }
+      if (!nodes[id]) { issue('error', '폐쇄할 설비 ' + id + ' 를 찾을 수 없습니다.', { node: id }); return; }
       nodes[id].removed = true;
       list.forEach(function (s) {
         if (s.p.from !== id && s.p.to !== id && s.p.toIds.indexOf(id) === -1) return;
         if (s.removed) return;
-        s.now = 0; s.removed = true; s.locked = true; s.rules.push('C 제거(설비 ' + id + ' 제거)');
+        s.now = 0; s.removed = true; s.locked = true; s.rules.push('C 폐쇄(설비 ' + id + ' 폐쇄)');
       });
     });
     (req.removePipes || []).forEach(function (key) {
@@ -298,8 +305,8 @@
       s.isNew = true; s.locked = true; s.rules.push('신규');
       s.now = np.amount === null || np.amount === undefined ? null : np.amount;
       if (!from && !to) issue('error', name + ': 출발 설비와 도착 설비가 모두 비어 있습니다.', { pipe: p.key });
-      if (from && (!nodes[from] || nodes[from].removed)) issue('error', name + ': 출발 설비 ' + from + (nodes[from] ? ' 는 이 요청에서 제거하는 설비입니다.' : ' 를 찾을 수 없습니다(연결 누락).'), { pipe: p.key });
-      if (to && (!nodes[to] || nodes[to].removed)) issue('error', name + ': 도착 설비 ' + to + (nodes[to] ? ' 는 이 요청에서 제거하는 설비입니다.' : ' 를 찾을 수 없습니다(연결 누락).'), { pipe: p.key });
+      if (from && (!nodes[from] || nodes[from].removed)) issue('error', name + ': 출발 설비 ' + from + (nodes[from] ? ' 는 이 요청에서 폐쇄하는 설비입니다.' : ' 를 찾을 수 없습니다(연결 누락).'), { pipe: p.key });
+      if (to && (!nodes[to] || nodes[to].removed)) issue('error', name + ': 도착 설비 ' + to + (nodes[to] ? ' 는 이 요청에서 폐쇄하는 설비입니다.' : ' 를 찾을 수 없습니다(연결 누락).'), { pipe: p.key });
       if (from && to && from === to) issue('error', name + ': 출발 설비와 도착 설비가 같습니다.', { pipe: p.key });
       if (!p.mat) issue('error', name + ': 물질명이 비어 있습니다.', { pipe: p.key });
       if (s.now === null) issue('error', name + ': 유량이 비어 있습니다.', { pipe: p.key });
@@ -418,6 +425,7 @@
       done[id] = true;
       var n = nodes[id];
       if (n.removed) return [];
+      if (exempt[id]) return [];      // 미계산 시설은 유입 변화를 유출로 넘기지 않는다(입출량이 원래 맞지 않는 설비)
       var k = keep[id] || {}, m = mats(id), touched = [];
       Object.keys(m).sort().forEach(function (mat) {
         var inOld = sum(ins[id], mat, 'old'), outOld = sum(outs[id], mat, 'old');
@@ -488,9 +496,10 @@
       });
     });
     Object.keys(origin).forEach(function (id) { affected[id] = true; });
+    Object.keys(req.noBalance || {}).forEach(function (id) { if (nodes[id]) affected[id] = true; });
     Object.keys(affected).sort().forEach(function (id) {
       var n = nodes[id];
-      var row = { id: id, name: n.name, isNew: n.isNew, removed: n.removed, inOld: 0, inNow: 0, outOld: 0, outNow: 0, gap: 0, loop: !!cc.loop[id] };
+      var row = { id: id, name: n.name, isNew: n.isNew, removed: n.removed, inOld: 0, inNow: 0, outOld: 0, outNow: 0, gap: 0, loop: !!cc.loop[id], exempt: !!exempt[id] };
       (ins[id] || []).forEach(function (s) { row.inOld += val(s.old); row.inNow += val(s.now); });
       (outs[id] || []).forEach(function (s) { row.outOld += val(s.old); row.outNow += val(s.now); });
       ['inOld', 'inNow', 'outOld', 'outNow'].forEach(function (f) { row[f] = round(row[f]); });
@@ -500,8 +509,10 @@
       if (n.removed) return;
       // 순환 구간(공정 안에서 도는 것과 공정 사이를 도는 것 모두)에 속한 기존 설비는 이번 변경으로 입출량이 달라져도 된다
       // (회의 결정 2026-12-02, 규칙 3·5·6). 오류가 아니라 참고로만 알린다. 신규 설비 자체의 입량 = 출량은 그대로 검사한다.
-      row.loopOk = !!cc.loop[id] && !n.isNew && Math.abs(row.gap) > SAME;
-      if (row.loopOk) {
+      row.loopOk = !row.exempt && !!cc.loop[id] && !n.isNew && Math.abs(row.gap) > SAME;
+      if (row.exempt) {
+        if (Math.abs(row.gap) > SAME) issue('info', '물질수지 미계산 시설(허용): ' + label(id) + ' — 입출량 차이 ' + fmt(Math.abs(row.gap)) + ' 톤/일은 검사하지 않습니다.', { node: id, amount: row.gap });
+      } else if (row.loopOk) {
         issue('info', '순환 구간 수지 차이(허용): ' + label(id) + ' — 이번 변경으로 ' + (row.gap > 0 ? '입량이 출량보다 ' : '출량이 입량보다 ') + fmt(Math.abs(row.gap)) + ' 톤/일 많아졌습니다. 순환 구간이라 확정할 수 있습니다.', { node: id, amount: row.gap, loop: true });
       } else if (Math.abs(row.gap) > SAME) {
         var why = '';
@@ -544,6 +555,7 @@
     });
     res.nodeInfo = nodes;
     res.loop = cc.loop;
+    res.exempt = exempt;
     res.rows.sort(function (x, y) { return (y.isNew - x.isNew) || (y.removed - x.removed) || x.name.localeCompare(y.name, 'ko'); });
     res.valid = !res.issues.some(function (x) { return x.level === 'error'; });
     return res;
@@ -569,7 +581,7 @@
       if (r.standbyNow !== r.standbyOld) d.standby[r.key] = r.standbyNow;
     });
     (req.addEquipment || []).forEach(function (e) {
-      d.equipment.push({ id: e.id, name: e.name, permitName: e.permitName || '', itemNo: e.itemNo || '????', capacity: e.capacity || '', count: e.count || '', limit: e.limit, sheetName: e.sheetName || '', request: req.uid, place: e.place || null, color: e.color || '', extras: (e.extras || []).slice(), codes: JSON.parse(JSON.stringify(e.codes || {})) });
+      d.equipment.push({ id: e.id, name: e.name, permitName: e.permitName || '', itemNo: e.itemNo || '????', capacity: e.capacity || '', count: e.count || '', limit: e.limit, sheetName: e.sheetName || '', request: req.uid, place: e.place || null, color: e.color || '', extras: (e.extras || []).slice(), codes: JSON.parse(JSON.stringify(e.codes || {})), ww: e.ww !== false });
     });
 d.equipmentEdits = d.equipmentEdits || {};
     Object.keys(req.editEquipment || {}).forEach(function (id) {
@@ -578,6 +590,8 @@ d.equipmentEdits = d.equipmentEdits || {};
       var t = d.equipmentEdits[id] = d.equipmentEdits[id] || {};
       Object.keys(ed).forEach(function (f) { t[f] = ed[f]; });
     });
+    d.noBalance = d.noBalance || {};
+    Object.keys(req.noBalance || {}).forEach(function (id) { if (req.noBalance[id]) d.noBalance[id] = true; else delete d.noBalance[id]; });
     (req.removeEquipment || []).forEach(function (id) {
       d.removedEquipment[id] = true;
       d.equipment = d.equipment.filter(function (e) { return e.id !== id; });

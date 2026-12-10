@@ -75,10 +75,17 @@
       render();
     });
     $('sheetsTabs').addEventListener('click', function (e) {
+      if (e.target.closest('[data-fold]')) { view.listOff = !view.listOff; render(); return; }
       var b = e.target.closest('[data-tab]');
       if (!b) return;
-      view.tab = b.dataset.tab; view.picked = false;      // 대조·변경 요청 탭은 시트를 고르기 전에는 비워 둔다
-      if (view.tab === 'changes') KIP.requestView.reset();
+      var wasChanges = view.tab === 'changes';
+      view.tab = b.dataset.tab;
+      // "신규"와 "수정"은 같은 변경 요청 화면이다. 둘 사이를 오갈 때는 보던 시트를 그대로 둔다
+      if (view.tab === 'changes') KIP.requestView.setEditMode(b.dataset.mode === 'edit');
+      if (!(wasChanges && view.tab === 'changes')) {
+        view.picked = false;      // 대조·변경 요청 탭은 시트를 고르기 전에는 비워 둔다
+        if (view.tab === 'changes') KIP.requestView.reset();
+      }
       render();
     });
     $('sheetMain').addEventListener('change', function (e) {
@@ -155,10 +162,13 @@
     $('sheetsInfo').innerHTML = '파일 <b>' + s.files + '</b> · 시트 <b>' + s.sheets + '</b> · 설비 블록 <b>' + n(s.blocks) + '</b> · 유량 문구 <b>' + n(s.flows) + '</b>' +
       ' · 필요시(점선) 배관 <b>' + paths + '</b>곳, 그중 연결 설비 수지 다름 <b>' + differ + '</b>';
     var issues = s.amount + s.material + s.none;
+    document.querySelector('.sheets-body').classList.toggle('list-off', !!view.listOff);
     $('sheetsTabs').innerHTML =
+      '<button data-fold="list" class="fold-btn" title="왼쪽 공정·시트 목록을 ' + (view.listOff ? '폅니다' : '왼쪽 끝으로 접습니다') + '">' + (view.listOff ? '▸ 목록' : '◂ 목록') + '</button>' +
       '<button data-tab="sheet" class="' + (view.tab === 'sheet' ? 'on' : '') + '">시트 내용</button>' +
       '<button data-tab="check" class="' + (view.tab === 'check' ? 'on' : '') + '">시트 간 대조 <small>확인 필요 ' + n(issues) + '</small></button>' +
-      '<button data-tab="changes" class="' + (view.tab === 'changes' ? 'on' : '') + '">변경 요청 <small>' + KIP.requestView.count() + '</small></button>';
+      '<button data-tab="changes" data-mode="new" class="' + (view.tab === 'changes' && !KIP.requestView.editMode() ? 'on' : '') + '" title="변경 요청: 시트에 신규 설비·배관을 추가합니다">신규 <small>' + KIP.requestView.count() + '</small></button>' +
+      '<button data-tab="changes" data-mode="edit" class="' + (view.tab === 'changes' && KIP.requestView.editMode() ? 'on' : '') + '" title="변경 요청: 왼쪽에서 공정·시트를 고르고 설비를 한 번 누르면 설비 정보가 열려 고칠 수 있습니다">수정</button>';
   }
 
   function renderList() {
@@ -306,7 +316,7 @@
 
     s.blocks.forEach(function (b) {
       var flows = byOwner[b.cell] || [];
-      var touched = changes().design.removedEquipment[b.id] ? '<p class="msg warn">확정된 변경 요청에서 제거한 설비입니다. 연결된 배관의 확정 설계 유량은 0입니다.</p>' : '';
+      var touched = changes().design.removedEquipment[b.id] ? '<p class="msg warn">확정된 변경 요청에서 폐쇄한 설비입니다. 연결된 배관의 확정 설계 유량은 0입니다.</p>' : '';
       var sum = bal[b.cell] || { 'in': 0, out: 0 }, inSum = sum['in'], outSum = sum.out;
       var differs = (inSum || outSum) && Math.abs(inSum - outSum) > 0.0051;
       // 확정 설계 기준 합계: 바뀐 문구 수치 + 확정된 신규 배관

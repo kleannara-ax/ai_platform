@@ -2,7 +2,7 @@
  * flow-diagram.js — 변경안 흐름도 (변경 요청 화면 안)
  *   추가·변경한 설비를 중심으로 전단·후단 설비와 배관을 유량 방향(왼쪽 → 오른쪽)으로 그린다.
  *   - 왼쪽 끝 = 유입 경계(외부 공급원), 오른쪽 끝 = 배출 경계(외부 배출처). 양 끝에 공정 전체 합계를 적는다.
- *   - 배관 = 두꺼운 화살표. 변경안에서 유량이 배정된 배관은 파란색, 배정되지 않은 (필요시) 배관은 회색.
+ *   - 배관 = 가는 화살표(사용자 요구 2026-12-10: 두꺼우면 겹쳐서 구분이 안 된다). 변경안에서 유량이 배정된 배관은 파란색, 배정되지 않은 (필요시) 배관은 회색.
  *     같은 두 설비 사이에 물질이 다른 배관이 여럿이면 화살표 하나로 묶고, 클릭하면 편집창에 배관별로 나온다.
  *   - 화살표를 클릭하면 그 옆에 편집창이 열린다. 적용한 값은 "수동 지정"(req.fixed)으로 남아 자동 조절을 다시 해도 유지된다.
  *   - 설비 상자의 왼쪽 띠 = 총입량, 오른쪽 띠 = 총출량을 확정 설계와 비교한 색(초과 빨강, 미만 파랑).
@@ -74,9 +74,9 @@
       ['inOld', 'inNow', 'outOld', 'outNow'].forEach(function (f) { t[f] = round(t[f]); });
       var gap = n.isNew ? round(t.inNow - t.outNow) : round((t.inNow - t.inOld) - (t.outNow - t.outOld));
       nodes[id] = {
-        id: id, type: 'eq', name: n.name || '', isNew: !!n.isNew, removed: !!n.removed, loop: !!result.loop[id], t: t, gap: gap,
-        changed: !!t.changed || !!n.isNew || !!n.removed, unbalanced: !n.removed && Math.abs(gap) > SAME && !(result.loop[id] && !n.isNew),
-        loopGap: !n.removed && !n.isNew && !!result.loop[id] && Math.abs(gap) > SAME,   // 순환 구간 기존 설비의 입출량 차이는 허용(회의 결정 2026-12-02)
+        id: id, type: 'eq', name: n.name || '', isNew: !!n.isNew, removed: !!n.removed, loop: !!result.loop[id], exempt: !!(result.exempt && result.exempt[id]), t: t, gap: gap,
+        changed: !!t.changed || !!n.isNew || !!n.removed, unbalanced: !n.removed && !(result.exempt && result.exempt[id]) && Math.abs(gap) > SAME && !(result.loop[id] && !n.isNew),
+        loopGap: !n.removed && !(result.exempt && result.exempt[id]) && !n.isNew && !!result.loop[id] && Math.abs(gap) > SAME,   // 순환 구간 기존 설비의 입출량 차이는 허용(회의 결정 2026-12-02)
         baseGap: n.isNew ? 0 : round(t.inOld - t.outOld),
         hiddenUp: Object.keys(up[id] || {}).filter(function (m) { return !V[m]; }),
         hiddenDown: Object.keys(down[id] || {}).filter(function (m) { return !V[m]; }), w: NW, h: NH
@@ -151,61 +151,120 @@
     });
     var maxCount = 1, l;
     for (l = 0; l <= sinkL; l++) maxCount = Math.max(maxCount, (layers[l] || []).length);
+    // 상자 높이: 닿는 화살표가 많은 설비는 세로로 키워 화살표를 7px 간격으로 벌린다(사용자 결정 2026-12-10: 상자 크기가 같을 필요 없음).
+    // 행 높이도 상자에 맞춰 달라지므로 열마다 위에서부터 차례로 쌓는다.
+    var PORT = 7, ROWGAP = ROW - NH, inN = {}, outN = {}, colH = {}, maxH = 0;
+    edgeList.forEach(function (e) { outN[e.from] = (outN[e.from] || 0) + 1; inN[e.to] = (inN[e.to] || 0) + 1; });
+    Object.keys(nodes).forEach(function (id) { var n = nodes[id]; n.h = Math.max(n.h, 12 + PORT * Math.max(inN[id] || 0, outN[id] || 0)); });
+    for (l = 0; l <= sinkL; l++) {
+      colH[l] = (layers[l] || []).reduce(function (a, id) { return a + Math.max(nodes[id].h, NH) + ROWGAP; }, 0);
+      maxH = Math.max(maxH, colH[l]);
+    }
+    function midY(id) { return nodes[id].y + nodes[id].h / 2; }
     var preds = {}, succs = {};
     edgeList.forEach(function (e) { (preds[e.to] = preds[e.to] || []).push(e.from); (succs[e.from] = succs[e.from] || []).push(e.to); });
     function place(l, keyOf) {
       var arr = layers[l] || [];
       arr.forEach(function (id, i) { nodes[id].sortKey = keyOf(id, i); });
       arr.sort(function (a, b) { return nodes[a].sortKey - nodes[b].sortKey || (a < b ? -1 : 1); });
-      var off = (maxCount - arr.length) * ROW / 2;
-      arr.forEach(function (id, i) {
-        var n = nodes[id];
+      var y = TOP + (maxH - colH[l]) / 2;
+      arr.forEach(function (id) {
+        var n = nodes[id], slot = Math.max(n.h, NH);
         n.x = LEFT + l * COL + (NW - n.w) / 2;
-        n.y = TOP + off + i * ROW + (NH - n.h) / 2;
+        n.y = Math.round(y + (slot - n.h) / 2);
+        y += slot + ROWGAP;
       });
     }
     for (l = 1; l <= maxL; l++) {
       place(l, function (id, i) {
         var ps = (preds[id] || []).filter(function (m) { return nodes[m].layer > 0 && nodes[m].layer < l && nodes[m].y !== undefined; });
         if (!ps.length) return 1e6 + (rpo[id] === undefined ? i : rpo[id]);
-        return ps.reduce(function (a, m) { return a + nodes[m].y; }, 0) / ps.length;
+        return ps.reduce(function (a, m) { return a + midY(m); }, 0) / ps.length;
       });
     }
-    place(0, function (id) { return nodes[nodes[id].of].y; });
-    place(sinkL, function (id) { return nodes[nodes[id].of].y; });
+    place(0, function (id) { return midY(nodes[id].of); });
+    place(sinkL, function (id) { return midY(nodes[id].of); });
 
-    // 화살표 경로. 한 설비에 여러 화살표가 닿으면 위아래로 조금씩 벌린다.
+    // 화살표 경로: 곡선 없이 직선과 직각으로만 잇는다(사용자 요구 2026-12-10).
+    //   모든 화살표는 설비 오른쪽에서 나가 다음 설비 왼쪽으로 들어간다.
+    //   세로 구간은 열과 열 사이 빈 틈에서만 긋고 화살표마다 자리를 따로 주어 서로 겹치지 않게 한다.
+    //   열을 건너뛰거나 앞 열로 돌아가는 화살표의 가로 구간은 그 사이 설비 상자와 다른 가로 구간을 피한 높이로 지난다.
     var outF = {}, inF = {};
     edgeList.forEach(function (e) {
-      var a = nodes[e.from], c = nodes[e.to];
-      e.forward = c.x > a.x + a.w + 10;
-      if (e.forward) { (outF[e.from] = outF[e.from] || []).push(e); (inF[e.to] = inF[e.to] || []).push(e); }
+      e.forward = nodes[e.to].layer > nodes[e.from].layer;
+      (outF[e.from] = outF[e.from] || []).push(e); (inF[e.to] = inF[e.to] || []).push(e);
       e.removed = e.pipes.every(function (s) { return s.removed; });
       e.assigned = e.pipes.some(function (s) { return !s.removed && val(s.now) > 1e-9; });
       e.fixed = e.pipes.some(function (s) { return s.fixed; });
       e.changed = e.pipes.some(function (s) { return s.changed; });
+      // 선 색(사용자 요구 2026-12-10): 신규 배관은 노란색, 수치가 바뀐 기존 배관은 초록색. 굵게 강조하지 않는다
+      e.isNew = e.pipes.some(function (s) { return s.isNew; });
     });
     function spread(map, other, field) {
       Object.keys(map).forEach(function (id) {
-        var arr = map[id].sort(function (x, y) { return nodes[x[other]].y - nodes[y[other]].y; }), n = nodes[id];
+        var arr = map[id].sort(function (x, y) { return midY(x[other]) - midY(y[other]); }), n = nodes[id];
         var step = Math.min(9, (n.h - 10) / arr.length);
-        arr.forEach(function (e, i) { e[field] = n.y + n.h / 2 + (i - (arr.length - 1) / 2) * step; });
+        arr.forEach(function (e, i) { e[field] = Math.round(n.y + n.h / 2 + (i - (arr.length - 1) / 2) * step); });
       });
     }
     spread(outF, 'to', 'y1'); spread(inF, 'from', 'y2');
-    edgeList.forEach(function (e) {
-      var a = nodes[e.from], c = nodes[e.to], x1, y1, x2, y2, c1, c2;
-      if (e.forward) {
-        x1 = a.x + a.w; y1 = e.y1; x2 = c.x - 3; y2 = e.y2;
-        var dx = Math.max(30, (x2 - x1) / 2);
-        c1 = [x1 + dx, y1]; c2 = [x2 - dx, y2];
-      } else {
-        x1 = a.x + a.w * 0.75; y1 = a.y + a.h; x2 = c.x + c.w * 0.25; y2 = c.y + c.h + 3;
-        var k = 34 + 9 * Math.min(4, Math.abs(a.layer - c.layer));
-        c1 = [x1, y1 + k]; c2 = [x2, y2 + k];
+    // 1) 가로로 길게 지나는 높이(lane) 정하기. 틈 번호 g 는 g 열과 g+1 열 사이.
+    var lanes = [];
+    function laneFree(y, g1, g2, own) {
+      for (var L = g1 + 1; L <= g2; L++) {
+        if ((layers[L] || []).some(function (id) { var n = nodes[id]; return y >= n.y - 6 && y <= n.y + n.h + 6; })) return false;
       }
-      e.d = 'M' + x1 + ' ' + y1 + ' C' + c1[0] + ' ' + c1[1] + ' ' + c2[0] + ' ' + c2[1] + ' ' + x2 + ' ' + y2;
-      e.mid = [(x1 + 3 * c1[0] + 3 * c2[0] + x2) / 8, (y1 + 3 * c1[1] + 3 * c2[1] + y2) / 8];
+      return !lanes.some(function (u) { return u.own !== own && Math.abs(u.y - y) < 6 && u.g1 <= g2 && u.g2 >= g1; });
+    }
+    // 상자에 붙는 짧은 가로선(나가는 쪽·들어오는 쪽)도 피할 대상으로 먼저 적어 둔다
+    edgeList.forEach(function (e) {
+      e.gA = nodes[e.from].layer; e.gC = nodes[e.to].layer - 1;
+      lanes.push({ y: e.y1, g1: e.gA, g2: e.gA, own: e }); lanes.push({ y: e.y2, g1: e.gC, g2: e.gC, own: e });
+    });
+    edgeList.forEach(function (e) {
+      if (e.gA === e.gC) { e.lane = null; return; }
+      var g1 = Math.min(e.gA, e.gC), g2 = Math.max(e.gA, e.gC), y = null, k;
+      for (k = 0; k < 200 && y === null; k++) {
+        var cand = e.y2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 6;
+        if (cand > 70 && laneFree(cand, g1, g2, e)) y = cand;
+      }
+      e.lane = y === null ? e.y2 : y;
+      lanes.push({ y: e.lane, g1: g1, g2: g2, own: e });
+    });
+    // 2) 틈마다 세로 구간에 자리 나누기
+    var chan = {};
+    function vert(g, e, field, ya, yb) { if (Math.abs(ya - yb) > 0.5) (chan[g] = chan[g] || []).push({ e: e, field: field, top: Math.min(ya, yb), bot: Math.max(ya, yb) }); }
+    edgeList.forEach(function (e) {
+      if (e.lane === null) vert(e.gA, e, 'xA', e.y1, e.y2);
+      else { vert(e.gA, e, 'xA', e.y1, e.lane); vert(e.gC, e, 'xC', e.lane, e.y2); }
+    });
+    //    세로 구간이 많은 틈은 그만큼 넓힌다(6px 간격). 그 뒤 열들은 오른쪽으로 밀린다.
+    var GAP = COL - NW, gapW = [], colX = [LEFT], gi;
+    for (gi = 0; gi < sinkL; gi++) { gapW[gi] = Math.max(GAP, 28 + 6 * ((chan[gi] || []).length - 1)); colX[gi + 1] = colX[gi] + NW + gapW[gi]; }
+    Object.keys(nodes).forEach(function (id) { var n = nodes[id]; if (colX[n.layer] !== undefined) n.x += colX[n.layer] - (LEFT + n.layer * COL); });
+    function gapX(g) { return colX[g] !== undefined ? colX[g] + NW : LEFT + g * COL + NW; }
+    function gapWidth(g) { return gapW[g] !== undefined ? gapW[g] : GAP; }
+    Object.keys(chan).forEach(function (g) {
+      var arr = chan[g].sort(function (p, q) { return p.top - q.top || p.bot - q.bot; });
+      var x0 = gapX(Number(g)), room = gapWidth(Number(g)) - 28, step = arr.length > 1 ? Math.min(8, room / (arr.length - 1)) : 0;
+      var start = x0 + 12 + (room - step * (arr.length - 1)) / 2;
+      arr.forEach(function (v, i) { v.e[v.field] = Math.round(start + i * step); });
+    });
+    // 3) 경로 만들기
+    edgeList.forEach(function (e) {
+      var a = nodes[e.from], c = nodes[e.to], x1 = a.x + a.w, x2 = c.x - 3, pts = [[x1, e.y1]];
+      function add(x, y) { var p = pts[pts.length - 1]; if (Math.abs(p[0] - x) > 0.5 || Math.abs(p[1] - y) > 0.5) pts.push([x, y]); }
+      if (e.lane === null) { if (e.xA !== undefined) { add(e.xA, e.y1); add(e.xA, e.y2); } }
+      else {
+        var xa = e.xA !== undefined ? e.xA : gapX(e.gA) + gapWidth(e.gA) / 2, xc = e.xC !== undefined ? e.xC : gapX(e.gC) + gapWidth(e.gC) / 2;
+        add(xa, e.y1); add(xa, e.lane); add(xc, e.lane); add(xc, e.y2);
+      }
+      add(x2, e.y2);
+      e.d = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0] + ' ' + p[1]; }).join(' ');
+      // 수동 지정 표시(동그라미)는 가장 긴 구간의 가운데에 둔다
+      var best = 0, len = -1;
+      pts.forEach(function (p, i) { if (!i) return; var d = Math.abs(p[0] - pts[i - 1][0]) + Math.abs(p[1] - pts[i - 1][1]); if (d > len) { len = d; best = i; } });
+      e.mid = [(pts[best][0] + pts[best - 1][0]) / 2, (pts[best][1] + pts[best - 1][1]) / 2];
     });
 
     // 표시 범위의 유입·유출: 화면에 보이는 설비와 화면 밖 설비·외부 공급·배출처를 잇는 배관만 더한다.
@@ -221,7 +280,7 @@
     return {
       range: range,
       nodes: nodes, ids: ids, edges: edgeList, sinkL: sinkL, truncated: truncated,
-      w: LEFT * 2 + sinkL * COL + NW, h: Math.max(250, TOP + maxCount * ROW + 14)
+      sinkX: colX[sinkL], w: LEFT + colX[sinkL] + NW, h: Math.max(250, TOP + maxH + 14)
     };
   }
 
@@ -240,7 +299,8 @@
       var d = round(now - old);
       return word + ' ' + (Math.abs(d) <= SAME ? '변화 없음' : signed(d) + ' (' + fmt(old) + ' → ' + fmt(now) + ')');
     }
-    if (n.removed) lines.push('이 변경 요청에서 제거하는 설비');
+    if (n.exempt) lines.push('물질수지 미계산 시설 — 입출량 차이를 검사하지 않습니다');
+    if (n.removed) lines.push('이 변경 요청에서 폐쇄하는 설비 — 연결된 배관 유량이 모두 0이 됩니다');
     else if (n.isNew) lines.push('신규 설비 · 입량 ' + fmt(t.inNow) + ' / 출량 ' + fmt(t.outNow) + ' / 수지 차이 ' + (Math.abs(n.gap) <= SAME ? '0' : signed(n.gap)));
     else lines.push(side('입량', t.inOld, t.inNow) + ' / ' + side('출량', t.outOld, t.outNow));
     if (n.unbalanced) lines.push('수지 불일치: ' + gapText(n));
@@ -264,8 +324,8 @@
 
   function svg(m, totals) {
     var s = '<svg class="fd" width="' + m.w + '" height="' + m.h + '" viewBox="0 0 ' + m.w + ' ' + m.h + '" xmlns="http://www.w3.org/2000/svg">' +
-      '<defs>' + ['on', 'off', 'gone'].map(function (c) {
-        return '<marker id="fdHead-' + c + '" class="fd-head ' + c + '" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="9" refY="8" orient="auto"><path d="M0 0 L16 8 L0 16 Z"/></marker>';
+      '<defs>' + ['on', 'off', 'gone', 'new', 'chg'].map(function (c) {
+        return '<marker id="fdHead-' + c + '" class="fd-head ' + c + '" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="6" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z"/></marker>';
       }).join('') + '</defs>';
     function band(x, title, t) {
       var d = round(t.now - t.old);
@@ -274,12 +334,13 @@
         '<text class="fd-band-total" x="' + (x + NW / 2) + '" y="46">' + fmt(t.now) + ' 톤/일</text>' +
         '<text class="fd-band-diff' + (Math.abs(d) > SAME ? ' changed' : '') + '" x="' + (x + NW / 2) + '" y="62">' + (Math.abs(d) > SAME ? '기존 대비 ' + signed(d) : '기존과 같음') + '</text>';
     }
-    s += band(LEFT, '표시 범위 유입', m.range.inn) + band(LEFT + m.sinkL * COL, '표시 범위 유출', m.range.out);
-    m.edges.forEach(function (e) { if (e.changed) s += '<path class="fd-halo" d="' + e.d + '"/>'; });
-    [false, true].forEach(function (assigned) {
+    s += band(LEFT, '표시 범위 유입', m.range.inn) + band(m.sinkX, '표시 범위 유출', m.range.out);
+    // 그리는 순서: 미배정 → 배정 → 수치 변경 → 신규 (나중 것이 위에 온다)
+    function edgeClass(e) { return e.removed ? 'gone' : e.isNew ? 'new' : e.changed ? 'chg' : e.assigned ? 'on' : 'off'; }
+    ['off', 'gone', 'on', 'chg', 'new'].forEach(function (want) {
       m.edges.forEach(function (e) {
-        if (e.assigned !== assigned) return;
-        var c = e.removed ? 'gone' : e.assigned ? 'on' : 'off';
+        var c = edgeClass(e);
+        if (c !== want) return;
         s += '<path class="fd-edge ' + c + '" d="' + e.d + '" marker-end="url(#fdHead-' + c + ')"/>';
         if (e.fixed) s += '<circle class="fd-fixed" cx="' + e.mid[0] + '" cy="' + e.mid[1] + '" r="5"/>';
       });
@@ -287,24 +348,26 @@
     m.edges.forEach(function (e) {
       var names = e.pipes.map(function (x) { return x.p.material; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
       s += '<path class="fd-hit" d="' + e.d + '" data-edge="' + e.i + '" data-tip="' + esc(label(m, e.from) + ' → ' + label(m, e.to) + '\n' + names.join(', ') +
-        (e.removed ? '\n제거하는 배관' : e.assigned ? '' : '\n유량이 배정되지 않은 (필요시) 배관') + (e.fixed ? '\n수동 지정값 있음' : '') + '\n클릭하면 유량을 고칠 수 있습니다') + '"/>';
+        (e.removed ? '\n폐쇄로 유량이 0이 되는 배관' : e.assigned ? '' : '\n유량이 배정되지 않은 (필요시) 배관') + (e.fixed ? '\n수동 지정값 있음' : '') + '\n클릭하면 유량을 고칠 수 있습니다') + '"/>';
     });
     Object.keys(m.nodes).forEach(function (id) {
       var n = m.nodes[id];
       if (n.type !== 'eq') {
         var text = n.labels[0] + (n.labels.length > 1 ? ' 외 ' + (n.labels.length - 1) : '');
         s += '<g class="fd-pill ' + n.type + '" data-tip="' + esc(label(m, id)) + '"><rect x="' + n.x + '" y="' + n.y + '" width="' + n.w + '" height="' + n.h + '" rx="12"/>' +
-          '<text x="' + (n.x + n.w / 2) + '" y="' + (n.y + 16) + '">' + esc(fit(text, n.w - 14)) + '</text></g>';
+          '<text x="' + (n.x + n.w / 2) + '" y="' + (n.y + n.h / 2 + 4) + '">' + esc(fit(text, n.w - 14)) + '</text></g>';
         return;
       }
-      var t = n.t, cls = 'fd-node' + (n.isNew ? ' new' : '') + (n.removed ? ' removed' : '') + (n.unbalanced ? ' unbalanced' : '');
+      var t = n.t, cls = 'fd-node' + (n.isNew ? ' new' : '') + (n.removed ? ' removed' : '') + (n.exempt ? ' exempt' : '') + (n.unbalanced ? ' unbalanced' : '');
       s += '<g class="' + cls + '" data-act="fd-eq" data-id="' + esc(id) + '" data-tip="' + esc(nodeTip(n) + '\n클릭하면 설비 정보를 고칩니다') + '">' +
         (n.changed ? '<rect class="halo" x="' + (n.x - 5) + '" y="' + (n.y - 5) + '" width="' + (n.w + 10) + '" height="' + (n.h + 10) + '" rx="9"/>' : '') +
         '<rect class="box" x="' + n.x + '" y="' + n.y + '" width="' + n.w + '" height="' + n.h + '" rx="6"/>' +
         '<path class="side ' + (n.isNew ? 'same' : sideClass(t.inOld, t.inNow)) + '" d="M' + (n.x + 9) + ' ' + n.y + ' h-3 a6 6 0 0 0 -6 6 v' + (n.h - 12) + ' a6 6 0 0 0 6 6 h3 z"/>' +
         '<path class="side ' + (n.isNew ? 'same' : sideClass(t.outOld, t.outNow)) + '" d="M' + (n.x + n.w - 9) + ' ' + n.y + ' h3 a6 6 0 0 1 6 6 v' + (n.h - 12) + ' a6 6 0 0 1 -6 6 h-3 z"/>' +
-        '<text class="id" x="' + (n.x + n.w / 2) + '" y="' + (n.y + 19) + '">' + esc(n.id) + (n.isNew ? ' · 신규' : n.removed ? ' · 제거' : '') + '</text>' +
-        '<text class="name" x="' + (n.x + n.w / 2) + '" y="' + (n.y + 35) + '">' + esc(fit(n.name, n.w - 26)) + '</text>' +
+        '<text class="id" x="' + (n.x + n.w / 2) + '" y="' + (n.y + n.h / 2 - 4) + '">' + esc(n.id) + (n.isNew ? ' · 신규' : n.removed ? ' · 폐쇄' : '') + '</text>' +
+        (n.removed ? '<path class="strike" d="M' + (n.x + 6) + ' ' + (n.y + n.h / 2) + 'H' + (n.x + n.w - 6) + '"/>' : '') +
+        (n.exempt && !n.removed ? '<text class="exempt" x="' + (n.x + n.w / 2) + '" y="' + (n.y - 6) + '">물질수지 미계산</text>' : '') +
+        '<text class="name" x="' + (n.x + n.w / 2) + '" y="' + (n.y + n.h / 2 + 12) + '">' + esc(fit(n.name, n.w - 26)) + '</text>' +
         (n.unbalanced ? '<text class="warn" x="' + (n.x + n.w / 2) + '" y="' + (n.y - 6) + '">수지 불일치 · ' + (n.gap > 0 ? '입량 ' : '출량 ') + fmt(Math.abs(n.gap)) + ' 많음</text>' : '') +
         (n.loopGap ? '<text class="loopok" x="' + (n.x + n.w / 2) + '" y="' + (n.y - 6) + '">순환 구간 · ' + (n.gap > 0 ? '입량 ' : '출량 ') + fmt(Math.abs(n.gap)) + ' 많음(허용)</text>' : '') +
         incText(n) + '</g>';
@@ -322,11 +385,11 @@
       : Math.abs(diffNow - diffOld) <= SAME ? '<span class="pill warn">기존과 같은 차이 · 이번 변경으로 생긴 차이 없음</span>'
       : '<span class="pill error">불균형 · 이번 변경으로 차이 ' + signed(diffNow - diffOld) + '</span>';
     var bad = m.ids.filter(function (id) { return m.nodes[id].unbalanced; });
-    var allBad = result.nodes.filter(function (n) { return !n.removed && Math.abs(n.gap) > SAME && !(n.loop && !n.isNew); });
+    var allBad = result.nodes.filter(function (n) { return !n.removed && !n.exempt && Math.abs(n.gap) > SAME && !(n.loop && !n.isNew); });
     var out = '<section class="block request"><h3>변경안 흐름도 <small>설비 ' + m.ids.length + '개 · 화살표 ' + m.edges.length + '개 · 달라진 배관 ' + result.all.filter(function (x) { return x.changed; }).length + '개</small> ' +
       (allBad.length ? '<span class="pill error">수지 불일치 설비 ' + allBad.length + '</span>' : m.ids.length ? '<span class="pill ok">설비 수지 맞음</span>' : '') + '</h3><div class="rq-body">';
     if (!m.ids.length) {
-      return out + '<p class="empty">설비나 배관을 추가하거나 검색/수정으로 설비를 고르면 그 설비를 중심으로 흐름도가 나옵니다. 아래 ③의 설비 번호 칸에 번호를 넣어도 그 설비의 흐름도를 볼 수 있습니다.</p></div></section>';
+      return out + '<p class="empty">설비나 배관을 추가하거나, 설비 정보 창의 "이 설비 중심 흐름도" 단추로 설비를 고르면 그 설비를 중심으로 흐름도가 나옵니다. 아래 ③의 설비 번호 칸에 번호를 넣어도 그 설비의 흐름도를 볼 수 있습니다.</p></div></section>';
     }
     out += '<div class="rq-row fd-bar"><label class="chk fd-auto" title="켜면 이 변경으로 영향을 받는 전단·후단의 모든 설비에서 조정 가능한 기존 배관 유량을 확정 설계 비율대로 자동 계산합니다. 기본은 꺼짐(손으로 조절)입니다."><input type="checkbox" data-rf="autoRatio"' + (req.autoRatio ? ' checked' : '') + '> 연결 배관 비율별 분배</label> <span>공정 전체(순환수 제외) 유입 <b>' + fmt(t.extIn.now) + '</b> · 배출 <b>' + fmt(t.extOut.now) + '</b> · 차이 <b>' + (Math.abs(diffNow) <= SAME ? '0' : signed(diffNow)) + '</b> 톤/일</span> ' + state +
       ' <button class="small primary" data-act="ee-pipe" title="기존 설비 사이에 새 배관을 놓습니다">＋ 배관설치</button>' +
@@ -335,8 +398,8 @@
       '<span class="spacer"></span><span>표시 범위 <button class="small" data-act="fd-depth" data-d="-1"' + (ui.depth > 0 ? '' : ' disabled') + '>− 좁게</button> ' +
       '<b>' + (ui.depth ? '주변 ' + ui.depth + '단계까지' : '변경 설비와 앞뒤 설비만') + '</b> <button class="small" data-act="fd-depth" data-d="1"' + (ui.depth < 4 ? '' : ' disabled') + '>＋ 넓게</button>' +
       (Object.keys(ui.extra).length ? ' <button class="small" data-act="fd-reset">펼친 설비 접기</button>' : '') + '</span></div>' +
-      '<div class="rq-row fd-legend"><span><i class="ln on"></i>유량이 배정된 배관</span><span><i class="ln off"></i>(필요시) · 미배정 배관</span><span><i class="dot"></i>수동 지정값</span><span><i class="hl"></i>확정 설계와 달라진 곳</span>' +
-      '<span><i class="sd more"></i>기존보다 많음(설비 위 빨간 글씨 = 증가량)</span><span><i class="sd less"></i>기존보다 적음</span><span>설비 왼쪽 띠 = 입량, 오른쪽 띠 = 출량</span>' +
+      '<div class="rq-row fd-legend"><span><i class="ln on"></i>유량이 배정된 배관</span><span><i class="ln off"></i>(필요시) · 미배정 배관</span><span><i class="dot"></i>수동 지정값</span><span><i class="ln new"></i>신규 배관</span><span><i class="ln chg"></i>수치가 바뀐 배관</span><span><i class="hl"></i>확정 설계와 달라진 설비</span>' +
+      '<span><i class="sd more"></i>기존보다 많음(설비 위 빨간 글씨 = 증가량)</span><span><i class="sd less"></i>기존보다 적음</span><span><i class="ex"></i>물질수지 미계산 시설</span><span>설비 왼쪽 띠 = 입량, 오른쪽 띠 = 출량</span>' +
       '<em>화살표를 클릭하면 유량을 고칩니다. 설비에 커서를 올리면 증감이 나옵니다.</em></div>' +
       (m.truncated ? '<p class="msg warn">확인: 설비가 ' + m.truncated + '개라 ' + MAXN + '개까지만 그렸습니다. 표시 범위를 좁혀 주세요.</p>' : '') +
       rangeHtml(m) + KIP.equipEdit.pendingHtml(req) +
@@ -377,7 +440,7 @@
         (s.fixed ? '<span class="pill auto">수동 지정</span> <button class="small" data-act="fd-unfix" data-key="' + esc(s.key) + '">자동으로 되돌리기</button>' : '');
       return '<tr><td><b>' + esc(p.material || '(물질명 없음)') + '</b>' + esc(where) + '<br><small>기존 확정 ' + (s.old === null ? (s.isNew ? '—' : '(필요시)') : fmt(s.old)) +
         ' · 인허가 상한 ' + (p.permit === null || p.permit === undefined ? '없음' : fmt(p.permit)) + '</small></td>' +
-        '<td class="num">' + (s.removed ? '<span class="pill error">제거</span>' :
+        '<td class="num">' + (s.removed ? '<span class="pill error">폐쇄 · 0</span>' :
           '<input data-fdk="' + esc(s.key) + '" data-now="' + (s.now === null ? '' : s.now) + '" value="' + (s.now === null ? '' : s.now) + '" placeholder="미배정" size="10"' + (s.river && !s.fixed ? ' disabled' : '') + '> 톤/일') +
         (s.isNew || s.removed || s.river ? '' : '<br><label class="chk fd-sb" title="체크하고 적용하면 이 배관을 수치 없는 (필요시) 배관으로 표기합니다. 유량도 0이 됩니다. 체크를 풀고 적용하면 원래대로 돌아갑니다."><input type="checkbox" data-fds="' + esc(s.key) + '" data-was="' + (s.standbyNow ? 1 : 0) + '" data-orig="' + (s.standbyOld ? 1 : 0) + '"' + (s.standbyNow ? ' checked' : '') + '> (필요시) 배관으로 변경 <small>· 유량 0</small></label>') + '</td>' +
         '<td>' + tags + '</td></tr>';
