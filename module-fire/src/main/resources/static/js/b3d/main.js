@@ -8,8 +8,8 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210i';
-import { buildBokji } from './bokji.js?v=20261210i';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210j';
+import { buildBokji } from './bokji.js?v=20261210j';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -125,6 +125,7 @@ function buildProp(g, kind, it) {
 }
 const probe = new Walker(builder); probe.RADIUS = 0.14;
 state.equip = []; state.show = { ext: true, hyd: true, air: true, water: true }; state.counts = {};
+const spotCount = new Map();   // 같은 좌표에 여러 대가 등록된 자리
 async function loadKind(k) {
   const d = await api(`${k.api}?size=3000&page=0`);
   const rows = (Array.isArray(d) ? d : (d?.content || [])).filter((x) => x.active !== false && x.isActive !== false && norm(x.buildingName) === norm(model.name));
@@ -133,22 +134,30 @@ async function loadKind(k) {
     const order = floorOrder(e.floorName), level = model.levels.find((l) => l.order === order);
     const w = e.x == null || e.y == null || !level ? null : planToWorld(order, Number(e.x), Number(e.y));
     if (!w) { skipped++; continue; }
-    probe.feet = level.y; const [x, z] = probe.pushOut(w[0], w[1]);   // 벽 속에 묻히면 벽 밖으로만 살짝 민다
+    // 같은 좌표에 여러 대면 20 cm 씩 옆에 나란히 세우고 이름표는 위로 쌓는다
+    const spot = `${order}|${w[0].toFixed(2)}|${w[1].toFixed(2)}`, nth = spotCount.get(spot) || 0; spotCount.set(spot, nth + 1);
+    probe.feet = level.y; const [x, z] = probe.pushOut(w[0] + nth * 0.2, w[1]);   // 벽 속에 묻히면 벽 밖으로만 살짝 민다
     const g = new THREE.Group(), labelY = buildProp(g, k.key, e);
     const bad = k.key === 'ext' ? extStatus(e) : (e.lastIsFaulty === true ? 'bad' : null);
     const name = e.serialNumber || e.equipmentCode || `#${e[k.id]}`;
-    const tag = makeLabel(`${k.label} ${name}${bad && bad !== 'ok' ? ' · ' + STATUS[bad][0] : ''}`, bad && bad !== 'ok' ? STATUS[bad][1] : k.color, true);
-    tag.position.y = labelY; tag.scale.multiplyScalar(0.72); tag.renderOrder = 20;
+    // 이름표 두 장: 멀리서는 번호만(짧게), 가까이 가면 종류·상태까지
+    const col = bad && bad !== 'ok' ? STATUS[bad][1] : k.color;
+    const tag = makeLabel(/^[A-Za-z]+-\d+$/.test(name) ? name : `${k.label} ${name}`, col, true);
+    const tagFull = makeLabel(`${k.label} ${name}${bad && bad !== 'ok' ? ' · ' + STATUS[bad][0] : ''}`, col, true);
+    for (const t of [tag, tagFull]) { t.position.y = labelY; t.scale.multiplyScalar(0.72); t.renderOrder = 20; t.center.set(0.5, 0.5 - nth * 1.12); }
+    tagFull.visible = false; g.add(tagFull);
     // 계단 위에 찍힌 점은 그 자리 계단 높이에 세운다
     const hs = probe.heightsAt(x, z).map((h) => h.y).filter((y) => Math.abs(y - level.y) <= 2.2);
     const gy = hs.length ? hs.reduce((p0, c) => (Math.abs(c - level.y) < Math.abs(p0 - level.y) ? c : p0)) : level.y;
     g.add(tag); g.position.set(x, gy, z);
-    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagScale: tag.scale.clone(), plan: [Number(e.x), Number(e.y)], id: e[k.id], name };
+    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagFull, tagScale: tag.scale.clone(), tagFullScale: tagFull.scale.clone(), plan: [Number(e.x), Number(e.y)], id: e[k.id], name };
     scene.add(g); state.equip.push(g); n++;
   }
   return { n, skipped };
 }
 async function loadEquipment() {
+  for (const g of state.equip) scene.remove(g);   // 다시 읽을 때 전에 세운 것은 치운다
+  state.equip.length = 0; spotCount.clear();
   const res = await Promise.allSettled(KINDS.map(loadKind));
   $('extNote').textContent = KINDS.map((k, i) => { const r = res[i]; state.counts[k.key] = r.status === 'fulfilled' ? r.value.n : null; return r.status === 'fulfilled' ? `${k.label} ${r.value.n}${r.value.skipped ? `(좌표 없음 ${r.value.skipped})` : ''}` : `${k.label} 읽기 실패`; }).join(' · ');
   applyVisibility();
@@ -206,8 +215,11 @@ function applyVisibility() {
   for (const g of state.equip) {
     const u = g.userData, dist = Math.hypot(g.position.x - walker.x, g.position.z - walker.z);
     g.visible = state.show[u.kind] && (walk ? Math.abs(u.y - feet) < 2.2 : u.level === state.cut);
-    u.tag.visible = walk ? dist < 20 : true;   // 이름표는 벽 너머로도 보인다(같은 층, 20 m 안)
-    u.tag.scale.copy(u.tagScale).multiplyScalar(walk ? Math.max(1, Math.min(2.2, dist / 6)) : 4.2);
+    const near = walk && dist < 5;
+    u.tag.visible = walk ? dist < 20 && !near : true;   // 이름표는 벽 너머로도 보인다(같은 층, 20 m 안)
+    u.tagFull.visible = near;
+    u.tag.scale.copy(u.tagScale).multiplyScalar(walk ? Math.max(1, Math.min(2.2, dist / 6)) : 2.6);
+    u.tagFull.scale.copy(u.tagFullScale);
   }
   for (const [order, mesh] of state.overlays) if (mesh) mesh.visible = state.showPlan && !walk && model.levels.find((l) => l.id === state.cut)?.order === Number(order);
   if (state.showPlan && !walk) { const o = model.levels.find((l) => l.id === state.cut)?.order; if (o != null) planOverlay(o); }
