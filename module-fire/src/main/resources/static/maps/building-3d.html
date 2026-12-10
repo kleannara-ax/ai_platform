@@ -38,6 +38,11 @@
     .b3d-frame { position: fixed; inset: 0; z-index: 1055; padding: 8px; box-sizing: border-box; background: rgba(17, 24, 39, .35); backdrop-filter: blur(4px); }
     .b3d-frame iframe { width: 100%; height: 100%; border: 0; background: transparent; display: block; }
     @media (max-width: 640px) { .b3d-card { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; } }
+    .b3d-tag { position: relative; padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .95); color: #111827; font-weight: 800; font-size: 11px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); pointer-events: auto; cursor: pointer; user-select: none; }
+    .b3d-tag:hover { background: #fff; outline: 2px solid #1f4fd8; }
+    .b3d-tag i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .b3d-tag .st { display: none; font-weight: 600; color: #4b5563; }
+    .b3d-tag.full .st { display: inline; }
     [hidden] { display: none !important; }
   </style>
   <script type="importmap">
@@ -90,6 +95,6 @@
 <script src="/js/csrf.js"></script>
 <script src="/js/extinguisher-modal-host.js"></script>
 <script src="/js/hydrant-modal-host.js"></script>
-<script type="module" src="/js/b3d/main.js?v=20261210m"></script>
+<script type="module" src="/js/b3d/main.js?v=20261210n"></script>
 </body>
 </html>

@@ -8,8 +8,10 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210m';
-import { buildBokji } from './bokji.js?v=20261210m';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210n';
+import { buildBokji } from './bokji.js?v=20261210n';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210n';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -52,6 +54,10 @@ const sun = new THREE.DirectionalLight(0xfff4e0, 0.75); sun.position.set(-30, 60
 const fill = new THREE.DirectionalLight(0xdfeaff, 0.45); fill.position.set(40, 30, -40); scene.add(fill);
 
 const camera = new THREE.PerspectiveCamera(72, 1, 0.12, 500);
+// 설비 이름표(HTML) 층 — 캔버스 위에 겹친다
+const labelRenderer = new CSS2DRenderer();
+Object.assign(labelRenderer.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none', overflow: 'hidden' });
+canvas.after(labelRenderer.domElement);
 const orbit = new OrbitControls(camera, canvas);
 orbit.enabled = false; orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 8; orbit.maxDistance = 160;
 
@@ -94,7 +100,6 @@ function worldToPlan(order, x, z) {
   for (let k = 0, sx = p.w / 60, sy = p.h / 60; k < 4; k++, sx /= 5, sy /= 5) scan(best[0] - sx, best[0] + sx, best[1] - sy, best[1] + sy, 10);
   return bd > 1 ? null : [(best[0] / p.w) * 100, (best[1] / p.h) * 100];
 }
-const STATUS = { bad: ['불량', '#ef4444'], due: ['교체기한 경과', '#a855f7'], need: ['점검 필요', '#f59e0b'], ok: ['정상', '#22c55e'] };
 function extStatus(it) {
   if (it.lastIsFaulty === true) return 'bad';
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -105,37 +110,24 @@ function extStatus(it) {
   const monthAgo = new Date(); monthAgo.setMonth(monthAgo.getMonth() - 1);
   return d < monthAgo ? 'need' : 'ok';
 }
+/** 2D 도면 화면과 같은 규칙: 소화기는 위, 에어컨은 점검 요청 여부, 나머지는 한 달 안 점검 여부 */
+function statusOf(kind, it) {
+  if (kind === 'ext') return extStatus(it);
+  if (it.lastIsFaulty === true) return 'bad';
+  if (kind === 'air') return it.inspectionRequested === true ? 'need' : 'ok';
+  const last = it.lastInspectionDate || it.lastInspection;
+  const d = last ? new Date(last) : null;
+  if (!d || Number.isNaN(d.getTime())) return 'need';
+  const monthAgo = new Date(); monthAgo.setMonth(monthAgo.getMonth() - 1);
+  return d < monthAgo ? 'need' : 'ok';
+}
+const statusText = (kind, st) => (kind === 'air' && st === 'need' ? '점검 요청됨' : STATUS[st]?.label || '-');
 const KINDS = [
   { key: 'ext', label: '소화기', api: '/fire-api/extinguishers', id: 'extinguisherId', color: '#16a34a' },
   { key: 'hyd', label: '소화전', api: '/fire-api/hydrants', id: 'hydrantId', color: '#dc2626' },
   { key: 'air', label: '에어컨', api: '/facility-api/air-conditioners', id: 'equipmentId', color: '#0284c7' },
   { key: 'water', label: '정수기', api: '/facility-api/water-purifiers', id: 'equipmentId', color: '#0d9488' },
 ];
-const G = { cyl: new THREE.CylinderGeometry(0.085, 0.085, 0.46, 12), neck: new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8), box: new THREE.BoxGeometry(1, 1, 1) };
-const part = (g, geo, mat, sx, sy, sz, y, z = 0) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(0, y, z); g.add(m); };
-/** 어디에 붙는 설비인가: floor 바닥 · wall 벽면 · ceiling 천장 · back 바닥(가까운 벽에 등을 댐) */
-function mountOf(kind, it) {
-  if (kind === 'hyd') return 'wall';
-  if (kind === 'water') return 'back';
-  if (kind === 'air') {
-    const t = String(it.equipmentType || '');
-    if (/시스템|천장|천정|카세트|4\s*way/i.test(t)) return 'ceiling';
-    if (/벽걸이/.test(t)) return 'wall';
-    return 'back';
-  }
-  return 'floor';
-}
-const DEPTH = { hyd: 0.2, air: 0.22, water: 0.36, airStand: 0.4 };
-/** 설비 모양. 앞면은 +Z. ceil = 그 자리 천장 높이(바닥 기준). 돌려주는 값은 이름표를 달 높이 */
-function buildProp(g, kind, it, ceil) {
-  if (kind === 'ext') { part(g, G.cyl, M.red, 1, 1, 1, 0.23); part(g, G.neck, M.black, 1, 1, 1, 0.51); return 0.95; }
-  if (kind === 'hyd') { part(g, G.box, M.red, 0.64, 1.1, 0.2, 0.75); part(g, G.box, M.steel, 0.54, 0.62, 0.02, 0.58, 0.1); part(g, G.box, M.signYellow, 0.4, 0.1, 0.02, 1.16, 0.1); return 1.6; }
-  if (kind === 'water') { part(g, G.box, M.aircon, 0.34, 1.05, 0.36, 0.525); part(g, G.box, M.waterBlue, 0.34, 0.14, 0.36, 1.12); part(g, G.box, M.black, 0.2, 0.26, 0.02, 0.8, 0.185); return 1.5; }
-  const m = mountOf(kind, it);
-  if (m === 'ceiling') { part(g, G.box, M.aircon, 0.86, 0.07, 0.86, ceil - 0.035); part(g, G.box, M.dark, 0.56, 0.02, 0.56, ceil - 0.075); return ceil - 0.4; }
-  if (m === 'wall') { part(g, G.box, M.aircon, 0.86, 0.3, 0.22, 2.3); part(g, G.box, M.dark, 0.8, 0.03, 0.2, 2.16); return 1.9; }
-  part(g, G.box, M.aircon, 0.56, 1.85, 0.4, 0.925); part(g, G.box, M.dark, 0.5, 0.3, 0.02, 1.6, 0.2); return 2.1;
-}
 const probe = new Walker(builder); probe.RADIUS = 0.14;
 state.equip = []; state.show = { ext: true, hyd: true, air: true, water: true }; state.counts = {};
 const spotCount = new Map();   // 같은 좌표에 여러 대가 등록된 자리
@@ -156,7 +148,7 @@ async function loadKind(k) {
       : mount === 'back' ? probe.nearestWall(w[0], w[1], 0.8, level.y) : null;
     if (wall) {
       // 벽면에 붙인다: 벽 표면에서 설비 두께 절반만큼 앞, 앞면은 방 쪽
-      const dep = k.key === 'air' && mount === 'back' ? DEPTH.airStand : DEPTH[k.key] || 0.3;
+      const dep = depthOf(k.key, mount);
       const off = wall.r + dep / 2 + 0.01, side = nth * (k.key === 'hyd' ? 0.75 : 0.5);
       x = wall.px + wall.nx * off - wall.nz * side; z = wall.pz + wall.nz * off + wall.nx * side;
       rotY = Math.atan2(wall.nx, wall.nz);
@@ -168,18 +160,20 @@ async function loadKind(k) {
     const gy = hs.length ? hs.reduce((p0, c) => (Math.abs(c - level.y) < Math.abs(p0 - level.y) ? c : p0)) : level.y;
     const ceilY = probe.ceilingAt(x, z, gy);
     const ceil = ceilY == null ? 2.9 : Math.min(4.5, ceilY - gy);
-    const g = new THREE.Group(), body = new THREE.Group(), labelY = buildProp(body, k.key, e, ceil);
-    body.rotation.y = rotY; g.add(body);
-    const bad = k.key === 'ext' ? extStatus(e) : (e.lastIsFaulty === true ? 'bad' : null);
-    const name = e.serialNumber || e.equipmentCode || `#${e[k.id]}`;
-    // 이름표 두 장: 멀리서는 번호만(짧게), 가까이 가면 종류·상태까지
-    const col = bad && bad !== 'ok' ? STATUS[bad][1] : k.color;
-    const tag = makeLabel(/^[A-Za-z]+-\d+$/.test(name) ? name : `${k.label} ${name}`, col, true);
-    const tagFull = makeLabel(`${k.label} ${name}${bad && bad !== 'ok' ? ' · ' + STATUS[bad][0] : ''}`, col, true);
-    for (const t of [tag, tagFull]) { t.position.y = labelY; t.scale.multiplyScalar(0.72); t.renderOrder = 20; t.center.set(0.5, 0.5 - nth * 1.12); }
-    tagFull.visible = false; g.add(tagFull);
-    g.add(tag); g.position.set(x, gy, z);
-    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagFull, tagScale: tag.scale.clone(), tagFullScale: tagFull.scale.clone(), plan: [Number(e.x), Number(e.y)], id: e[k.id], name, item: e, status: bad, mount, rotY, front: wall ? [wall.nx, wall.nz] : null };
+    const st = statusOf(k.key, e), name = e.serialNumber || e.equipmentCode || `#${e[k.id]}`;
+    const g = new THREE.Group(), prop = makeProp(k.key, e, mount, ceil, st);
+    prop.body.rotation.y = rotY; g.add(prop.body, prop.ring, prop.beam, prop.pin);
+    // 이름표(HTML): 상태 점 + 번호. 가까이 가거나 고르면 상태 글자도. 누르면 정보 카드
+    const el = document.createElement('div');
+    const tagEl = document.createElement('div'); tagEl.className = 'b3d-tag'; tagEl.style.top = `${-nth * 24}px`;
+    tagEl.innerHTML = `<i style="background:${STATUS[st].color}"></i>${esc(name)}<span class="st"> · ${esc(statusText(k.key, st))}</span>`;
+    tagEl.title = `${k.label} ${name}`;
+    el.appendChild(tagEl);
+    const tag = new CSS2DObject(el); tag.position.y = prop.labelY; g.add(tag);
+    tagEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    tagEl.addEventListener('click', (ev) => { ev.stopPropagation(); showCard(g); });
+    g.position.set(x, gy, z);
+    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagEl, ring: prop.ring, beam: prop.beam, pin: prop.pin, beamOn: prop.beam.visible, plan: [Number(e.x), Number(e.y)], id: e[k.id], name, item: e, status: st, mount, rotY, front: wall ? [wall.nx, wall.nz] : null };
     scene.add(g); state.equip.push(g); n++;
   }
   return { n, skipped };
@@ -206,11 +200,8 @@ const canInspect = (kind) => (kind === 'air' || kind === 'water' ? perm.other : 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ymd = (v) => (v ? String(v).slice(0, 10) : '');
 const lastText = (it) => (it.lastInspectionDate ? `${ymd(it.lastInspectionDate)}${it.lastInspectorName ? ` (${it.lastInspectorName})` : ''}` : '점검 이력 없음');
-const faultText = (it) => (it.lastIsFaulty === true ? '불량' : it.lastIsFaulty === false ? '정상' : '-');
 const MOUNT_TEXT = { floor: '바닥', wall: '벽면', ceiling: '천장', back: '바닥(벽 앞)' };
 
-const selRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 40), new THREE.MeshBasicMaterial({ color: 0x1f4fd8, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }));
-selRing.rotation.x = -Math.PI / 2; selRing.renderOrder = 19; selRing.visible = false; scene.add(selRing);
 
 function showCard(g) {
   state.selected = g;
@@ -224,20 +215,20 @@ function showCard(g) {
     rows.push(['번호', it.serialNumber || it.equipmentCode || `#${u.id}`], ['구분', it.equipmentType], ['위치', it.locationDescription]);
   }
   rows.push(['최종 점검', lastText(it)]);
-  if (u.kind === 'ext') rows.push(['상태', u.status ? STATUS[u.status][0] : '-']);
-  else rows.push(['상태', it.lastInspectionStatus || faultText(it)]);
+  rows.push(['상태', statusText(u.kind, u.status)]);
   if (it.lastIsFaulty === true) rows.push(['고장사유', it.lastFaultReason]);
   if (it.note) rows.push(['메모', it.note]);
   rows.push(['층 · 붙은 곳', `${it.floorName || ''} · ${MOUNT_TEXT[u.mount] || ''}`], ['도면 좌표', `${Number(it.x).toFixed(2)}%, ${Number(it.y).toFixed(2)}%`]);
   $('eqTitle').textContent = `${k.label} ${u.name}`;
-  $('eqDot').style.background = u.status && u.status !== 'ok' ? STATUS[u.status][1] : k.color;
+  $('eqDot').style.background = STATUS[u.status]?.color || k.color;
   $('eqKv').innerHTML = rows.filter((r) => r[1] !== undefined && r[1] !== null && r[1] !== '').map(([a, b]) => `<div class="k">${esc(a)}</div><div class="v">${esc(b)}</div>`).join('');
   $('eqInspect').hidden = !canInspect(u.kind);
   $('eqGo').hidden = state.mode === 'walk' && Math.hypot(g.position.x - walker.x, g.position.z - walker.z) < 2.5;
   $('eqCard').hidden = false;
-  selRing.position.set(g.position.x, g.position.y + 0.03, g.position.z); selRing.visible = true;
+  for (const x of state.equip) if (x !== g) x.userData.ring.scale.set(1, 1, 1);
+  applyVisibility();
 }
-function hideCard() { state.selected = null; $('eqCard').hidden = true; selRing.visible = false; }
+function hideCard() { state.selected?.userData.ring.scale.set(1, 1, 1); state.selected = null; $('eqCard').hidden = true; applyVisibility(); }
 async function reloadAndReselect(kind, id) {
   await loadEquipment();
   const g = state.equip.find((x) => x.userData.kind === kind && String(x.userData.id) === String(id));
@@ -334,7 +325,7 @@ function planOverlay(order) {
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); labelRenderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 function applyVisibility() {
   const walk = state.mode === 'walk';
@@ -357,13 +348,11 @@ function applyVisibility() {
   for (const g of state.equip) {
     const u = g.userData, dist = Math.hypot(g.position.x - walker.x, g.position.z - walker.z);
     g.visible = state.show[u.kind] && (walk ? Math.abs(u.y - feet) < 2.2 : u.level === state.cut);
-    const near = walk && dist < 5;
-    u.tag.visible = walk ? dist < 20 && !near : true;   // 이름표는 벽 너머로도 보인다(같은 층, 20 m 안)
-    u.tagFull.visible = near;
-    u.tag.scale.copy(u.tagScale).multiplyScalar(walk ? Math.max(1, Math.min(2.2, dist / 6)) : 2.6);
-    u.tagFull.scale.copy(u.tagFullScale);
+    u.tag.visible = g.visible && (!walk || dist < 20);   // 이름표는 벽 너머로도 보인다(같은 층, 20 m 안)
+    const full = state.selected === g || (walk && dist < 5);
+    if (u.full !== full) { u.full = full; u.tagEl.classList.toggle('full', full); }
+    u.beam.visible = u.beamOn && !walk; u.pin.visible = !walk;   // 빛기둥·공은 위에서 볼 때만
   }
-  selRing.visible = !!state.selected && state.selected.visible;
   for (const [order, mesh] of state.overlays) if (mesh) mesh.visible = state.showPlan && !walk && model.levels.find((l) => l.id === state.cut)?.order === Number(order);
   if (state.showPlan && !walk) { const o = model.levels.find((l) => l.id === state.cut)?.order; if (o != null) planOverlay(o); }
 }
@@ -458,7 +447,11 @@ function frame(now) {
     setHud(`${currentLevel().name} · 높이 ${walker.feet.toFixed(1)} m${planText}`);
   } else { orbit.update(); setHud(`${model.levels.find((l) => l.id === state.cut).name} 까지 보기`); }
   if (tick++ % 6 === 0) applyVisibility();
+  // 고른 설비는 바닥 고리가 숨 쉬듯 커졌다 작아진다
+  const sel = state.selected?.userData.ring;
+  if (sel) { const k = 1 + 0.35 * (0.5 + 0.5 * Math.sin(now / 200)); sel.scale.set(k, 1, k); }
   renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 resize(); setMode('walk'); requestAnimationFrame(frame);
