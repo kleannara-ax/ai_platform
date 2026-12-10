@@ -1898,19 +1898,28 @@
     try {
       const i = await PI_API.getInspection(inspectionId);
       let lastSheet = '';
-      const rows = i.items.map((it) => {
+      // 개인정보처리시스템 '미보유': 2번 시트는 점검 대상이 아니므로 항목을 숨기고 '미보유'로만 표기
+      const sysNone = i.systemOwnedYn === 'N';
+      const shown = sysNone ? i.items.filter((it) => it.sheetType !== 'SYSTEM') : i.items;
+      const sysNoneRow = sysNone && i.inspectionType === 'REGULAR'
+        ? `<tr><th colspan="7" class="bg-light">2. 개인정보처리시스템 <span class="badge text-bg-secondary ms-1">미보유</span></th></tr>
+           <tr><td colspan="7" class="pi-empty">개인정보처리시스템 미보유 — 점검 대상이 아니어서 항목을 표시하지 않습니다.</td></tr>` : '';
+      const renderRow = (it) => {
         const head = it.sheetLabel !== lastSheet ? `<tr><th colspan="7" class="bg-light">${esc(it.sheetLabel)}</th></tr>` : '';
         lastSheet = it.sheetLabel;
         return head + `<tr style="cursor:default"><td class="text-nowrap">${esc(it.category || '')}</td><td>${it.importantYn === 'Y' ? '●' : ''}</td>
           <td>${esc(it.question)}</td><td style="white-space:pre-wrap">${esc(it.currentStatus || '')}</td>
           <td class="text-center pi-eval-${esc(it.evaluation || '')}">${esc(it.evaluation || (it.evaluationRaw ? '?' + it.evaluationRaw : '-'))}</td>
           <td style="white-space:pre-wrap">${esc(it.actionPlan || '')}</td><td>${esc(it.actionSchedule || (it.confirmDate ? fmtDate(it.confirmDate) : ''))}</td></tr>`;
-      }).join('');
+      };
+      const mgmtRows = shown.filter((it) => it.sheetType === 'MANAGEMENT').map(renderRow).join('');
+      const otherRows = shown.filter((it) => it.sheetType !== 'MANAGEMENT').map(renderRow).join('');
+      const rows = mgmtRows + sysNoneRow + otherRows;
       body.innerHTML = `
         <dl class="pi-dl two mb-3">
           <dt>점검일 / 구분</dt><dd>${fmtDate(i.inspectionDate)} / ${esc(i.inspectionTypeLabel)}</dd>
           <dt>결과</dt><dd>${badge(i.result, i.resultLabel)} &nbsp;Y ${i.yCount} · N ${i.nCount} · NA ${i.naCount} · 미기재 ${i.blankCount}</dd>
-          <dt>체크리스트 회사명</dt><dd>${esc(i.sheetCompanyName || '-')}</dd><dt>처리시스템</dt><dd>${i.systemOwnedYn === 'N' ? '미 보유' : esc(i.systemName || (i.systemOwnedYn === 'Y' ? '보유' : '-'))}</dd>
+          <dt>체크리스트 회사명</dt><dd>${esc(i.sheetCompanyName || '-')}</dd><dt>처리시스템</dt><dd>${i.systemOwnedYn === 'N' ? '<span class="badge text-bg-secondary">미보유</span> <small class="text-muted">(2. 개인정보처리시스템 점검 제외)</small>' : esc(i.systemName || (i.systemOwnedYn === 'Y' ? '보유' : '-'))}</dd>
         </dl>
         ${perm.canWrite ? `<form id="follow-up-form" class="row g-2 align-items-end mb-3">
           <div class="col-md-2"><label class="form-label small" for="fu-date">점검일</label><input type="date" class="form-control form-control-sm" id="fu-date" name="inspectionDate" value="${esc(i.inspectionDate)}"></div>
@@ -2028,6 +2037,7 @@
             <span>회사명 <b>${esc(p.sheetCompanyName || '(없음)')}</b></span>
             <span>평가일 <b>${fmtDate(p.evaluationDate)}</b></span>
             <span>평가자 <b>${esc(p.evaluator || '-')}</b></span>
+            ${p.systemOwnedYn === 'N' ? '<span>처리시스템 <span class="badge text-bg-secondary">미보유</span> <small class="text-muted">(2번 시트 점검 제외)</small></span>' : ''}
             <span>${badge(p.result, p.resultLabel)} Y <span class="pi-eval-Y">${p.yCount}</span> · N <span class="pi-eval-N">${p.nCount}</span> · NA ${p.naCount} · 미기재 ${p.blankCount} (총 ${p.totalCount})</span>
           </div>
           ${warnings.length ? `<ul class="small text-warning-emphasis mb-0 mt-1">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
