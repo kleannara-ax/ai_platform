@@ -168,6 +168,23 @@ public class PiInspection extends PiBaseEntity {
         markUpdatedBy(updatedBy);
     }
 
+    /**
+     * 저장된 원본을 다시 읽어 개인정보처리시스템 '미보유'로 확인된 경우 (업로드 당시 인식하지 못한 이전 점검 보정).
+     * 2번 시트 항목은 지우지 않고 집계에서만 뺀다.
+     */
+    public void markSystemNotOwned(int totalCount, int yCount, int nCount, int naCount, int blankCount, InspectionResult result) {
+        this.systemOwnedYn = "N";
+        this.totalCount = totalCount;
+        this.yCount = yCount;
+        this.nCount = nCount;
+        this.naCount = naCount;
+        this.blankCount = blankCount;
+        this.result = result;
+        if (result != InspectionResult.NEED_ACTION && "N".equals(this.actionCompletedYn) && this.actionDueDate == null) {
+            this.actionCompletedYn = "Y";
+        }
+    }
+
     public void delete(Long deletedBy) {
         softDelete(deletedBy);
     }

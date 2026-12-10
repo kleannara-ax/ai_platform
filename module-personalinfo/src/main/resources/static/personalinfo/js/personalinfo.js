@@ -1902,8 +1902,7 @@
       const sysNone = i.systemOwnedYn === 'N';
       const shown = sysNone ? i.items.filter((it) => it.sheetType !== 'SYSTEM') : i.items;
       const sysNoneRow = sysNone && i.inspectionType === 'REGULAR'
-        ? `<tr><th colspan="7" class="bg-light">2. 개인정보처리시스템 <span class="badge text-bg-secondary ms-1">미보유</span></th></tr>
-           <tr><td colspan="7" class="pi-empty">개인정보처리시스템 미보유 — 점검 대상이 아니어서 항목을 표시하지 않습니다.</td></tr>` : '';
+        ? `<tr><th colspan="7" class="bg-light">2. 개인정보처리시스템 &nbsp;<span class="badge text-bg-secondary">미보유</span></th></tr>` : '';
       const renderRow = (it) => {
         const head = it.sheetLabel !== lastSheet ? `<tr><th colspan="7" class="bg-light">${esc(it.sheetLabel)}</th></tr>` : '';
         lastSheet = it.sheetLabel;
