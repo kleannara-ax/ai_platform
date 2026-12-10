@@ -10,6 +10,11 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var view = { file: 0, sheet: 0, tab: 'sheet', picked: false, onlyIssues: false, issueFilter: '' };   // picked: 시트 간 대조 탭에서 왼쪽 시트를 골랐는지
+  // 플랫폼 메뉴(시트 내용·시트 간 대조·변경 요청)에서 열면 주소의 tab 값에 맞는 탭으로 시작한다
+  (function () {
+    var t = new URLSearchParams(window.location.search || '').get('tab');
+    if (t === 'sheet' || t === 'check' || t === 'changes') view.tab = t;
+  })();
   var cache = { data: null, master: null, result: null, masterKeys: null, names: null };
 
   var DIR = { 'in': '유입', out: '유출', treat: '방지시설로', internal: '내부 유입', note: '블록 안 문구', unknown: '미판별' };

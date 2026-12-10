@@ -417,16 +417,17 @@
 
 ## 메뉴 등록 요청 정보
 
-| 항목 | 값 |
-|---|---|
-| 메뉴명 | 통합공정도 |
-| 메뉴 위치 | {확인 필요} — 담당자가 아직 정하지 않았다 |
-| 메뉴 코드 | `KIP_MGMT` (제안) |
-| 메뉴 URL | `/kip/index.html` |
-| API Prefix | `/kip-api` |
-| 유형 | MENU (iframe 로드 방식은 module-safety 와 같다) |
+| 메뉴 코드 | 메뉴명 | 상위 | URL | 정렬 |
+|---|---|---|---|---|
+| `KIP_MGMT` | 통합공정도 물질수지 관리 | (최상위, 맨 아래) | 없음(그룹) | 80 |
+| `KIP_SHEET` | 시트 내용 | `KIP_MGMT` | `/kip/index.html?tab=sheet` | 1 |
+| `KIP_CHECK` | 시트 간 대조 | `KIP_MGMT` | `/kip/index.html?tab=check` | 2 |
+| `KIP_CHANGES` | 변경 요청 | `KIP_MGMT` | `/kip/index.html?tab=changes` | 3 |
 
-메뉴와 역할별 노출은 플랫폼 관리 화면(메뉴 관리 → 접근 권한)에서 등록한다. 이 모듈의 SQL 은 core 테이블을 건드리지 않는다.
+- 메뉴 구성은 2026-12-10 담당자 결정이다. `03_menu.sql` 이 `core_menu`, `core_role_menu` 에 넣는다(module-kims 의 `02_menu.sql` 과 같은 방식. 이미 있으면 넣지 않고, 지우는 문장은 없다).
+- 세 메뉴는 같은 화면(`/kip/index.html`)을 탭만 달리해 연다. 화면 안의 탭 단추로도 오갈 수 있다. "설비 마스터"는 화면 위쪽 단추로 연다.
+- 메뉴 노출은 우선 `ROLE_ADMIN` 만 넣었다. 권한 정리가 끝나지 않았기 때문이다. 다른 역할은 "접근 권한" 화면에서 체크해 추가한다.
+- API Prefix: `/kip-api`
 
 ## 권한 코드 목록
 
@@ -449,6 +450,7 @@ core 에 권한 코드(`hasAuthority`) 체계가 아직 쓰이지 않아 다른 
 |---|---|---|
 | 1 | `01_schema.sql` | `kip_*` 테이블 29개. 여러 번 실행해도 된다 |
 | 2 | `02_seed_data.sql` | 넣는 데이터 없음(안내만 있다). 실행하지 않아도 된다 |
+| 3 | `03_menu.sql` | 플랫폼 메뉴 4개(그룹 1 + 세부 3)와 관리자 노출. 여러 번 실행해도 된다 |
 
 ```bash
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < 01_schema.sql
@@ -470,6 +472,13 @@ include 'module-kip'
 // app/build.gradle 의 dependencies
 implementation project(':module-kip')
 ```
+
+### 플랫폼 화면(app 의 index.html)에 추가 필요
+
+플랫폼 화면은 모듈마다 정해 둔 주소(`/kims/`, `/safety/`, `/steam/`, `/cckb/`)로 시작하는 메뉴만 화면 안에 연다.
+`/kip/` 도 같은 방식으로 `app/src/main/resources/static/index.html` 에 추가해야 메뉴를 눌렀을 때 화면이 열린다
+(cckb 와 같은 7곳: 메뉴명 보관 변수, 유효 페이지 확인, 메뉴명 수집, 메뉴 그리기 2곳, 이동 처리, `navigateToKipPage` 함수).
+이것이 없으면 메뉴는 보이지만 눌러도 화면이 열리지 않는다. 주소 `/kip/index.html` 을 직접 넣으면 열린다.
 
 ### 플랫폼 app 설정에 추가 필요
 
@@ -517,14 +526,14 @@ implementation project(':module-kip')
 | 16 | SQL에 TRUNCATE TABLE 없음 | 통과 |  |
 | 17 | SQL에 무조건 DELETE 없음 | 통과 |  |
 | 18 | SQL에 ALTER TABLE DROP COLUMN 없음 | 통과 |  |
-| 19 | core 테이블(core_user 등)에 FK 미생성 | 통과 | FK 자체를 만들지 않았다(부모 ID 컬럼 + 인덱스) |
+| 19 | core 테이블(core_user 등)에 FK 미생성 | 통과 | FK 자체를 만들지 않았다(부모 ID 컬럼 + 인덱스). `03_menu.sql` 은 담당자 결정으로 `core_menu`·`core_role_menu` 에 행만 넣는다 |
 | 20 | Controller 응답이 ApiResponse<T> | 통과(예외 1) | 원본 엑셀 내려받기만 파일 그대로 응답 |
 | 21 | Entity 직접 반환 없음 | 통과 |  |
 | 22 | RuntimeException/IllegalArgumentException 직접 throw 없음 | 통과 |  |
 | 23 | ddl-auto 미의존, SQL DDL 제공 | 통과 |  |
 | 24 | core 모듈 미수정 | 통과 |  |
 | 25 | app 모듈 미수정 | 통과 | 등록 두 줄은 커밋하지 않았다 |
-| 26 | README에 메뉴/권한 등록 정보 작성 | 통과 | 메뉴 위치는 {확인 필요} |
+| 26 | README에 메뉴/권한 등록 정보 작성 | 통과 | 메뉴는 `03_menu.sql` 로 등록 |
 | 27 | core 추가 필요 사항 README 명시 | 통과 |  |
 | 28 | 메타(EAV) 테이블 없음 | 통과 |  |
 | 29 | 입력 항목 1개 = 실제 컬럼 1개 (4-1 매핑표 대조) | 통과 | DDL·Entity·매핑표를 같은 정의에서 만들어 냈다. 달라진 3곳은 위에 적음 |
