@@ -8,10 +8,9 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210n';
-import { buildBokji } from './bokji.js?v=20261210n';
-import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210n';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210o';
+import { buildBokji } from './bokji.js?v=20261210o';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210o';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -54,12 +53,31 @@ const sun = new THREE.DirectionalLight(0xfff4e0, 0.75); sun.position.set(-30, 60
 const fill = new THREE.DirectionalLight(0xdfeaff, 0.45); fill.position.set(40, 30, -40); scene.add(fill);
 
 const camera = new THREE.PerspectiveCamera(72, 1, 0.12, 500);
-// 설비 이름표(HTML) 층 — 캔버스 위에 겹친다
-const labelRenderer = new CSS2DRenderer();
-Object.assign(labelRenderer.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none', overflow: 'hidden' });
-canvas.after(labelRenderer.domElement);
+// 설비 이름표(HTML) 층 — 캔버스 위에 겹친다.
+// three 의 CSS2DRenderer 는 매 장면 전체(1,500개 물체)를 훑고 모든 이름표의 위치·겹침 순서를 다시 쓰므로,
+// 설비 이름표만 골라 바뀐 것만 고쳐 쓰는 가벼운 층을 쓴다.
+const tagLayer = document.createElement('div');
+Object.assign(tagLayer.style, { position: 'absolute', inset: '0', zIndex: '0', pointerEvents: 'none', overflow: 'hidden' });   // zIndex 0: 이름표끼리의 순서가 층 단추·정보 카드 위로 올라오지 않게
+canvas.after(tagLayer);
+const tagView = { w: 0, h: 0, vp: new THREE.Matrix4(), v: new THREE.Vector3(), tick: 0 };
+function renderTags() {
+  const { w, h, vp, v } = tagView, hw = w / 2, hh = h / 2;
+  vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const sortNow = tagView.tick++ % 10 === 0, shown = sortNow ? [] : null;
+  for (const g of state.equip) {
+    const u = g.userData;
+    let on = g.visible && u.tag.visible;
+    if (on) { v.setFromMatrixPosition(u.tag.matrixWorld).applyMatrix4(vp); on = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.3 && Math.abs(v.y) < 1.3; }
+    if (on !== u.tagOn) { u.tagOn = on; u.tagWrap.style.display = on ? '' : 'none'; }
+    if (!on) continue;
+    const x = Math.round((v.x * hw + hw) * 2) / 2, y = Math.round((-v.y * hh + hh) * 2) / 2;
+    if (x !== u.tagX || y !== u.tagY) { u.tagX = x; u.tagY = y; u.tagWrap.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; }
+    if (shown) shown.push([v.z, u]);
+  }
+  if (shown) { shown.sort((a, b) => a[0] - b[0]); shown.forEach(([, u], i) => { const z = shown.length - i; if (u.tagZ !== z) { u.tagZ = z; u.tagWrap.style.zIndex = z; } }); }
+}
 const orbit = new OrbitControls(camera, canvas);
-orbit.enabled = false; orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 8; orbit.maxDistance = 160;
+orbit.enabled = false; orbit.enableDamping = true; orbit.screenSpacePanning = false;   // 끌어 옮기기는 바닥과 나란히 orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 8; orbit.maxDistance = 160;
 
 const M = makeMaterials();
 const builder = new Builder(M);
@@ -164,26 +182,27 @@ async function loadKind(k) {
     const g = new THREE.Group(), prop = makeProp(k.key, e, mount, ceil, st);
     prop.body.rotation.y = rotY; g.add(prop.body, prop.ring, prop.beam, prop.pin);
     // 이름표(HTML): 상태 점 + 번호. 가까이 가거나 고르면 상태 글자도. 누르면 정보 카드
-    const el = document.createElement('div');
+    const el = document.createElement('div'); Object.assign(el.style, { position: 'absolute', left: '0', top: '0', display: 'none' });
     const tagEl = document.createElement('div'); tagEl.className = 'b3d-tag'; tagEl.style.top = `${-nth * 24}px`;
     tagEl.innerHTML = `<i style="background:${STATUS[st].color}"></i>${esc(name)}<span class="st"> · ${esc(statusText(k.key, st))}</span>`;
     tagEl.title = `${k.label} ${name}`;
     el.appendChild(tagEl);
-    const tag = new CSS2DObject(el); tag.position.y = prop.labelY; g.add(tag);
+    const tag = new THREE.Object3D(); tag.position.y = prop.labelY; g.add(tag); tagLayer.appendChild(el);
     tagEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     tagEl.addEventListener('click', (ev) => { ev.stopPropagation(); showCard(g); });
     g.position.set(x, gy, z);
-    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagEl, ring: prop.ring, beam: prop.beam, pin: prop.pin, beamOn: prop.beam.visible, plan: [Number(e.x), Number(e.y)], id: e[k.id], name, item: e, status: st, mount, rotY, front: wall ? [wall.nx, wall.nz] : null };
+    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagEl, tagWrap: el, tagOn: false, ring: prop.ring, beam: prop.beam, pin: prop.pin, beamOn: prop.beam.visible, plan: [Number(e.x), Number(e.y)], id: e[k.id], name, item: e, status: st, mount, rotY, front: wall ? [wall.nx, wall.nz] : null };
     scene.add(g); state.equip.push(g); n++;
   }
   return { n, skipped };
 }
 async function loadEquipment() {
-  for (const g of state.equip) scene.remove(g);   // 다시 읽을 때 전에 세운 것은 치운다
+  for (const g of state.equip) { scene.remove(g); g.userData.tagWrap.remove(); }   // 다시 읽을 때 전에 세운 것은 치운다
   state.equip.length = 0; spotCount.clear();
   const res = await Promise.allSettled(KINDS.map(loadKind));
   $('extNote').textContent = KINDS.map((k, i) => { const r = res[i]; state.counts[k.key] = r.status === 'fulfilled' ? r.value.n : null; return r.status === 'fulfilled' ? `${k.label} ${r.value.n}${r.value.skipped ? `(좌표 없음 ${r.value.skipped})` : ''}` : `${k.label} 읽기 실패`; }).join(' · ');
   applyVisibility();
+  warmTextures();
 }
 
 // ───────────────────────── 설비 누르기 → 정보 · 점검 (2D 도면 화면과 같은 점검 창) ─────────────────────────
@@ -325,7 +344,7 @@ function planOverlay(order) {
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
-  renderer.setSize(w, h, false); labelRenderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); tagView.w = w; tagView.h = h; camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 function applyVisibility() {
   const walk = state.mode === 'walk';
@@ -359,7 +378,9 @@ function applyVisibility() {
 function setMode(mode) {
   state.mode = mode;
   $('btnWalk').classList.toggle('active', mode === 'walk'); $('btnOver').classList.toggle('active', mode === 'over');
-  $('pad').hidden = mode !== 'walk' || !matchMedia('(pointer: coarse)').matches; $('btnJump').hidden = $('pad').hidden;
+  $('pad').hidden = !matchMedia('(pointer: coarse)').matches; $('btnJump').hidden = $('pad').hidden || mode !== 'walk';   // 패드는 위에서 보기에서도 시점 옮기기에 쓴다
+  $('help').textContent = HELP[(matchMedia('(pointer: coarse)').matches ? 't' : 'k') + mode];
+  $('fsMode').textContent = mode === 'walk' ? '위에서 보기' : '건물 안 걷기';
   orbit.enabled = mode === 'over';
   if (mode === 'over') {
     const lv = model.levels.find((l) => l.id === state.cut);
@@ -380,6 +401,29 @@ function renderFloors() {
 function goSpot(s) { walker.place(s.x, s.z, s.y, s.yaw); if (state.mode !== 'walk') setMode('walk'); renderFloors(); }
 
 // ───────────────────────── 조작 ─────────────────────────
+const HELP = {
+  kwalk: 'W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · 설비를 누르면 정보·점검 · Shift 달리기 · Space 점프 · 계단은 직접 걸어서 오르내립니다',
+  kover: 'W·S·A·D(↑·↓) 시점 옮기기 · ←·→ 돌기 · Shift 빠르게 · 마우스 왼쪽 끌기 돌려 보기 · 오른쪽 끌기 옮기기 · 휠 확대·축소 · 설비를 누르면 정보·점검',
+  twalk: '왼쪽 원으로 걷기 · 화면을 끌어 둘러보기 · 설비나 이름표를 누르면 정보·점검 · 오른쪽 층 단추로 층 이동',
+  tover: '왼쪽 원으로 시점 옮기기 · 한 손가락 끌기 돌려 보기 · 두 손가락 끌기 옮기기 · 벌리기·오므리기 확대·축소',
+};
+// 위에서 보기: 키보드·패드로 보는 곳을 바닥과 나란히 옮긴다(멀리서 볼수록 빠르게)
+const ovF = new THREE.Vector3(), ovM = new THREE.Vector3();
+function moveOverview(dt) {
+  const k = walker.keys, j = walker.joy;
+  const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - j.y;
+  const r = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + j.x;
+  const turn = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0);
+  if (!f && !r && !turn) return;
+  ovF.subVectors(orbit.target, camera.position); ovF.y = 0; if (ovF.lengthSq() < 1e-6) ovF.set(0, 0, -1); ovF.normalize();
+  const dist = camera.position.distanceTo(orbit.target), sp = Math.max(4, dist * 0.35) * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2.2 : 1) * dt;
+  ovM.set(ovF.x * f - ovF.z * r, 0, ovF.z * f + ovF.x * r).multiplyScalar(sp);
+  const c = model.center, lim = 70;   // 건물에서 너무 멀리 나가지 않게
+  ovM.x = Math.max(c[0] - lim, Math.min(c[0] + lim, orbit.target.x + ovM.x)) - orbit.target.x;
+  ovM.z = Math.max(c[2] - lim, Math.min(c[2] + lim, orbit.target.z + ovM.z)) - orbit.target.z;
+  orbit.target.add(ovM); camera.position.add(ovM);
+  if (turn) { const a = -turn * 1.5 * dt; ovM.subVectors(camera.position, orbit.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a); camera.position.copy(orbit.target).add(ovM); }
+}
 const KEYS = new Set(['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 window.addEventListener('keydown', (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName || '')) return; if (KEYS.has(e.code)) { if (e.code === 'Space') { if (!e.repeat) walker.jump = true; } else walker.keys.add(e.code); e.preventDefault(); } });
 window.addEventListener('keyup', (e) => walker.keys.delete(e.code));
@@ -421,6 +465,35 @@ $('optPlan').addEventListener('change', (e) => { state.showPlan = e.target.check
 $('btnJump').addEventListener('pointerdown', (e) => { e.preventDefault(); walker.jump = true; });
 $('optLabels').addEventListener('change', (e) => { state.showLabels = e.target.checked; });
 $('title').textContent = `${model.name} 3D 모델`;
+// ───────────────────────── 전체 화면 · 휴대폰 ─────────────────────────
+// 플랫폼 화면 안(iframe)에서는 전체 화면이 막혀 있어(플랫폼 쪽 설정은 건드리지 않는다) 새 창으로 연다.
+const inFrame = (() => { try { return window.top !== window; } catch (_) { return true; } })();
+const fsEl = document.documentElement;
+const fsOk = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+const fsNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+function setImmersive(on) { document.body.classList.toggle('immersive', on); document.body.classList.remove('menu-open'); resize(); }
+async function enterFull() {
+  if (inFrame && !fsOk) {   // 플랫폼 화면 안 → 같은 화면을 새 창으로(로그인은 그대로 이어진다)
+    const u = new URL(location.href); u.searchParams.set('full', '1'); window.open(u.href, '_blank'); return;
+  }
+  setImmersive(true);
+  if (fsOk && !fsNow()) { try { await (fsEl.requestFullscreen ? fsEl.requestFullscreen({ navigationUI: 'hide' }) : fsEl.webkitRequestFullscreen()); } catch (_) { /* 아이폰 등: 화면 가득 채우기만 */ } }
+}
+function exitFull() { if (fsNow()) (document.exitFullscreen || document.webkitExitFullscreen).call(document).catch?.(() => {}); setImmersive(false); }
+const onFsChange = () => { if (!fsNow() && document.body.classList.contains('immersive') && fsWasOn) setImmersive(false); fsWasOn = !!fsNow(); resize(); };
+let fsWasOn = false;
+document.addEventListener('fullscreenchange', onFsChange); document.addEventListener('webkitfullscreenchange', onFsChange);
+$('btnFull').addEventListener('click', enterFull);
+$('fsExit').addEventListener('click', exitFull);
+$('btnMenu').addEventListener('click', () => document.body.classList.toggle('menu-open'));
+$('fsMenu').addEventListener('click', () => document.body.classList.toggle('menu-open'));
+$('fsMode').addEventListener('click', () => { if (state.mode === 'walk') { state.cut = currentLevel().id; setMode('over'); } else setMode('walk'); });
+$('view').addEventListener('pointerdown', () => document.body.classList.remove('menu-open'));
+// ?full=1 (새 창으로 열림): 바로 화면 가득. 진짜 전체 화면은 브라우저 규칙상 한 번 누른 뒤에 켠다
+if (new URLSearchParams(location.search).get('full') === '1') {
+  setImmersive(true);
+  if (fsOk) window.addEventListener('pointerup', () => { if (!fsNow()) fsEl.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); }, { once: true });
+}
 $('btnPlan').href = `/maps/floor-3d.html?${new URLSearchParams({ buildingName: model.name })}`;
 window.addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas.parentElement);
@@ -428,6 +501,20 @@ new ResizeObserver(resize).observe(canvas.parentElement);
 // ───────────────────────── 돌리기 ─────────────────────────
 walker.place(model.spawn.x, model.spawn.z, model.spawn.y, model.spawn.yaw);
 let last = performance.now(), lastLevel = null, hudText = '', planText = '', tick = 0, slowSum = 0, slowN = 0;
+// HUD 의 도면 좌표는 계산이 1 ms 쯤 걸려, 5 cm 넘게 움직였을 때만 화면이 쉬는 틈에 다시 구한다
+const whenIdle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 400 }) : (f) => setTimeout(f, 60);
+let planAt = null, planBusy = false;
+function updatePlanText() {
+  const o = currentLevel().order, x = walker.x, z = walker.z;
+  if (planBusy || (planAt && planAt[2] === o && Math.hypot(x - planAt[0], z - planAt[1]) < 0.05)) return;
+  planBusy = true;
+  whenIdle(() => { const pc = worldToPlan(o, x, z); planText = pc ? ` · 도면 ${pc[0].toFixed(1)}%, ${pc[1].toFixed(1)}%` : ''; planAt = [x, z, o]; planBusy = false; });
+}
+// 처음 보이는 순간 무늬(텍스처)를 GPU 로 올리느라 한 장이 10~20 ms 끊기던 것 → 미리 올린다
+const warmed = new WeakSet();
+function warmTextures() {
+  scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const t of [m.map, m.alphaMap, m.emissiveMap]) if (t && !warmed.has(t)) { warmed.add(t); renderer.initTexture(t); } });
+}
 function setHud(t) { if (t !== hudText) { hudText = t; $('hud').textContent = t; } }
 function frame(now) {
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
@@ -443,18 +530,22 @@ function frame(now) {
     camera.rotation.set(walker.pitch, walker.yaw, 0, 'YXZ');
     const lv = currentLevel().id;
     if (lv !== lastLevel) { lastLevel = lv; renderFloors(); }
-    if (tick % 20 === 0) { const pc = worldToPlan(currentLevel().order, walker.x, walker.z); planText = pc ? ` · 도면 ${pc[0].toFixed(1)}%, ${pc[1].toFixed(1)}%` : ''; }
+    updatePlanText();
     setHud(`${currentLevel().name} · 높이 ${walker.feet.toFixed(1)} m${planText}`);
-  } else { orbit.update(); setHud(`${model.levels.find((l) => l.id === state.cut).name} 까지 보기`); }
+  } else { moveOverview(dt); orbit.update(); setHud(`${model.levels.find((l) => l.id === state.cut).name} 까지 보기`); }
   if (tick++ % 6 === 0) applyVisibility();
   // 고른 설비는 바닥 고리가 숨 쉬듯 커졌다 작아진다
   const sel = state.selected?.userData.ring;
   if (sel) { const k = 1 + 0.35 * (0.5 + 0.5 * Math.sin(now / 200)); sel.scale.set(k, 1, k); }
   renderer.render(scene, camera);
-  labelRenderer.render(scene, camera);
+  renderTags();
   requestAnimationFrame(frame);
 }
-resize(); setMode('walk'); requestAnimationFrame(frame);
+resize(); setMode('walk');
+// 셰이더·무늬·도형을 '만드는 중' 화면 뒤에서 미리 올려 두고 시작한다 (첫 장면 0.2초 멈춤 없앰)
+try { await renderer.compileAsync(scene, camera); } catch (_) { /* 옛 브라우저는 첫 장면에서 만든다 */ }
+warmTextures(); camera.position.set(walker.x, walker.feet + walker.EYE, walker.z); renderer.render(scene, camera);
+requestAnimationFrame(frame);
 $('loading').hidden = true;
 loadEquipment();
 window.__b3d = { planToWorld, worldToPlan, loadEquipment, orbit, walker, builder, model, state, groups, camera, scene, setMode, goSpot, renderer, get pixelScale() { return pixelScale; } };

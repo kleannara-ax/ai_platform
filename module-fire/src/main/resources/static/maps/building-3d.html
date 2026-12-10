@@ -2,12 +2,14 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>건물 3D 모델</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif; color: #1c2430; background: #dfe7ef; }
-    .b3d-app { display: flex; flex-direction: column; height: 100%; }
+    .b3d-app { display: flex; flex-direction: column; height: 100%; height: 100dvh; }
     .b3d-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #fff; border-bottom: 1px solid #dbe2ea; flex-wrap: wrap; }
     .b3d-top strong { font-size: 15px; margin-right: 6px; }
     .b3d-btn, .b3d-floor, .b3d-select { font: inherit; font-size: 13px; padding: 6px 11px; border: 1px solid #cfd8e3; border-radius: 8px; background: #fff; color: #1c2430; cursor: pointer; text-decoration: none; }
@@ -43,6 +45,30 @@
     .b3d-tag i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
     .b3d-tag .st { display: none; font-weight: 600; color: #4b5563; }
     .b3d-tag.full .st { display: inline; }
+    button, .b3d-btn, .b3d-floor { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    .b3d-opts { display: contents; }
+    .b3d-m { display: none; }
+    /* 전체 화면(몰입) — 위 막대를 숨기고 3D 만. 왼쪽 위 작은 단추로 나가기·설정·보기 바꾸기 */
+    .b3d-fsbar { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); display: none; gap: 6px; z-index: 6; }
+    .b3d-fsbar button { font: inherit; font-size: 13px; padding: 7px 11px; border: 0; border-radius: 9px; background: rgba(18, 24, 34, .72); color: #fff; cursor: pointer; }
+    body.immersive .b3d-fsbar { display: flex; }
+    body.immersive .b3d-top, body.immersive .b3d-help { display: none; }
+    body.immersive .b3d-hud { top: calc(54px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); }
+    body.immersive .b3d-floors { top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+    body.immersive .b3d-pad { left: calc(22px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); }
+    body.immersive .b3d-jump { right: calc(22px + env(safe-area-inset-right)); bottom: calc(46px + env(safe-area-inset-bottom)); }
+    body.immersive.menu-open .b3d-top { display: flex; position: absolute; left: 0; right: 0; top: 0; z-index: 7; padding-top: calc(8px + env(safe-area-inset-top)); box-shadow: 0 6px 20px rgba(20, 30, 50, .2); }
+    /* 휴대폰·태블릿: 위 막대는 제목·전체 화면·설정만, 나머지는 '보기 설정'을 눌러 펼친다 */
+    @media (max-width: 820px), (pointer: coarse) {
+      .b3d-m { display: inline-block; }
+      .b3d-opts { display: none; }
+      body.menu-open .b3d-opts { display: flex; flex-wrap: wrap; gap: 8px 12px; width: 100%; align-items: center; }
+      .b3d-top { gap: 6px; padding: 6px 10px; }
+      .b3d-top strong { font-size: 14px; }
+      .b3d-floor { min-width: 58px; padding: 5px 8px; }
+      .b3d-help { max-width: calc(100% - 180px); }
+    }
+    @media (max-height: 460px) { .b3d-floors { gap: 4px; } .b3d-floor { padding: 4px 8px; font-size: 12px; } .b3d-pad { width: 104px; height: 104px; } }
     [hidden] { display: none !important; }
   </style>
   <script type="importmap">
@@ -60,6 +86,9 @@
     <strong id="title">건물 3D 모델</strong>
     <button id="btnWalk" class="b3d-btn active" type="button">건물 안 걷기</button>
     <button id="btnOver" class="b3d-btn" type="button">위에서 보기</button>
+    <button id="btnFull" class="b3d-btn" type="button" title="3D 만 화면 가득 보기">⛶ 전체 화면</button>
+    <button id="btnMenu" class="b3d-btn b3d-m" type="button">보기 설정</button>
+    <span id="opts" class="b3d-opts">
     <select id="spots" class="b3d-select" title="바로 가기"></select>
     <label class="b3d-check"><input id="opt_ext" type="checkbox" checked> 소화기</label>
     <label class="b3d-check"><input id="opt_hyd" type="checkbox" checked> 소화전</label>
@@ -71,12 +100,14 @@
     <span class="b3d-spacer"></span>
     <a id="btnPlan" class="b3d-btn" href="/maps/floor-3d.html">도면 3D (보조)</a>
     <a class="b3d-btn" href="/maps/floor.html">2D 도면</a>
+    </span>
   </header>
   <div class="b3d-stage">
     <canvas id="view"></canvas>
     <div id="hud" class="b3d-hud"></div>
+    <div class="b3d-fsbar"><button id="fsExit" type="button">✕ 나가기</button><button id="fsMenu" type="button">☰ 설정</button><button id="fsMode" type="button">위에서 보기</button></div>
     <div id="floors" class="b3d-floors"></div>
-    <div class="b3d-help">W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · 설비를 누르면 정보·점검 · Shift 달리기 · Space 점프 · 계단은 직접 걸어서 오르내립니다</div>
+    <div id="help" class="b3d-help">W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · 설비를 누르면 정보·점검 · Shift 달리기 · Space 점프 · 계단은 직접 걸어서 오르내립니다</div>
     <div id="pad" class="b3d-pad" hidden><i id="knob"></i></div>
     <button id="btnJump" class="b3d-jump" type="button" hidden>점프</button>
     <div id="eqCard" class="b3d-card" hidden>
@@ -95,6 +126,6 @@
 <script src="/js/csrf.js"></script>
 <script src="/js/extinguisher-modal-host.js"></script>
 <script src="/js/hydrant-modal-host.js"></script>
-<script type="module" src="/js/b3d/main.js?v=20261210n"></script>
+<script type="module" src="/js/b3d/main.js?v=20261210o"></script>
 </body>
 </html>
