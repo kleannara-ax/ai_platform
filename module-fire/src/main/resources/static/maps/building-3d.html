@@ -56,6 +56,10 @@
     body.immersive .b3d-hud { top: calc(54px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); }
     body.immersive .b3d-floors { top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
     body.immersive .b3d-pad { left: calc(22px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); }
+    .b3d-run { position: absolute; right: 30px; bottom: 170px; width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .8); background: rgba(18, 24, 34, .88); color: #fff; font: inherit; font-size: 13px; touch-action: none; z-index: 2; }
+    .b3d-run.on { background: rgba(234, 88, 12, .9); }
+    body.immersive .b3d-run { right: calc(30px + env(safe-area-inset-right)); bottom: calc(136px + env(safe-area-inset-bottom)); }
+    @media (max-height: 460px) { .b3d-run { bottom: 160px; width: 54px; height: 54px; } body.immersive .b3d-run { bottom: calc(128px + env(safe-area-inset-bottom)); } }
     body.immersive .b3d-jump { right: calc(22px + env(safe-area-inset-right)); bottom: calc(46px + env(safe-area-inset-bottom)); }
     body.immersive.menu-open .b3d-top { display: flex; position: absolute; left: 0; right: 0; top: 0; z-index: 7; padding-top: calc(8px + env(safe-area-inset-top)); box-shadow: 0 6px 20px rgba(20, 30, 50, .2); }
     /* 휴대폰·태블릿: 위 막대는 제목·전체 화면·설정만, 나머지는 '보기 설정'을 눌러 펼친다 */
@@ -87,6 +91,7 @@
     <button id="btnWalk" class="b3d-btn active" type="button">건물 안 걷기</button>
     <button id="btnOver" class="b3d-btn" type="button">위에서 보기</button>
     <button id="btnFull" class="b3d-btn" type="button" title="3D 만 화면 가득 보기">⛶ 전체 화면</button>
+    <button id="btnSpeed" class="b3d-btn" type="button" title="걷기·시점 옮기기 속도 (누를 때마다 ×1 → ×1.5 → ×2). 달리기는 여기서 더 빨라집니다">속도 ×1</button>
     <button id="btnMenu" class="b3d-btn b3d-m" type="button">보기 설정</button>
     <span id="opts" class="b3d-opts">
     <select id="spots" class="b3d-select" title="바로 가기"></select>
@@ -104,11 +109,12 @@
   <div class="b3d-stage">
     <canvas id="view"></canvas>
     <div id="hud" class="b3d-hud"></div>
-    <div class="b3d-fsbar"><button id="fsExit" type="button">✕ 나가기</button><button id="fsMenu" type="button">☰ 설정</button><button id="fsMode" type="button">위에서 보기</button></div>
+    <div class="b3d-fsbar"><button id="fsExit" type="button">✕ 나가기</button><button id="fsMenu" type="button">☰ 설정</button><button id="fsMode" type="button">위에서 보기</button><button id="fsSpeed" type="button">속도 ×1</button></div>
     <div id="floors" class="b3d-floors"></div>
     <div id="help" class="b3d-help">W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · 설비를 누르면 정보·점검 · Shift 달리기 · Space 점프 · 계단은 직접 걸어서 오르내립니다</div>
     <div id="pad" class="b3d-pad" hidden><i id="knob"></i></div>
     <button id="btnJump" class="b3d-jump" type="button" hidden>점프</button>
+    <button id="btnRun" class="b3d-run" type="button" hidden aria-pressed="false">달리기</button>
     <div id="eqCard" class="b3d-card" hidden>
       <div class="hd"><i id="eqDot"></i><b id="eqTitle"></b><button id="eqClose" type="button" aria-label="닫기">×</button></div>
       <div id="eqKv" class="kv"></div>
@@ -125,6 +131,6 @@
 <script src="/js/csrf.js"></script>
 <script src="/js/extinguisher-modal-host.js"></script>
 <script src="/js/hydrant-modal-host.js"></script>
-<script type="module" src="/js/b3d/main.js?v=20261210s"></script>
+<script type="module" src="/js/b3d/main.js?v=20261210t"></script>
 </body>
 </html>

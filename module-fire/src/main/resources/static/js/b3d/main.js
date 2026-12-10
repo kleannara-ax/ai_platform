@@ -8,9 +8,9 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210s';
-import { buildBokji } from './bokji.js?v=20261210s';
-import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210s';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210t';
+import { buildBokji } from './bokji.js?v=20261210t';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210t';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -390,7 +390,7 @@ function applyVisibility() {
 function setMode(mode) {
   state.mode = mode;
   $('btnWalk').classList.toggle('active', mode === 'walk'); $('btnOver').classList.toggle('active', mode === 'over');
-  $('pad').hidden = !matchMedia('(pointer: coarse)').matches; $('btnJump').hidden = $('pad').hidden || mode !== 'walk';   // 패드는 위에서 보기에서도 시점 옮기기에 쓴다
+  $('pad').hidden = !matchMedia('(pointer: coarse)').matches; $('btnJump').hidden = $('pad').hidden || mode !== 'walk'; $('btnRun').hidden = $('btnJump').hidden;   // 패드는 위에서 보기에서도 시점 옮기기에 쓴다
   $('help').textContent = HELP[(matchMedia('(pointer: coarse)').matches ? 't' : 'k') + mode];
   $('fsMode').textContent = mode === 'walk' ? '위에서 보기' : '건물 안 걷기';
   orbit.enabled = mode === 'over';
@@ -414,9 +414,9 @@ function goSpot(s) { walker.place(s.x, s.z, s.y, s.yaw); if (state.mode !== 'wal
 
 // ───────────────────────── 조작 ─────────────────────────
 const HELP = {
-  kwalk: 'W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · 설비를 누르면 정보·점검 · Shift 달리기 · Space 점프 · 계단은 직접 걸어서 오르내립니다',
+  kwalk: 'W·S·↑·↓ 걷기 · A·D 옆걸음 · ←·→ 돌기 · 마우스로 끌어 둘러보기 · 설비를 누르면 정보·점검 · Shift 달리기 · Space 점프 · 속도 단추로 ×1·×1.5·×2 · 계단은 직접 걸어서 오르내립니다',
   kover: 'W·S·A·D(↑·↓) 시점 옮기기 · ←·→ 돌기 · Shift 빠르게 · 마우스 왼쪽 끌기 돌려 보기 · 오른쪽 끌기 옮기기 · 휠 확대·축소 · 설비를 누르면 정보·점검',
-  twalk: '왼쪽 원으로 걷기 · 화면을 끌어 둘러보기 · 설비나 이름표를 누르면 정보·점검 · 오른쪽 층 단추로 층 이동',
+  twalk: '왼쪽 원으로 걷기 · 화면을 끌어 둘러보기 · 설비나 이름표를 누르면 정보·점검 · 오른쪽 층 단추로 층 이동 · 달리기 단추를 켜면 빨라집니다',
   tover: '왼쪽 원으로 시점 옮기기 · 한 손가락 끌기 돌려 보기 · 두 손가락 끌기 옮기기 · 벌리기·오므리기 확대·축소',
 };
 // 위에서 보기: 키보드·패드로 보는 곳을 바닥과 나란히 옮긴다(멀리서 볼수록 빠르게)
@@ -428,7 +428,7 @@ function moveOverview(dt) {
   const turn = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0);
   if (!f && !r && !turn) return;
   ovF.subVectors(orbit.target, camera.position); ovF.y = 0; if (ovF.lengthSq() < 1e-6) ovF.set(0, 0, -1); ovF.normalize();
-  const dist = camera.position.distanceTo(orbit.target), sp = Math.max(4, dist * 0.35) * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2.2 : 1) * dt;
+  const dist = camera.position.distanceTo(orbit.target), sp = Math.max(4, dist * 0.35) * walker.speedMul * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2.2 : 1) * dt;
   ovM.set(ovF.x * f - ovF.z * r, 0, ovF.z * f + ovF.x * r).multiplyScalar(sp);
   const c = model.center, lim = 70;   // 건물에서 너무 멀리 나가지 않게
   ovM.x = Math.max(c[0] - lim, Math.min(c[0] + lim, orbit.target.x + ovM.x)) - orbit.target.x;
@@ -475,6 +475,17 @@ $('spots').addEventListener('change', (e) => { goSpot(model.spots[Number(e.targe
 for (const k of KINDS) $(`opt_${k.key}`).addEventListener('change', (e) => { state.show[k.key] = e.target.checked; applyVisibility(); });
 $('optPlan').addEventListener('change', (e) => { state.showPlan = e.target.checked; if (e.target.checked && state.mode !== 'over') { state.cut = currentLevel().id; setMode('over'); } applyVisibility(); });
 $('btnJump').addEventListener('pointerdown', (e) => { e.preventDefault(); walker.jump = true; });
+// 속도: ×1 → ×1.5 → ×2 (브라우저에 기억). 달리기(Shift · 휴대폰 '달리기' 단추)는 고른 속도에서 또 빨라진다
+const SPEEDS = [1, 1.5, 2];
+function setSpeed(v) {
+  walker.speedMul = SPEEDS.includes(v) ? v : 1;
+  for (const id of ['btnSpeed', 'fsSpeed']) $(id).textContent = `속도 ×${walker.speedMul}`;
+  try { localStorage.setItem('b3d_speed', String(walker.speedMul)); } catch (_) { /* 저장 못 해도 이번엔 적용 */ }
+}
+const nextSpeed = () => setSpeed(SPEEDS[(SPEEDS.indexOf(walker.speedMul) + 1) % SPEEDS.length]);
+$('btnSpeed').addEventListener('click', nextSpeed); $('fsSpeed').addEventListener('click', nextSpeed);
+setSpeed(Number(localStorage.getItem('b3d_speed')) || 1);
+$('btnRun').addEventListener('click', () => { walker.running = !walker.running; $('btnRun').classList.toggle('on', walker.running); $('btnRun').setAttribute('aria-pressed', String(walker.running)); });
 $('optLabels').addEventListener('change', (e) => { state.showLabels = e.target.checked; });
 $('title').textContent = `${model.name} 3D 모델`;
 // ───────────────────────── 전체 화면 · 휴대폰 ─────────────────────────

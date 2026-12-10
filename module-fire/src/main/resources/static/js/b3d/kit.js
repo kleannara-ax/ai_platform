@@ -374,6 +374,7 @@ export class Builder {
     for (let i = 0; i <= n; i++) { const s = a0 + ((a1 - a0) * i) / n; this._slab(axis, c, s - 0.025, s + 0.025, y0, y0 + h, 0.05, 'steel'); }
     if (!glass) for (let i = 0; i < n * 5; i++) { const s = a0 + ((a1 - a0) * (i + 0.5)) / (n * 5); this._slab(axis, c, s - 0.008, s + 0.008, y0 + 0.12, y0 + h - 0.2, 0.016, 'steel'); }
     if (axis === 'x') this.collide(a0, c, a1, c, y0, y0 + h, 0.06); else this.collide(c, a0, c, a1, y0, y0 + h, 0.06);
+    this.colliders[this.colliders.length - 1].rail = true;   // 난간: 점프로 넘어 떨어지지 않게(pushOut)
     return this;
   }
 
@@ -466,7 +467,9 @@ export class Walker {
     this.w = world;
     this.x = 0; this.z = 0; this.feet = 0; this.yaw = 0; this.pitch = 0; this.vy = 0;
     this.keys = new Set(); this.joy = { x: 0, y: 0 };
-    this.EYE = 1.62; this.RADIUS = 0.28; this.STEP = 0.42; this.WALK = 2.0; this.RUN = 4.6; this.TURN = 1.9; this.JUMP = 3.6; this.jump = false;
+    this.EYE = 1.62; this.RADIUS = 0.28; this.STEP = 0.42; this.WALK = 2.0; this.RUN = 4.6; this.TURN = 1.9; this.JUMP = 4.8; this.jump = false;
+    this.speedMul = 1; this.running = false;   // 속도 배수(×1·×1.5·×2) · 달리기(휴대폰 단추). 달리기는 배수 위에 또 빨라진다
+    // JUMP 4.8 m/s → 약 1.2 m (예전 3.6 → 0.66 m). 머리가 천장에 닿으면 거기서 멈춘다
   }
   place(x, z, y, yaw = 0) { this.x = x; this.z = z; this.feet = y; this.yaw = yaw; this.pitch = 0; this.vy = 0; }
   /** 그 자리의 바닥·계단 높이들 */
@@ -516,7 +519,7 @@ export class Walker {
     const R = this.RADIUS;
     for (let pass = 0; pass < 3; pass++) {
       for (const c of this.w.colliders) {
-        if (c.y1 < this.feet + 0.45 || c.y0 > this.feet + 1.6) continue;
+        if ((c.rail ? c.y1 + 1.5 : c.y1) < this.feet + 0.45 || c.y0 > this.feet + 1.6) continue;   // 난간은 점프 중에도 막는다
         const dx = c.bx - c.ax, dz = c.bz - c.az, L2 = dx * dx + dz * dz || 1;
         const t = Math.max(0, Math.min(1, ((x - c.ax) * dx + (z - c.az) * dz) / L2));
         const px = c.ax + dx * t, pz = c.az + dz * t;
@@ -546,7 +549,7 @@ export class Walker {
     const len = Math.hypot(fwd, str);
     if (len > 1) { fwd /= len; str /= len; }
     if (len > 0.01) {
-      const speed = (k.has('ShiftLeft') || k.has('ShiftRight')) ? this.RUN : this.WALK;
+      const speed = ((k.has('ShiftLeft') || k.has('ShiftRight') || this.running) ? this.RUN : this.WALK) * this.speedMul;
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
       const total = speed * dt, n = Math.max(1, Math.ceil(total / 0.12));
       for (let i = 0; i < n; i++) this.tryMove(((fx * fwd + rx * str) * total) / n, ((fz * fwd + rz * str) * total) / n);
