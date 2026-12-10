@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>통합공정도·물질수지 관리</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">통합공정도·물질수지 관리</div>
+    <div class="views">
+      <button id="viewSheets">공정도 원본 <small id="sheetsCount"></small></button>
+      <button id="viewMaster">설비 마스터 <small id="masterCount"></small></button>
+    </div>
+    <div class="toolbar">
+      <span id="syncInfo" class="sync-info"></span>
+      <span id="syncUser" class="sync-user"></span>
+    </div>
+  </header>
+
+  <section id="sheetsView">
+    <div class="bar">
+      <span class="subtabs" id="sheetsTabs"></span>
+      <span class="info" id="sheetsInfo"></span>
+      <button id="btnSheetsImport" title="통합공정도 엑셀 파일을 읽어 설비 블록과 유량 문구를 저장합니다. 엑셀 파일은 바뀌지 않습니다.">공정도 엑셀 불러오기</button>
+      <input type="file" id="fileSheets" accept=".xlsx" multiple hidden>
+    </div>
+    <div class="sheets-body">
+      <nav id="sheetList"></nav>
+      <div id="sheetMain"></div>
+    </div>
+  </section>
+
+  <section id="masterView">
+    <div class="bar">
+      <input type="search" id="masterSearch" placeholder="검색 (모든 열에서 찾기)">
+      <select id="masterFilterCol"></select>
+      <select id="masterFilterVal"></select>
+      <button id="masterClear">조건 지우기</button>
+      <span class="info" id="masterInfo"></span>
+      <button id="btnMasterImport" title="엑셀 파일의 첫 번째 시트를 읽어 마스터 데이터로 저장합니다">마스터 엑셀 불러오기</button>
+      <input type="file" id="fileMaster" accept=".xlsx" hidden>
+    </div>
+    <div class="master-body">
+      <div class="master-table" id="masterTable"></div>
+      <aside id="masterDetail"></aside>
+    </div>
+  </section>
+
+  <script src="js/changes.js"></script>
+  <script src="js/redistribute.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/xlsx-reader.js"></script>
+  <script src="js/xlsx-writer.js"></script>
+  <script src="js/master.js"></script>
+  <script src="js/master-view.js"></script>
+  <script src="js/flowsheet.js"></script>
+  <script src="js/flow-diagram.js"></script>
+  <script src="js/sheet-editor.js"></script>
+  <script src="js/equip-edit.js"></script>
+  <script src="js/request-view.js"></script>
+  <script src="js/flowsheet-view.js"></script>
+  <script src="js/server.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
