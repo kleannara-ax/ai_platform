@@ -322,7 +322,8 @@ public class ChecklistExcelParser {
         if (v.isEmpty()) {
             return null;
         }
-        if (v.startsWith("미") || v.equalsIgnoreCase("N")) {
+        // "미 보유" / "미보유" / "없음" / "해당없음" / "무" / N → 미보유 (공백은 compact 로 제거됨)
+        if (v.startsWith("미") || v.equalsIgnoreCase("N") || v.contains("없음") || v.equals("무")) {
             return "N";
         }
         return v.startsWith("보유") || v.equalsIgnoreCase("Y") ? "Y" : null;
