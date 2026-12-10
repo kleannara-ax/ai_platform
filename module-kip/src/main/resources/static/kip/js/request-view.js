@@ -84,7 +84,9 @@
       }).join('') : '<tr><td colspan="5" class="empty">변경 요청이 없습니다. 왼쪽에서 시트를 고르면 시작됩니다.</td></tr>') + '</tbody></table>';
 
     if (!req) return out + '<div class="rq-steps"><button class="rq-search" data-act="ee-search" title="기존 설비를 찾아 기본정보와 연결 배관을 고칩니다">검색/수정</button></div><p class="empty">왼쪽 목록에서 <b>공정·시트</b>를 고르면 그 시트가 엑셀 배치 그대로 나오고, 거기서 설비를 추가할 수 있습니다. 저장된 요청은 위 표의 <b>열기</b>로 다시 엽니다.</p>';
-    if (req.status === 'confirmed') return out + confirmedHtml(req);
+    // 확정된 요청을 열어 둔 화면에서도 새 변경을 어디서 시작하는지 보이게 한다(사용자 요구 2026-12-10)
+    if (req.status === 'confirmed') return out + '<div class="rq-steps"><button class="rq-search" data-act="ee-search" title="기존 설비를 찾아 기본정보와 연결 배관을 고칩니다">검색/수정</button></div>' +
+      '<p class="note">새 변경을 시작하려면 왼쪽 목록에서 <b>공정·시트</b>를 고르세요. 그 시트가 엑셀 배치 그대로 나오고, 거기서 설비를 추가할 수 있습니다.</p>' + confirmedHtml(req);
 
     repairVia(req, b);
     var result = KIP.redistribute.compute(b, req);
