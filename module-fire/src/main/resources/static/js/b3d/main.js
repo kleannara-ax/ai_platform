@@ -8,9 +8,8 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210c';
-import { buildBokji } from './bokji.js?v=20261210c';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210e';
+import { buildBokji } from './bokji.js?v=20261210e';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -37,24 +36,26 @@ function floorOrder(name) {
 
 // ───────────────────────── 장면 ─────────────────────────
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// 내장 그래픽(Intel 등)은 화면 1배 해상도로, 그 밖은 1.5배까지. 그래도 느리면 frame() 에서 한 단계씩 낮춘다.
+const gpuName = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (_) { return ''; } })();
+const weakGpu = !gpuName || /Intel|SwiftShader|llvmpipe|Basic Render|Mali|Adreno|PowerVR/i.test(gpuName);
+let pixelScale = Math.min(window.devicePixelRatio || 1, weakGpu ? 1 : 1.5);
+renderer.setPixelRatio(pixelScale);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfe3f2);
-const pmrem = new THREE.PMREMGenerator(renderer);
-const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.add(new THREE.HemisphereLight(0xffffff, 0xe2ded6, 1.2));
 const sun = new THREE.DirectionalLight(0xfff4e0, 0.75); sun.position.set(-30, 60, 45); scene.add(sun);
 const fill = new THREE.DirectionalLight(0xdfeaff, 0.45); fill.position.set(40, 30, -40); scene.add(fill);
 
-const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 600);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.12, 500);
 const orbit = new OrbitControls(camera, canvas);
 orbit.enabled = false; orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 8; orbit.maxDistance = 160;
 
-const M = makeMaterials(envMap);
+const M = makeMaterials();
 const builder = new Builder(M);
 const buildingName = new URLSearchParams(location.search).get('buildingName') || '복지관';
 const model = (MODELS[buildingName] || buildBokji)(builder);
@@ -213,22 +214,29 @@ new ResizeObserver(resize).observe(canvas.parentElement);
 
 // ───────────────────────── 돌리기 ─────────────────────────
 walker.place(model.spawn.x, model.spawn.z, model.spawn.y, model.spawn.yaw);
-let last = performance.now(), lastLevel = null;
+let last = performance.now(), lastLevel = null, hudText = '', tick = 0, slowSum = 0, slowN = 0;
+function setHud(t) { if (t !== hudText) { hudText = t; $('hud').textContent = t; } }
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  // 느린 기기: 0.75초쯤 평균이 초당 36장 아래면 해상도를 한 단계 낮춘다(창이 가려져 멈춘 동안은 세지 않는다)
+  if (raw < 0.25) { slowSum += raw; slowN++; }
+  if (slowN >= 45) {
+    if (slowSum / slowN > 0.028 && pixelScale > 0.62) { pixelScale = Math.max(0.6, pixelScale * 0.8); renderer.setPixelRatio(pixelScale); resize(); }
+    slowSum = 0; slowN = 0;
+  }
   if (state.mode === 'walk') {
     walker.update(dt);
     camera.position.set(walker.x, walker.feet + walker.EYE, walker.z);
     camera.rotation.set(walker.pitch, walker.yaw, 0, 'YXZ');
     const lv = currentLevel().id;
     if (lv !== lastLevel) { lastLevel = lv; renderFloors(); }
-    $('hud').textContent = `${currentLevel().name} · 높이 ${walker.feet.toFixed(1)} m`;
-  } else { orbit.update(); $('hud').textContent = `${model.levels.find((l) => l.id === state.cut).name} 까지 보기`; }
-  applyVisibility();
+    setHud(`${currentLevel().name} · 높이 ${walker.feet.toFixed(1)} m`);
+  } else { orbit.update(); setHud(`${model.levels.find((l) => l.id === state.cut).name} 까지 보기`); }
+  if (tick++ % 6 === 0) applyVisibility();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 resize(); setMode('walk'); requestAnimationFrame(frame);
 $('loading').hidden = true;
 loadExtinguishers();
-window.__b3d = { walker, builder, model, state, groups, camera, scene, setMode, goSpot, renderer };
+window.__b3d = { walker, builder, model, state, groups, camera, scene, setMode, goSpot, renderer, get pixelScale() { return pixelScale; } };

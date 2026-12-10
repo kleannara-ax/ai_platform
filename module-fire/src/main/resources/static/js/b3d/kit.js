@@ -43,7 +43,8 @@ const T = {
 
 // ───────────────────────── 재질 ─────────────────────────
 export function makeMaterials(envMap) {
-  const S = (o) => new THREE.MeshStandardMaterial({ envMap, envMapIntensity: 0.35, roughness: 0.85, metalness: 0, ...o });
+  // 내장 그래픽에서도 부드럽게 돌도록 가벼운 재질(Lambert)만 쓴다. roughness 등 PBR 값은 버린다.
+  const S = ({ roughness, metalness, envMapIntensity, ...o }) => new THREE.MeshLambertMaterial(o);
   const B = (o) => new THREE.MeshBasicMaterial(o);
   const M = {
     // 바닥
@@ -73,8 +74,8 @@ export function makeMaterials(envMap) {
     roof: S({ map: T.concrete(), color: 0x9aa39a, roughness: 1 }),
     base: S({ color: 0x1b1c1f, roughness: 0.6 }),
     // 유리 · 틀
-    glass: S({ color: 0xbfe0ea, transparent: true, opacity: 0.2, roughness: 0.05, envMapIntensity: 1.3, depthWrite: false, side: THREE.DoubleSide }),
-    frost: S({ color: 0xf4f7f8, transparent: true, opacity: 0.78, roughness: 0.6, depthWrite: false, side: THREE.DoubleSide }),
+    glass: B({ color: 0xcfe8f0, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+    frost: B({ color: 0xeef2f3, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
     frameDark: S({ color: 0x1c1e22, roughness: 0.45, metalness: 0.4 }),
     steel: S({ color: 0xc9cdd1, roughness: 0.25, metalness: 0.9, envMapIntensity: 1.0 }),
     // 문 · 가구
