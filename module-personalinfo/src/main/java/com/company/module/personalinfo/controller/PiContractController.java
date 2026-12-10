@@ -62,8 +62,8 @@ public class PiContractController {
     public ResponseEntity<ApiResponse<PermissionResponse>> myPermissions(Authentication authentication) {
         PiAccessScope scope = accessScope.current();
         List<ServiceCodeResponse> all = serviceCodes.list();
-        List<ServiceCodeResponse> mine = scope.all() ? all
-                : all.stream().filter(s -> scope.allowsDept(s.code())).toList();
+        // 계약 등록 시 고를 수 있는 서비스구분 = login_id 가 담당자로 등록된 서비스 (관리자도 같은 기준)
+        List<ServiceCodeResponse> mine = accessScope.myServiceCodes();
         return ResponseEntity.ok(ApiResponse.success(piAuth.permissionsOf(authentication).toBuilder()
                 .allDepartments(scope.all())
                 .deptName(scope.all() ? null : scope.deptName())

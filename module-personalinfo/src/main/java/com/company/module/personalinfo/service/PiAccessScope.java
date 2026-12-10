@@ -80,29 +80,4 @@ public record PiAccessScope(boolean all, String deptName, Set<String> deptKeys) 
         }
     }
 
-    /**
-     * 등록·수정 시 저장할 서비스구분 (비관리자).
-     * 비우면 서비스가 하나일 때 그 서비스로 채우고, 허용되지 않은 서비스는 거부한다.
-     * 관리자 값 검증(사용 중 코드인지)은 {@link PiContractService} 에서 한다.
-     */
-    public String deptForSave(String requested) {
-        if (all) {
-            return requested;
-        }
-        if (deptKeys.isEmpty()) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED,
-                    "등록된 서비스구분이 없어 계약을 등록·수정할 수 없습니다. 관리자에게 서비스 그룹(PI_LOGI 등)에 로그인 ID 등록을 요청하세요.");
-        }
-        if (!StringUtils.hasText(requested)) {
-            if (deptKeys.size() == 1) {
-                return deptKeys.iterator().next().toUpperCase(Locale.ROOT);
-            }
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "서비스구분을 선택하세요.");
-        }
-        if (!allowsDept(requested)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE,
-                    "서비스구분은 본인에게 등록된 서비스(" + deptName + ")만 선택할 수 있습니다.");
-        }
-        return requested.trim().toUpperCase(Locale.ROOT);
-    }
 }

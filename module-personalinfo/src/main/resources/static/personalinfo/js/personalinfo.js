@@ -45,7 +45,10 @@
   const svcChoices = () => (deptScoped() ? (perm.myServiceCodes || []) : (perm.serviceCodes || []));
   /** 비관리자: 본인에게 등록된 서비스구분 계약만 조회 가능. 등록된 서비스가 없으면 볼 수 있는 계약 없음 */
   const deptScoped = () => !perm.allDepartments;
-  const canCreate = () => perm.canWrite && (perm.allDepartments || !!perm.deptName);
+  const canCreate = () => perm.canWrite;
+  /** 계약 등록 시 서비스구분 = login_id 가 담당자로 등록된 서비스 (공통코드 PI_SERVICE_LIST → 같은 이름 코드 그룹) */
+  const NEED_SVC_MSG = '서비스 담당자 등록이 필요합니다.';
+  const myServices = () => perm.myServiceCodes || [];
   const deptScopeBanner = () => {
     if (!deptScoped()) return '';
     return perm.deptName
@@ -63,7 +66,11 @@
          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="닫기"></button></div>`);
     setTimeout(() => document.getElementById(id)?.remove(), type === 'danger' ? 8000 : 4000);
   }
-  const fail = (e) => notify(e.message || String(e), 'danger');
+  const fail = (e) => {
+    const msg = e.message || String(e);
+    if (msg.includes(NEED_SVC_MSG)) { alert(NEED_SVC_MSG); return; }
+    notify(msg, 'danger');
+  };
   const go = (hash) => { location.hash = hash; };
   const modal = (id) => bootstrap.Modal.getOrCreateInstance(document.getElementById(id));
 
@@ -498,7 +505,8 @@
   // ──────────────── 2·4. 등록 / 수정 화면 ────────────────
   function renderForm(c, presetVendor) {
     if (!perm.canWrite) { notify('등록/수정 권한이 없습니다.', 'warning'); go(c ? '#/contracts/' + c.contractId : '#/contracts'); return; }
-    if (!canCreate()) { notify('등록된 서비스구분이 없어 계약을 등록·수정할 수 없습니다. 관리자에게 공통코드 서비스 그룹(PI_LOGI 등)에 로그인 ID 등록을 요청하세요.', 'warning'); go('#/contracts'); return; }
+    // 신규 등록: 로그인 ID 가 서비스 담당자로 등록되어 있지 않으면 등록 불가
+    if (!c && !myServices().length) { alert(NEED_SVC_MSG); go('#/contracts'); return; }
     const isEdit = !!c;
     const v = c || { ismsScopeYn: 'Y', autoRenewYn: 'N', autoRenewPeriodMonths: 12, periodicDestructionYn: 'N', periodicDestructionCycle: 'QUARTER', periodicDestructionMailYn: 'Y', contractDocYn: 'N', subcontractYn: 'N', alertYn: 'Y', alertDaysBefore: 30, vendorName: presetVendor || '' };
     crumb.innerHTML = `<a href="#/contracts">계약 목록</a> &gt; ${isEdit ? `<a href="#/contracts/${c.contractId}">${esc(c.vendorName)}</a> &gt; 수정` : '계약 등록'}`;
@@ -507,21 +515,29 @@
         <input type="radio" class="btn-check" name="${name}" id="${name}-Y" value="Y" ${value === 'Y' ? 'checked' : ''}><label class="btn btn-outline-primary" for="${name}-Y">Y</label>
         <input type="radio" class="btn-check" name="${name}" id="${name}-N" value="N" ${value !== 'Y' ? 'checked' : ''}><label class="btn btn-outline-primary" for="${name}-N">N</label>
       </div>`;
-    // 서비스구분: 공통코드 PI_SERVICE_LIST 선택 (비관리자는 본인에게 등록된 서비스만)
+    // 서비스구분: 사용자가 입력하지 않음. 로그인 ID(대문자)가 담당자로 등록된 서비스구분이 자동 선택된다.
+    //   (공통코드 PI_SERVICE_LIST 의 코드 → 같은 이름의 코드 그룹 → 상세코드 = login_id)
+    //   담당 서비스가 여러 개면 그중에서만 고른다. 수정 시 기존 값은 그대로 유지된다.
     const svcSelect = (value) => {
-      const list = svcChoices();
       const cur = String(value || '').trim().toUpperCase();
-      const known = list.some((o) => o.code === cur);
-      const pre = known ? cur : (deptScoped() && list.length === 1 ? list[0].code : '');
-      return `<label class="form-label pi-required" for="f-deptName">서비스구분</label>
+      const list = myServices().slice();
+      if (cur && !list.some((o) => o.code === cur)) list.unshift({ code: cur, name: svcName(value) });
+      const pre = cur || (list.length === 1 ? list[0].code : '');
+      const label = '<label class="form-label pi-required" for="f-deptName">서비스구분</label>';
+      if (list.length === 1) {
+        return `${label}
+          <select class="form-select" id="f-deptName" disabled aria-describedby="svc-help"><option>${esc(list[0].name)}</option></select>
+          <input type="hidden" name="deptName" value="${esc(list[0].code)}">
+          <div class="form-text" id="svc-help"><i class="fas fa-lock fa-xs me-1"></i>로그인 ID가 담당자로 등록된 서비스로 자동 지정됩니다.</div>`;
+      }
+      return `${label}
         <select class="form-select" id="f-deptName" name="deptName" required aria-describedby="svc-help">
           <option value="">선택하세요</option>
           ${list.map((o) => `<option value="${esc(o.code)}" ${o.code === pre ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}
         </select>
-        <div class="form-text" id="svc-help">${value && !known
-          ? `<span class="text-warning"><i class="fas fa-triangle-exclamation fa-xs me-1"></i>이전 값: ${esc(value)} — 서비스구분을 다시 선택하세요.</span>`
-          : (!list.length ? '<span class="text-danger">공통코드 위수탁 서비스 구분(PI_SERVICE_LIST)에 선택할 수 있는 서비스가 없습니다.</span>'
-            : (deptScoped() ? '<i class="fas fa-lock fa-xs me-1"></i>본인에게 등록된 서비스만 선택할 수 있습니다.' : ''))}</div>`;
+        <div class="form-text" id="svc-help">${list.length
+          ? '<i class="fas fa-lock fa-xs me-1"></i>로그인 ID가 담당자로 등록된 서비스 중에서 선택합니다.'
+          : `<span class="text-danger">${NEED_SVC_MSG}</span>`}</div>`;
     };
     const input = (name, label, value, attrs = '') =>
       `<label class="form-label ${attrs.includes('required') ? 'pi-required' : ''}" for="f-${name}">${label}</label>
@@ -707,6 +723,10 @@
         notify('원계약 종료일은 시작일보다 빠를 수 없습니다.', 'warning'); document.getElementById('f-contractEndDate').focus(); return;
       }
       if (body.alertYn === 'Y' && !body.contractEndDate) { notify('만료 알림을 사용하려면 계약 종료일을 입력하세요. (종료일이 없으면 알림 사용 N)', 'warning'); return; }
+      if (!body.deptName) {
+        if (!myServices().length) { alert(NEED_SVC_MSG); return; }
+        notify('서비스구분을 선택하세요.', 'warning'); document.getElementById('f-deptName')?.focus(); return;
+      }
       const btn = document.getElementById('btn-save');
       btn.disabled = true;
       try {

@@ -34,6 +34,15 @@ public class PiAccessScopeResolver {
         return PiAccessScope.services(serviceCodes.codesOf(auth.getName()));
     }
 
+    /** 로그인 사용자(login_id 대문자)가 담당자로 등록된 서비스구분 — 관리자도 같은 기준 (계약 등록 시 서비스구분 결정) */
+    public java.util.List<com.company.module.personalinfo.dto.ServiceCodeResponse> myServiceCodes() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return java.util.List.of();
+        }
+        return serviceCodes.codesOf(auth.getName());
+    }
+
     /** 현재 사용자가 이 계약을 볼 수 있는지 확인 (아니면 403) */
     public PiContract check(PiContract c) {
         current().check(c);

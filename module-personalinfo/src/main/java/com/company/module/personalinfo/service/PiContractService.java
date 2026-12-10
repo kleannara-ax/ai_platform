@@ -9,6 +9,7 @@ import com.company.module.personalinfo.dto.ContractDetailResponse;
 import com.company.module.personalinfo.dto.ContractFlagUpdateRequest;
 import com.company.module.personalinfo.dto.ContractFileResponse;
 import com.company.module.personalinfo.dto.ContractSaveRequest;
+import com.company.module.personalinfo.dto.ServiceCodeResponse;
 import com.company.module.personalinfo.dto.ContractSearchCondition;
 import com.company.module.personalinfo.dto.ContractSummaryResponse;
 import com.company.module.personalinfo.dto.ContractTerminateRequest;
@@ -256,18 +257,37 @@ public class PiContractService {
                 .withFollowUp(followUps.of(c, LocalDate.now()));
     }
 
-    /** 저장할 서비스구분 코드: 공통코드 PI_SERVICE_LIST 의 사용 중 코드만 (비관리자는 본인 서비스만) */
-    private String serviceFor(String requested) {
-        String v = accessScope.current().deptForSave(trim(requested));
-        if (v == null || v.isBlank()) {
-            return null;
+    /** 서비스 담당자로 등록되지 않은 사용자의 계약 등록 차단 메시지 */
+    public static final String NEED_SERVICE_MANAGER = "서비스 담당자 등록이 필요합니다.";
+
+    /**
+     * 저장할 서비스구분 코드.
+     * 사용자가 입력하지 않고, 공통코드 PI_SERVICE_LIST 의 코드와 같은 이름의 코드 그룹에 login_id(대문자)가 등록된
+     * 서비스 중에서 정한다(하나면 자동, 여러 개면 그중 선택). 등록된 서비스가 없으면 등록 불가.
+     * 수정 시 기존 값을 그대로 두는 것은 허용한다(이전 데이터 보존).
+     */
+    private String serviceFor(String requested, String current) {
+        String req = trim(requested);
+        String norm = (req == null || req.isBlank()) ? null : req.toUpperCase(java.util.Locale.ROOT);
+        if (current != null && !current.isBlank()
+                && (norm == null || norm.equals(current.trim().toUpperCase(java.util.Locale.ROOT)))) {
+            return current;
         }
-        String code = serviceCodes.normalize(v);
-        if (code == null) {
+        List<String> mine = accessScope.myServiceCodes().stream().map(ServiceCodeResponse::code).toList();
+        if (mine.isEmpty()) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, NEED_SERVICE_MANAGER);
+        }
+        if (norm == null) {
+            if (mine.size() == 1) {
+                return mine.get(0);
+            }
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "서비스구분을 선택하세요.");
+        }
+        if (!mine.contains(norm)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE,
-                    "서비스구분은 공통코드 위수탁 서비스 구분(PI_SERVICE_LIST)에 등록된 값만 선택할 수 있습니다: " + v);
+                    "서비스구분은 로그인 ID가 담당자로 등록된 서비스(" + String.join(", ", mine) + ")만 선택할 수 있습니다.");
         }
-        return code;
+        return norm;
     }
 
     @Transactional
@@ -284,7 +304,7 @@ public class PiContractService {
                 .contractName(trim(r.getContractName()))
                 .serviceName(trim(r.getServiceName()))
                 .entrustedTask(trim(r.getEntrustedTask()))
-                .deptName(serviceFor(r.getDeptName()))
+                .deptName(serviceFor(r.getDeptName(), null))
                 .managerName(trim(r.getManagerName()))
                 .managerEmail(trim(r.getManagerEmail()))
                 .vendorContactName(trim(r.getVendorContactName()))
@@ -330,7 +350,7 @@ public class PiContractService {
         String[] before = contactValues(c);
         c.update(r.getIsmsScopeYn(), trim(r.getVendorName()), trim(r.getContractName()), trim(r.getServiceName()),
                 trim(r.getEntrustedTask()),
-                serviceFor(r.getDeptName()), trim(r.getManagerName()), trim(r.getManagerEmail()),
+                serviceFor(r.getDeptName(), c.getDeptName()), trim(r.getManagerName()), trim(r.getManagerEmail()),
                 trim(r.getVendorContactName()), trim(r.getVendorContactEmail()), trim(r.getVendorContactPhone()),
                 r.getContractStartDate(), r.getContractEndDate(), trim(r.getContractPeriodNote()),
                 r.getAutoRenewYn(), trim(r.getAutoRenewNote()), r.getAutoRenewPeriodMonths(), r.getContractDocYn(), r.getContractSignedDate(),
