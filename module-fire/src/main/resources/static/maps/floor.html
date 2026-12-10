@@ -188,7 +188,7 @@
           <div class="control-actions">
             <div class="toolbar">
               <button id="addAssetBtn" class="btn btn-info text-white" type="button">설비 추가</button>
-              <button id="open3dBtn" class="btn btn-outline-primary" type="button" title="이 건물의 층을 3D 로 쌓아 보고, 소화기 위치를 같은 좌표로 확인합니다">3D 보기</button>
+              <button id="open3dBtn" class="btn btn-outline-primary" type="button" title="이 건물을 3D 로 걸어 다니며 보고, 설비 위치를 같은 좌표로 확인합니다" hidden>3D 보기</button>
             </div>
           </div>
         </div>
@@ -398,6 +398,7 @@
     { type:'water', label:'정수기', stateKey:'waterPurifiers', idKey:'equipmentId', api:'/facility-api/water-purifiers', icon:WATER_ICON_URL, markerClass:'eqmarker', page:'/facility/water-purifiers.html' }
   ];
   const ASSETS = [...FIRE_ASSETS, ...OTHER_ASSETS];
+  const BUILDINGS_3D = ['복지관'];   // 3D 모델(maps/building-3d.html)이 있는 건물 — js/b3d/main.js 의 MODELS 와 맞춘다
   const assetMeta = (type) => ASSETS.find(a => a.type === type) || FIRE_ASSETS[0];
   const assetLabel = (type) => assetMeta(type).label;
 
@@ -649,6 +650,7 @@
     state.selectedAssetId = null;
     hideInfo(); resetMoveArm(); resetAddMode();
     planImg.src = state.current.planImagePath || '';
+    { const b3 = $('open3dBtn'); if (b3) b3.hidden = !BUILDINGS_3D.includes(String(state.current.buildingName || '').replace(/\s+/g, '')); }
     updatePlanTitle(); syncAssetSelect(); centerPlanInView(); renderList(); renderMarkers();
     if (pushState) replaceCurrentHistory();
   }
@@ -950,12 +952,12 @@
   }
 
   systemSelect?.addEventListener('change', () => { state.domainType = systemSelect.value === 'other' ? 'other' : 'fire'; state.selectedAssetType = currentAssetOptions()[0]?.type || (state.domainType === 'other' ? 'aircon' : 'ext'); state.selectedAssetId = null; hideInfo(); syncAssetSelect(); updatePlanTitle(); renderList(); renderMarkers(); replaceCurrentHistory(); });
-  // 3D 도면: 지금 보고 있는 건물·층(·선택한 소화기)을 그대로 넘긴다. 좌표는 같은 X·Y(%)를 쓴다.
+  // 3D 도면: 지금 보고 있는 건물·층(·선택한 설비)을 그대로 넘긴다. 좌표는 같은 X·Y(%)를 쓴다. 3D 모델이 있는 건물에서만 단추가 보인다.
   $('open3dBtn')?.addEventListener('click', () => {
     const p = new URLSearchParams();
     if (state.current) { p.set('buildingName', state.current.buildingName || ''); p.set('floorName', state.current.floorName || ''); }
-    if (state.selectedAssetType === 'ext' && state.selectedAssetId) { p.set('focusType', 'ext'); p.set('focusId', String(state.selectedAssetId)); }
-    location.href = `/maps/floor-3d.html?${p.toString()}`;
+    if (state.selectedAssetType && state.selectedAssetId) { p.set('focusType', state.selectedAssetType); p.set('focusId', String(state.selectedAssetId)); }
+    location.href = `/maps/building-3d.html?${p.toString()}`;
   });
   buildingSelect?.addEventListener('change', () => {
     const b = state.buildings.find(x => x.key === buildingSelect.value); if (!b) return;

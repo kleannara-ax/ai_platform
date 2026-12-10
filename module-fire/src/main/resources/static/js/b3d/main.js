@@ -1,16 +1,16 @@
 /* =========================================================================
  * 실사 3D 모델 화면 (maps/building-3d.html)
  *
- * 평면도 기반 3D(maps/floor-3d.html)와 따로, 건물을 실제 치수로 직접 모델링해 보여 준다.
+ * 건물을 실제 치수로 직접 모델링해 보여 준다. 설비는 2D 도면(maps/floor.html)과 같은 자료·같은 좌표.
  *   걷기      : W·S·↑·↓ 앞뒤, A·D 옆걸음, ←·→ 몸 돌리기, 마우스로 끌어 둘러보기, Shift 달리기 (모바일은 왼쪽 아래 패드)
  *   위에서 보기: 층을 골라 그 층까지만 잘라 내려다본다
  * 소화기는 기존 자료(평면도 % 좌표)를 모델 좌표로 옮겨 그 자리에 세운다.
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210o';
-import { buildBokji } from './bokji.js?v=20261210o';
-import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210o';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210p';
+import { buildBokji } from './bokji.js?v=20261210p';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261210p';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -494,7 +494,7 @@ if (new URLSearchParams(location.search).get('full') === '1') {
   setImmersive(true);
   if (fsOk) window.addEventListener('pointerup', () => { if (!fsNow()) fsEl.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); }, { once: true });
 }
-$('btnPlan').href = `/maps/floor-3d.html?${new URLSearchParams({ buildingName: model.name })}`;
+$('btn2d').href = `/maps/floor.html?${new URLSearchParams({ buildingName: model.name })}`;
 window.addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas.parentElement);
 
@@ -547,5 +547,13 @@ try { await renderer.compileAsync(scene, camera); } catch (_) { /* 옛 브라우
 warmTextures(); camera.position.set(walker.x, walker.feet + walker.EYE, walker.z); renderer.render(scene, camera);
 requestAnimationFrame(frame);
 $('loading').hidden = true;
-loadEquipment();
+// 2D 도면의 '3D 보기'에서 넘어온 층·설비로 바로 간다 (?floorName= · ?focusType=&focusId=)
+loadEquipment().then(() => {
+  const q = new URLSearchParams(location.search), kind = { aircon: 'air' }[q.get('focusType')] || q.get('focusType'), id = q.get('focusId');
+  const g = kind && id ? state.equip.find((x) => x.userData.kind === kind && String(x.userData.id) === String(id)) : null;
+  if (g) { goTo(g); showCard(g); return; }
+  const lv = q.get('floorName') ? model.levels.find((l) => l.order === floorOrder(q.get('floorName'))) : null;
+  const s = lv && model.spots.find((p) => p.y === lv.y);
+  if (s) goSpot(s);
+});
 window.__b3d = { planToWorld, worldToPlan, loadEquipment, orbit, walker, builder, model, state, groups, camera, scene, setMode, goSpot, renderer, get pixelScale() { return pixelScale; } };
