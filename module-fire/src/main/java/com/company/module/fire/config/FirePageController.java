@@ -201,6 +201,13 @@ public class FirePageController {
         return serveHtml("static/maps/nav-editor.html");
     }
 
+    /** 실사 3D 모델 — 건물을 실제 치수로 직접 모델링해 걸어 다니며 본다 (도면 기반 3D 와 별개) */
+    @GetMapping({"/maps/building-3d", "/maps/building-3d.html", "/fire/building-3d"})
+    @ResponseBody
+    public ResponseEntity<String> building3dPage() throws IOException {
+        return serveHtml("static/maps/building-3d.html");
+    }
+
     private ResponseEntity<String> serveHtml(String resourcePath) throws IOException {
         Resource resource = new ClassPathResource(resourcePath);
         if (!resource.exists()) {

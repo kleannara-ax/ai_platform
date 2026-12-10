@@ -1,0 +1,476 @@
+/* =========================================================================
+ * 실사 3D 모델 도구 (b3d/kit.js)
+ *
+ * 평면도 그림을 쓰지 않고, 건물을 실제 치수(m)로 코드에서 직접 조립한다.
+ *   - 좌표: X = 동쪽 +, Z = 남쪽 +, Y = 위 +. 층 기준 높이는 setLevel(이름, 바닥높이) 로 준다.
+ *   - 같은 재질끼리 한 덩어리로 묶어 그린다 (층 × 부분 × 재질). 층·천장 단위로 켜고 끌 수 있다.
+ *   - 걷기용 자료(바닥 surfaces, 계단 ramps, 벽 colliders)를 같이 만든다.
+ * ========================================================================= */
+import * as THREE from 'three';
+
+// ───────────────────────── 무늬(텍스처) ─────────────────────────
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function tex(px, sizeM, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  draw(c.getContext('2d'), px, rng(px * 7 + Math.round(sizeM * 100)));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / sizeM, 1 / sizeM); t.anisotropy = 8;
+  return t;
+}
+const speckle = (g, s, r, n, colors, min = 0.6, max = 2.2) => { for (let i = 0; i < n; i++) { g.fillStyle = colors[(r() * colors.length) | 0]; const d = min + r() * (max - min); g.beginPath(); g.ellipse(r() * s, r() * s, d, d * (0.6 + r() * 0.6), r() * 3, 0, 7); g.fill(); } };
+const grid = (g, s, n, color, w = 2) => { g.strokeStyle = color; g.lineWidth = w; for (let i = 0; i <= n; i++) { const p = (s * i) / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, s); g.moveTo(0, p); g.lineTo(s, p); g.stroke(); } };
+
+const T = {
+  terrazzo: () => tex(512, 1.2, (g, s, r) => { g.fillStyle = '#c9c1af'; g.fillRect(0, 0, s, s); speckle(g, s, r, 5200, ['#8d8574', '#e9e4d6', '#a79d88', '#6f6a5e', '#d8cfba', '#b9a98c']); grid(g, s, 2, 'rgba(90,84,72,.55)', 2); }),
+  tileWhite: () => tex(256, 0.8, (g, s, r) => { g.fillStyle = '#f1f1ee'; g.fillRect(0, 0, s, s); speckle(g, s, r, 260, ['#e6e6e2', '#f8f8f6'], 2, 7); grid(g, s, 1, 'rgba(150,150,146,.8)', 3); }),
+  tileGray: () => tex(256, 0.6, (g, s, r) => { g.fillStyle = '#9b9c9d'; g.fillRect(0, 0, s, s); speckle(g, s, r, 900, ['#8a8b8c', '#aeb0b1', '#7c7d7f'], 0.8, 2.4); grid(g, s, 1, 'rgba(70,70,72,.7)', 3); }),
+  tileSmall: () => tex(256, 0.6, (g, s) => { g.fillStyle = '#dfe5e6'; g.fillRect(0, 0, s, s); grid(g, s, 3, 'rgba(120,130,134,.8)', 2); }),
+  wood: () => tex(512, 1.6, (g, s, r) => { const rows = 10, h = s / rows; for (let i = 0; i < rows; i++) { let x = -r() * s * 0.5; while (x < s) { const w = s * (0.35 + r() * 0.3); const v = 118 + r() * 34; g.fillStyle = `rgb(${v + 28},${v - 14},${v - 58})`; g.fillRect(x, i * h, w, h); g.fillStyle = 'rgba(60,36,16,.55)'; g.fillRect(x, i * h, 2, h); x += w; } g.fillStyle = 'rgba(60,36,16,.6)'; g.fillRect(0, i * h, s, 2); } }),
+  woodLight: () => tex(512, 1.6, (g, s, r) => { const rows = 12, h = s / rows; for (let i = 0; i < rows; i++) { let x = -r() * s * 0.5; while (x < s) { const w = s * (0.3 + r() * 0.3); const v = 176 + r() * 26; g.fillStyle = `rgb(${v + 22},${v - 12},${v - 62})`; g.fillRect(x, i * h, w, h); g.fillStyle = 'rgba(96,66,30,.4)'; g.fillRect(x, i * h, 2, h); x += w; } g.fillStyle = 'rgba(96,66,30,.45)'; g.fillRect(0, i * h, s, 1.5); } }),
+  brick: (base, mortar) => tex(512, 1.0, (g, s, r) => { g.fillStyle = mortar; g.fillRect(0, 0, s, s); const rows = 12, h = s / rows, w = s / 4; for (let i = 0; i < rows; i++) for (let j = -1; j < 5; j++) { const [R, G2, B] = base; const d = (r() - 0.5) * 34; g.fillStyle = `rgb(${R + d},${G2 + d * 0.7},${B + d * 0.6})`; g.fillRect(j * w + (i % 2 ? w / 2 : 0) + 3, i * h + 3, w - 6, h - 6); } }),
+  ceil: () => tex(256, 1.2, (g, s, r) => { g.fillStyle = '#f3f3f0'; g.fillRect(0, 0, s, s); speckle(g, s, r, 700, ['#e3e3df', '#ebebe7'], 0.5, 1.4); grid(g, s, 2, 'rgba(170,170,166,.9)', 2); }),
+  louver: () => tex(128, 0.36, (g, s) => { g.fillStyle = '#17181b'; g.fillRect(0, 0, s, s); for (let i = 0; i < 3; i++) { g.fillStyle = '#3a3d44'; g.fillRect((s * i) / 3 + 6, 0, s / 3 - 20, s); g.fillStyle = '#4d5159'; g.fillRect((s * i) / 3 + 6, 0, 4, s); } }),
+  hedge: () => tex(256, 1.0, (g, s, r) => { g.fillStyle = '#2f6b2a'; g.fillRect(0, 0, s, s); speckle(g, s, r, 3200, ['#3f8a36', '#27591f', '#4c9a40', '#1f4a1a', '#5aa84a'], 1.5, 4.5); }),
+  carpet: () => tex(256, 1.0, (g, s, r) => { g.fillStyle = '#6f747b'; g.fillRect(0, 0, s, s); speckle(g, s, r, 5000, ['#656a71', '#7a8087', '#5d6268'], 0.5, 1.3); grid(g, s, 2, 'rgba(60,64,70,.5)', 1.5); }),
+  paver: () => tex(256, 1.2, (g, s, r) => { g.fillStyle = '#8d8f90'; g.fillRect(0, 0, s, s); const n = 6, w = s / n; for (let i = 0; i < n; i++) for (let j = 0; j < n * 2; j++) { const v = 128 + r() * 30; g.fillStyle = `rgb(${v},${v},${v + 2})`; g.fillRect(i * w + 1.5, (j * w) / 2 + (i % 2 ? w / 4 : 0) + 1.5, w - 3, w / 2 - 3); } }),
+  paverRed: () => tex(256, 1.2, (g, s, r) => { g.fillStyle = '#7d5348'; g.fillRect(0, 0, s, s); const n = 6, w = s / n; for (let i = 0; i < n; i++) for (let j = -1; j < n * 2; j++) { const v = r() * 26; g.fillStyle = `rgb(${150 + v},${84 + v * 0.6},${66 + v * 0.5})`; g.fillRect(i * w + 1.5, (j * w) / 2 + (i % 2 ? w / 4 : 0) + 1.5, w - 3, w / 2 - 3); } }),
+  asphalt: () => tex(256, 2.0, (g, s, r) => { g.fillStyle = '#5c5e61'; g.fillRect(0, 0, s, s); speckle(g, s, r, 4200, ['#55575a', '#66686b', '#4e5053', '#707275'], 0.5, 1.5); }),
+  concrete: () => tex(256, 2.0, (g, s, r) => { g.fillStyle = '#b9b9b5'; g.fillRect(0, 0, s, s); speckle(g, s, r, 2600, ['#b0b0ac', '#c3c3bf', '#a8a8a4'], 0.6, 2.2); }),
+  panel: () => tex(256, 1.2, (g, s) => { g.fillStyle = '#6a6d73'; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(40,42,46,.8)'; g.fillRect(0, 0, 2, s); g.fillRect(s / 2, 0, 2, s); }),
+  product: () => tex(256, 1.0, (g, s, r) => { g.fillStyle = '#e9e4da'; g.fillRect(0, 0, s, s); const cols = ['#d9534f', '#f0ad4e', '#5bc0de', '#5cb85c', '#ffffff', '#b07cc6', '#f7e26b', '#3a7bd5', '#ef7fa8']; for (let j = 0; j < 4; j++) { g.fillStyle = '#b89a6c'; g.fillRect(0, (j * s) / 4, s, 6); for (let i = 0; i < 9; i++) { g.fillStyle = cols[(r() * cols.length) | 0]; const w = s / 9 - 4, h = s / 4 - 16 - r() * 14; g.fillRect((i * s) / 9 + 2, ((j + 1) * s) / 4 - h, w, h); } } }),
+};
+
+// ───────────────────────── 재질 ─────────────────────────
+export function makeMaterials(envMap) {
+  const S = (o) => new THREE.MeshStandardMaterial({ envMap, envMapIntensity: 0.35, roughness: 0.85, metalness: 0, ...o });
+  const B = (o) => new THREE.MeshBasicMaterial(o);
+  const M = {
+    // 바닥
+    terrazzo: S({ map: T.terrazzo(), roughness: 0.32, envMapIntensity: 0.55 }),
+    tileWhite: S({ map: T.tileWhite(), roughness: 0.12, envMapIntensity: 0.9 }),
+    tileGray: S({ map: T.tileGray(), roughness: 0.3, envMapIntensity: 0.5 }),
+    tileSmall: S({ map: T.tileSmall(), roughness: 0.25, envMapIntensity: 0.5 }),
+    wood: S({ map: T.wood(), roughness: 0.5, envMapIntensity: 0.4 }),
+    woodLight: S({ map: T.woodLight(), roughness: 0.4, envMapIntensity: 0.45 }),
+    carpet: S({ map: T.carpet(), roughness: 1, envMapIntensity: 0.1 }),
+    rug: S({ color: 0x4a4d53, roughness: 1, envMapIntensity: 0.05 }),
+    concrete: S({ map: T.concrete(), roughness: 0.9 }),
+    paver: S({ map: T.paver(), roughness: 0.95 }),
+    paverRed: S({ map: T.paverRed(), roughness: 0.95 }),
+    asphalt: S({ map: T.asphalt(), roughness: 1 }),
+    grass: S({ map: T.hedge(), color: 0x9fbf8f, roughness: 1 }),
+    // 벽 · 천장
+    wall: S({ color: 0xf1f1ee, roughness: 0.92 }),
+    wallCream: S({ color: 0xeee3b6, roughness: 0.92 }),
+    wallGray: S({ map: T.panel(), roughness: 0.7 }),
+    brick: S({ map: T.brick([156, 78, 60], '#b9afa3'), roughness: 0.95 }),
+    brickWhite: S({ map: T.brick([232, 230, 224], '#c9c7c1'), roughness: 0.9 }),
+    louver: B({ map: T.louver(), color: 0xb8b8b8 }),
+    dark: S({ color: 0x1d1f23, roughness: 0.6 }),
+    ceil: B({ map: T.ceil(), color: 0xe9e9e6 }),
+    ceilPlain: B({ color: 0xececea }),
+    roof: S({ map: T.concrete(), color: 0x9aa39a, roughness: 1 }),
+    base: S({ color: 0x1b1c1f, roughness: 0.6 }),
+    // 유리 · 틀
+    glass: S({ color: 0xbfe0ea, transparent: true, opacity: 0.2, roughness: 0.05, envMapIntensity: 1.3, depthWrite: false, side: THREE.DoubleSide }),
+    frost: S({ color: 0xf4f7f8, transparent: true, opacity: 0.78, roughness: 0.6, depthWrite: false, side: THREE.DoubleSide }),
+    frameDark: S({ color: 0x1c1e22, roughness: 0.45, metalness: 0.4 }),
+    steel: S({ color: 0xc9cdd1, roughness: 0.25, metalness: 0.9, envMapIntensity: 1.0 }),
+    // 문 · 가구
+    doorBrown: S({ color: 0x6b2f1f, roughness: 0.55 }),
+    doorWood: S({ map: T.woodLight(), roughness: 0.55 }),
+    doorSteel: S({ color: 0x8f969c, roughness: 0.5, metalness: 0.5 }),
+    sofa: S({ color: 0x6f7378, roughness: 1 }),
+    sofaDark: S({ color: 0x4b4f55, roughness: 1 }),
+    fabGreen: S({ color: 0x4f7a63, roughness: 1 }),
+    fabYellow: S({ color: 0xe5b93c, roughness: 0.8 }),
+    fabBlue: S({ color: 0x3f5f8a, roughness: 1 }),
+    chairWood: S({ color: 0xc89a5c, roughness: 0.6 }),
+    white: S({ color: 0xf5f5f3, roughness: 0.4, envMapIntensity: 0.5 }),
+    black: S({ color: 0x18191b, roughness: 0.5 }),
+    deskTop: S({ color: 0xe8e4da, roughness: 0.5 }),
+    plant: S({ map: T.hedge(), roughness: 1 }),
+    hedge: S({ map: T.hedge(), roughness: 1 }),
+    soil: S({ color: 0x3b2f24, roughness: 1 }),
+    greenWall: S({ color: 0x8fa77c, roughness: 0.9 }),
+    product: S({ map: T.product(), roughness: 0.7 }),
+    stair: S({ map: T.terrazzo(), roughness: 0.4, envMapIntensity: 0.4 }),
+    nosing: S({ color: 0x3a3a3c, roughness: 0.6 }),
+    red: S({ color: 0xd3261f, roughness: 0.4 }),
+    paintA: S({ color: 0x3b6ea8, roughness: 0.8 }),
+    paintB: S({ color: 0xb5532f, roughness: 0.8 }),
+    trunk: S({ color: 0x5b4634, roughness: 1 }),
+    far: S({ color: 0xcfd3d6, roughness: 1 }),
+    farBlue: S({ color: 0x4f86c6, roughness: 1 }),
+    // 빛나는 것
+    glow: B({ color: 0xfffbf0 }),
+    glowWarm: B({ color: 0xffe9b8 }),
+    signGreen: B({ color: 0x1faa59 }),
+    signYellow: B({ color: 0xf6b21b }),
+    screen: B({ color: 0x20324a }),
+  };
+  for (const [k, m] of Object.entries(M)) m.name = k;
+  return M;
+}
+
+// ───────────────────────── 조립기 ─────────────────────────
+const R = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+export { R };
+
+export class Builder {
+  constructor(M) {
+    this.M = M;
+    this.batches = new Map();     // `${level}|${part}|${mat}` → { pos, nor, uv }
+    this.colliders = [];          // { ax, az, bx, bz, r, y0, y1 }
+    this.surfaces = [];           // { pts, holes, y, thick }
+    this.ramps = [];              // { x0, x1, z0, z1, axis, a, b, ya, yb }
+    this.labels = [];             // { text, x, y, z, level }
+    this.level = 'site'; this.part = 'body'; this.Y = 0; this.H = 3.7;
+  }
+  setLevel(level, y = 0, part = 'body') { this.level = level; this.Y = y; this.part = part; return this; }
+  setPart(part) { this.part = part; return this; }
+  _b(mat) {
+    const k = `${this.level}|${this.part}|${mat}`;
+    let b = this.batches.get(k);
+    if (!b) { if (!this.M[mat]) throw new Error(`재질 없음: ${mat}`); b = { pos: [], nor: [], uv: [] }; this.batches.set(k, b); }
+    return b;
+  }
+
+  /** 축에 나란한 상자 (층 기준 높이) */
+  box(mat, x0, y0, z0, x1, y1, z1) {
+    return this.obox(mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), 0);
+  }
+  /** 중심·크기·Y축 회전 상자. 로컬 X 축이 (cos ry, 0, -sin ry) 를 향한다 */
+  obox(mat, cx, cy, cz, sx, sy, sz, ry = 0) {
+    if (sx <= 0 || sy <= 0 || sz <= 0) return this;
+    const b = this._b(mat), c = Math.cos(ry), s = Math.sin(ry), Y = this.Y;
+    const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+    const P = (x, y, z) => [cx + x * c + z * s, Y + cy + y, cz - x * s + z * c];
+    const N = (x, y, z) => [x * c + z * s, y, -x * s + z * c];
+    const face = (o, u, v, n, uvKind) => {
+      const p0 = P(...o), p1 = P(o[0] + u[0], o[1] + u[1], o[2] + u[2]), p2 = P(o[0] + u[0] + v[0], o[1] + u[1] + v[1], o[2] + u[2] + v[2]), p3 = P(o[0] + v[0], o[1] + v[1], o[2] + v[2]);
+      const nn = N(...n);
+      const uvOf = (p) => (uvKind === 'y' ? [p[0], p[2]] : (Math.abs(nn[0]) > Math.abs(nn[2]) ? [p[2], p[1]] : [p[0], p[1]]));
+      for (const p of [p0, p1, p2, p0, p2, p3]) { b.pos.push(p[0], p[1], p[2]); b.nor.push(nn[0], nn[1], nn[2]); const t = uvOf(p); b.uv.push(t[0], t[1]); }
+    };
+    face([-hx, hy, -hz], [0, 0, sz], [sx, 0, 0], [0, 1, 0], 'y');
+    face([-hx, -hy, -hz], [sx, 0, 0], [0, 0, sz], [0, -1, 0], 'y');
+    face([hx, -hy, hz], [0, 0, -sz], [0, sy, 0], [1, 0, 0]);
+    face([-hx, -hy, -hz], [0, 0, sz], [0, sy, 0], [-1, 0, 0]);
+    face([-hx, -hy, hz], [sx, 0, 0], [0, sy, 0], [0, 0, 1]);
+    face([hx, -hy, -hz], [-sx, 0, 0], [0, sy, 0], [0, 0, -1]);
+    return this;
+  }
+  /** 아무 지오메트리나 행렬을 적용해 묶음에 넣는다 */
+  geo(mat, geometry, matrix, uvScale = [1, 1]) {
+    const b = this._b(mat), g = geometry.index ? geometry.toNonIndexed() : geometry;
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+    const nm = new THREE.Matrix3().getNormalMatrix(matrix), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(matrix); b.pos.push(v.x, v.y + this.Y, v.z);
+      v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); b.nor.push(v.x, v.y, v.z);
+      b.uv.push(uv ? uv.getX(i) * uvScale[0] : 0, uv ? uv.getY(i) * uvScale[1] : 0);
+    }
+    return this;
+  }
+  cyl(mat, cx, y0, cz, r, h, seg = 16, rTop = r) {
+    return this.geo(mat, new THREE.CylinderGeometry(rTop, r, h, seg), new THREE.Matrix4().makeTranslation(cx, y0 + h / 2, cz), [2 * Math.PI * r, h]);
+  }
+  ball(mat, cx, cy, cz, r, sy = 1) {
+    return this.geo(mat, new THREE.SphereGeometry(r, 12, 8), new THREE.Matrix4().makeTranslation(cx, cy, cz).multiply(new THREE.Matrix4().makeScale(1, sy, 1)), [4, 2]);
+  }
+  /** 두 점을 잇는 막대 (난간·손잡이) */
+  beam(mat, ax, ay, az, bx, by, bz, w = 0.05, h = w) {
+    const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz), d = b.clone().sub(a), len = d.length();
+    if (len < 1e-4) return this;
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize());
+    const m = new THREE.Matrix4().compose(a.add(b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1));
+    return this.geo(mat, new THREE.BoxGeometry(w, h, len), m);
+  }
+  /** 평평한 다각형 (up: 위를 보는 바닥 / 아래를 보는 천장) */
+  poly(mat, pts, y, { holes = [], up = true } = {}) {
+    const b = this._b(mat);
+    let contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
+    if (!THREE.ShapeUtils.isClockWise(contour)) contour = contour.reverse();
+    const hs = holes.map((h) => { let c = h.map(([x, z]) => new THREE.Vector2(x, z)); if (THREE.ShapeUtils.isClockWise(c)) c = c.reverse(); return c; });
+    const faces = THREE.ShapeUtils.triangulateShape(contour, hs);
+    const all = contour.concat(...hs);
+    for (const f of faces) {
+      const [p, q, r] = f.map((i) => all[i]);
+      const cross = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);   // (x,z) 평면에서 +면 법선은 -Y
+      const order = (cross > 0) === up ? [p, r, q] : [p, q, r];
+      for (const v of order) { b.pos.push(v.x, this.Y + y, v.y); b.nor.push(0, up ? 1 : -1, 0); b.uv.push(v.x, v.y); }
+    }
+    return this;
+  }
+  /** 걸을 수 있는 바닥 */
+  floor(mat, pts, y = 0, { holes = [], walk = true, thick = 0.3 } = {}) {
+    if (mat) this.poly(mat, pts, y, { holes, up: true });
+    if (walk) this.surfaces.push({ pts, holes, y: this.Y + y, thick });
+    return this;
+  }
+  ceiling(mat, pts, y, { holes = [] } = {}) {
+    const part = this.part; this.part = 'ceil';
+    this.poly(mat, pts, y, { holes, up: false });
+    this.part = part; return this;
+  }
+  collide(ax, az, bx, bz, y0, y1, r = 0.1) { this.colliders.push({ ax, az, bx, bz, r, y0: this.Y + y0, y1: this.Y + y1 }); return this; }
+  label(text, x, z, y = 2.35) { this.labels.push({ text, x, y: this.Y + y, z, level: this.level }); return this; }
+
+  // ── 벽 ──
+  /**
+   * 축에 나란한 벽. axis 'x' = X 방향으로 뻗음(z 고정), 'z' = Z 방향(x 고정).
+   * o: { h, y0, t, mat, out(±1: 그쪽이 바깥 → 벽돌), outMat, base(걸레받이), open: [{ a, b, top, sill, fill, door, swing, hinge }] }
+   *   open.a/b 는 벽이 뻗는 축의 실제 좌표. sill 0 이면 지나다닐 수 있다.
+   *   fill: 'glass' | 'frost' (창)   door: 'wood' | 'brown' | 'brown2' | 'steel' | 'glass' | 'glass2' | 'slide'
+   */
+  wall(axis, c, a0, a1, o = {}) {
+    if (a1 < a0) [a0, a1] = [a1, a0];
+    const y0 = o.y0 ?? 0, h = o.h ?? this.H, y1 = y0 + h, t = o.t ?? (o.out ? 0.3 : 0.16);
+    const mat = o.mat ?? 'wall';
+    const opens = (o.open || []).map((p) => ({ sill: 0, top: 2.1, ...p })).filter((p) => p.b > a0 && p.a < a1).sort((p, q) => p.a - q.a);
+    const solid = (s0, s1, ya, yb) => {
+      if (s1 - s0 < 0.01 || yb - ya < 0.01) return;
+      if (o.out) {
+        const ot = 0.12, it = t - ot;
+        this._slab(axis, c - o.out * ot / 2, s0, s1, ya, yb, it, mat);
+        this._slab(axis, c + o.out * it / 2, s0, s1, ya, yb, ot, o.outMat ?? 'brick');
+      } else this._slab(axis, c, s0, s1, ya, yb, t, mat);
+    };
+    let cur = a0;
+    const spans = [];
+    for (const op of opens) {
+      solid(cur, op.a, y0, y1); spans.push([cur, op.a]);
+      if (op.sill > y0) solid(op.a, op.b, y0, op.sill);
+      if (op.top < y1) solid(op.a, op.b, op.top, y1);
+      if (op.sill > 0.3 || op.block) spans.push([op.a, op.b]);
+      this._opening(axis, c, op, t, o);
+      cur = op.b;
+    }
+    solid(cur, a1, y0, y1); spans.push([cur, a1]);
+    for (const [s0, s1] of spans) {
+      if (s1 - s0 < 0.01) continue;
+      if (axis === 'x') this.collide(s0, c, s1, c, y0, y1, t / 2); else this.collide(c, s0, c, s1, y0, y1, t / 2);
+      if (o.base !== false && y0 === 0 && !o.out) this._slab(axis, c, s0, s1, 0, 0.1, t + 0.02, 'base');
+      else if (o.base !== false && y0 === 0 && o.out) this._slab(axis, c - o.out * (0.06 + 0.005), s0, s1, 0, 0.1, t - 0.12 + 0.01, 'base');
+    }
+    return this;
+  }
+  wallX(z, x0, x1, o) { return this.wall('x', z, x0, x1, o); }
+  wallZ(x, z0, z1, o) { return this.wall('z', x, z0, z1, o); }
+  _slab(axis, c, s0, s1, ya, yb, t, mat) {
+    if (axis === 'x') this.box(mat, s0, ya, c - t / 2, s1, yb, c + t / 2); else this.box(mat, c - t / 2, ya, s0, c + t / 2, yb, s1);
+  }
+  /** 벽 좌표계 점 → 세계 좌표 (s: 벽 방향, n: 벽에 수직) */
+  _pt(axis, c, s, n) { return axis === 'x' ? [s, c + n] : [c + n, s]; }
+  _opening(axis, c, op, t, o) {
+    const w = op.b - op.a, mid = (op.a + op.b) / 2, fr = op.frame ?? (op.door && op.door.startsWith('glass') ? 'steel' : 'frameDark');
+    if (op.fill) {
+      // 창: 유리 + 틀 + 살
+      this._slab(axis, c, op.a, op.b, op.sill, op.top, 0.02, op.fill === 'frost' ? 'frost' : 'glass');
+      const ft = 0.07, fw = 0.05;
+      this._slab(axis, c, op.a, op.b, op.sill, op.sill + fw, ft, fr); this._slab(axis, c, op.a, op.b, op.top - fw, op.top, ft, fr);
+      const cols = op.cols ?? Math.max(1, Math.round(w / 1.3));
+      for (let i = 0; i <= cols; i++) { const s = op.a + (w * i) / cols; this._slab(axis, c, s - fw / 2, s + fw / 2, op.sill, op.top, ft, fr); }
+      const rows = op.rows ?? 1;
+      for (let j = 1; j < rows; j++) { const y = op.sill + ((op.top - op.sill) * j) / rows; this._slab(axis, c, op.a, op.b, y - fw / 2, y + fw / 2, ft, fr); }
+      if (op.sill > 0.2) this._slab(axis, c, op.a - 0.03, op.b + 0.03, op.sill - 0.04, op.sill, t + 0.08, 'white');
+      return;
+    }
+    if (!op.door) return;
+    // 문틀
+    const ft = t + 0.04;
+    this._slab(axis, c, op.a, op.a + 0.05, op.sill, op.top, ft, fr); this._slab(axis, c, op.b - 0.05, op.b, op.sill, op.top, ft, fr);
+    this._slab(axis, c, op.a, op.b, op.top - 0.05, op.top, ft, fr);
+    if (op.door === 'slide') return;   // 자동문: 열려 있는 모습 (틀만)
+    const two = op.door.endsWith('2'), kind = two ? op.door.slice(0, -1) : op.door;
+    const leafMat = { wood: 'doorWood', brown: 'doorBrown', steel: 'doorSteel', glass: 'glass' }[kind] || 'doorWood';
+    const swing = op.swing ?? 1, th = (82 * Math.PI) / 180;
+    const leaf = (hingeS, dirS, L) => {
+      // 경첩에서 벽 방향 dirS 로 cos, 수직 방향 swing 으로 sin 만큼 열린 문짝
+      const ds = dirS * Math.cos(th), dn = swing * Math.sin(th);
+      const [hx, hz] = this._pt(axis, c, hingeS, swing * t / 2);
+      const [ex, ez] = axis === 'x' ? [ds, dn] : [dn, ds];
+      const ry = Math.atan2(-ez, ex), cx = hx + ex * L / 2, cz = hz + ez * L / 2, H2 = op.top - 0.06;
+      if (kind === 'glass') {
+        this.obox('glass', cx, H2 / 2, cz, L, H2, 0.02, ry);
+        this.obox('steel', cx, 0.06, cz, L, 0.12, 0.04, ry); this.obox('steel', cx, H2 - 0.04, cz, L, 0.08, 0.04, ry);
+        this.obox('steel', hx + ex * 0.02, H2 / 2, hz + ez * 0.02, 0.04, H2, 0.04, ry); this.obox('steel', hx + ex * (L - 0.02), H2 / 2, hz + ez * (L - 0.02), 0.04, H2, 0.04, ry);
+        this.obox('steel', hx + ex * (L - 0.1), 1.05, hz + ez * (L - 0.1), 0.04, 0.5, 0.09, ry);
+      } else {
+        this.obox(leafMat, cx, H2 / 2, cz, L, H2, 0.045, ry);
+        this.obox('steel', hx + ex * (L - 0.09), 1.0, hz + ez * (L - 0.09), 0.13, 0.03, 0.1, ry);
+      }
+    };
+    if (two) { leaf(op.a + 0.05, 1, w / 2 - 0.06); leaf(op.b - 0.05, -1, w / 2 - 0.06); }
+    else if ((op.hinge ?? 'a') === 'a') leaf(op.a + 0.05, 1, w - 0.1); else leaf(op.b - 0.05, -1, w - 0.1);
+    void mid;
+  }
+
+  /**
+   * 유리벽 (틀 + 유리). o: { y0, h, every(세로 살 간격), rows:[가로 살 높이…], frame, band:[y, h](불투명 띠), open:[{a,b,top,door}] , ft }
+   */
+  glassWall(axis, c, a0, a1, o = {}) {
+    if (a1 < a0) [a0, a1] = [a1, a0];
+    const y0 = o.y0 ?? 0, h = o.h ?? this.H, y1 = y0 + h, fr = o.frame ?? 'frameDark', ft = o.ft ?? 0.08, fw = o.fw ?? 0.05;
+    const opens = (o.open || []).map((p) => ({ top: 2.3, ...p })).sort((p, q) => p.a - q.a);
+    const pane = (s0, s1, ya, yb) => {
+      if (s1 - s0 < 0.01 || yb - ya < 0.01) return;
+      this._slab(axis, c, s0, s1, ya, yb, 0.02, o.mat ?? 'glass');
+      if (o.band) { const b0 = Math.max(ya, y0 + o.band[0]), b1 = Math.min(yb, y0 + o.band[0] + o.band[1]); if (b1 > b0) this._slab(axis, c, s0, s1, b0, b1, 0.026, 'frost'); }
+      this._slab(axis, c, s0, s1, ya, ya + fw, ft, fr); this._slab(axis, c, s0, s1, yb - fw, yb, ft, fr);
+      for (const r of o.rows || []) if (y0 + r > ya + 0.05 && y0 + r < yb - 0.05) this._slab(axis, c, s0, s1, y0 + r - fw / 2, y0 + r + fw / 2, ft, fr);
+      const n = Math.max(1, Math.round((s1 - s0) / (o.every ?? 1.5)));
+      for (let i = 0; i <= n; i++) { const s = s0 + ((s1 - s0) * i) / n; this._slab(axis, c, s - fw / 2, s + fw / 2, ya, yb, ft, fr); }
+    };
+    let cur = a0;
+    const spans = [];
+    for (const op of opens) {
+      pane(cur, op.a, y0, y1); spans.push([cur, op.a]);
+      if (y0 + op.top < y1) pane(op.a, op.b, y0 + op.top, y1);
+      if (op.door) this._opening(axis, c, { sill: y0, ...op, top: y0 + op.top }, ft, o);
+      cur = op.b;
+    }
+    pane(cur, a1, y0, y1); spans.push([cur, a1]);
+    for (const [s0, s1] of spans) if (s1 - s0 > 0.01) { if (axis === 'x') this.collide(s0, c, s1, c, y0, y1, 0.06); else this.collide(c, s0, c, s1, y0, y1, 0.06); }
+    return this;
+  }
+  glassX(z, x0, x1, o) { return this.glassWall('x', z, x0, x1, o); }
+  glassZ(x, z0, z1, o) { return this.glassWall('z', x, z0, z1, o); }
+
+  /** 유리 난간 (스테인리스 손잡이 두 줄 + 유리 + 검은 턱) */
+  railing(axis, c, a0, a1, { h = 1.1, glass = true, y0 = 0 } = {}) {
+    if (a1 < a0) [a0, a1] = [a1, a0];
+    this._slab(axis, c, a0, a1, y0, y0 + 0.12, 0.12, 'base');
+    this._slab(axis, c, a0, a1, y0 + h - 0.05, y0 + h, 0.07, 'steel');
+    this._slab(axis, c, a0, a1, y0 + h - 0.22, y0 + h - 0.18, 0.05, 'steel');
+    if (glass) this._slab(axis, c, a0, a1, y0 + 0.12, y0 + h - 0.24, 0.015, 'glass');
+    const n = Math.max(1, Math.round((a1 - a0) / 1.3));
+    for (let i = 0; i <= n; i++) { const s = a0 + ((a1 - a0) * i) / n; this._slab(axis, c, s - 0.025, s + 0.025, y0, y0 + h, 0.05, 'steel'); }
+    if (!glass) for (let i = 0; i < n * 5; i++) { const s = a0 + ((a1 - a0) * (i + 0.5)) / (n * 5); this._slab(axis, c, s - 0.008, s + 0.008, y0 + 0.12, y0 + h - 0.2, 0.016, 'steel'); }
+    if (axis === 'x') this.collide(a0, c, a1, c, y0, y0 + h, 0.06); else this.collide(c, a0, c, a1, y0, y0 + h, 0.06);
+    return this;
+  }
+
+  /**
+   * 계단 한 줄 (Z 방향). z0 에서 z1 쪽으로 가며 ya → yb 로 오른다 (절대 높이가 아니라 층 기준).
+   * rail: { x, side } 난간을 세울 변
+   */
+  flight({ x0, x1, z0, z1, ya, yb, n, mat = 'stair', rails = [], solid = false }) {
+    const dz = (z1 - z0) / n, r = (yb - ya) / n, sgn = Math.sign(dz);
+    for (let i = 0; i < n; i++) {
+      const za = z0 + dz * i, zb = za + dz, top = ya + r * (i + 1);
+      this.box(mat, x0, solid ? ya : top - r - 0.16, Math.min(za, zb), x1, top, Math.max(za, zb));
+      this.box('nosing', x0, top, za, x1, top + 0.006, za + sgn * 0.04);
+    }
+    this.ramps.push({ x0, x1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), a: z0, b: z1, ya: this.Y + ya, yb: this.Y + yb });
+    for (const x of rails) {
+      // 기울어진 손잡이 두 줄 + 기둥
+      this.beam('steel', x, ya + 0.95, z0, x, yb + 0.95, z1, 0.05);
+      this.beam('steel', x, ya + 0.55, z0, x, yb + 0.55, z1, 0.03);
+      const k = Math.max(2, Math.round(n / 2));
+      for (let i = 0; i <= k; i++) { const f = i / k; this.box('steel', x - 0.02, ya + (yb - ya) * f, z0 + (z1 - z0) * f - 0.02, x + 0.02, ya + (yb - ya) * f + 0.95, z0 + (z1 - z0) * f + 0.02); }
+    }
+    return this;
+  }
+
+  /** 모은 조각을 실제 메시로 만든다 → { groups: Map(level → { body, ceil }) } */
+  build() {
+    const groups = new Map();
+    for (const [key, b] of this.batches) {
+      if (!b.pos.length) continue;
+      const [level, part, mat] = key.split('|');
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+      const mesh = new THREE.Mesh(g, this.M[mat]);
+      if (this.M[mat].transparent) mesh.renderOrder = 2;
+      if (!groups.has(level)) groups.set(level, { body: new THREE.Group(), ceil: new THREE.Group() });
+      groups.get(level)[part === 'ceil' ? 'ceil' : 'body'].add(mesh);
+    }
+    return groups;
+  }
+}
+
+// ───────────────────────── 걷기 ─────────────────────────
+function inPoly(x, z, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export class Walker {
+  constructor(world) {
+    this.w = world;
+    this.x = 0; this.z = 0; this.feet = 0; this.yaw = 0; this.pitch = 0; this.vy = 0;
+    this.keys = new Set(); this.joy = { x: 0, y: 0 };
+    this.EYE = 1.62; this.RADIUS = 0.28; this.STEP = 0.42; this.WALK = 2.0; this.RUN = 4.6; this.TURN = 1.9;
+  }
+  place(x, z, y, yaw = 0) { this.x = x; this.z = z; this.feet = y; this.yaw = yaw; this.pitch = 0; this.vy = 0; }
+  /** 그 자리의 바닥·계단 높이들 */
+  heightsAt(x, z) {
+    const out = [];
+    for (const s of this.w.surfaces) if (inPoly(x, z, s.pts) && !s.holes.some((h) => inPoly(x, z, h))) out.push({ y: s.y, thick: s.thick });
+    for (const r of this.w.ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) out.push({ y: r.ya + ((z - r.a) / (r.b - r.a)) * (r.yb - r.ya), thick: 0.3 });
+    return out;
+  }
+  groundAt(x, z, feet = this.feet) {
+    let best = -Infinity;
+    for (const h of this.heightsAt(x, z)) if (h.y <= feet + this.STEP && h.y > best) best = h.y;
+    return best;
+  }
+  /** 머리 위가 낮거나(계단 밑) 턱이 높으면 못 간다 */
+  blocked(x, z) {
+    for (const h of this.heightsAt(x, z)) if (h.y > this.feet + this.STEP && h.y - h.thick < this.feet + 1.75) return true;
+    return false;
+  }
+  pushOut(x, z) {
+    const R = this.RADIUS;
+    for (let pass = 0; pass < 3; pass++) {
+      for (const c of this.w.colliders) {
+        if (c.y1 < this.feet + 0.45 || c.y0 > this.feet + 1.6) continue;
+        const dx = c.bx - c.ax, dz = c.bz - c.az, L2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - c.ax) * dx + (z - c.az) * dz) / L2));
+        const px = c.ax + dx * t, pz = c.az + dz * t;
+        let ox = x - px, oz = z - pz;
+        const d = Math.hypot(ox, oz), min = R + c.r;
+        if (d >= min) continue;
+        if (d < 1e-5) { ox = -dz; oz = dx; const l = Math.hypot(ox, oz) || 1; ox /= l; oz /= l; x = px + ox * min; z = pz + oz * min; } else { x = px + (ox / d) * min; z = pz + (oz / d) * min; }
+      }
+    }
+    return [x, z];
+  }
+  tryMove(dx, dz) {
+    const step = (mx, mz) => {
+      const [nx, nz] = this.pushOut(this.x + mx, this.z + mz);
+      if (this.blocked(nx, nz)) return false;
+      if (this.groundAt(nx, nz) === -Infinity) return false;
+      this.x = nx; this.z = nz; return true;
+    };
+    if (!step(dx, dz)) { if (!step(dx, 0)) step(0, dz); }
+  }
+  update(dt) {
+    const k = this.keys;
+    if (k.has('ArrowLeft')) this.yaw += this.TURN * dt;
+    if (k.has('ArrowRight')) this.yaw -= this.TURN * dt;
+    let fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - this.joy.y;
+    let str = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.joy.x;
+    const len = Math.hypot(fwd, str);
+    if (len > 1) { fwd /= len; str /= len; }
+    if (len > 0.01) {
+      const speed = (k.has('ShiftLeft') || k.has('ShiftRight')) ? this.RUN : this.WALK;
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+      const total = speed * dt, n = Math.max(1, Math.ceil(total / 0.12));
+      for (let i = 0; i < n; i++) this.tryMove(((fx * fwd + rx * str) * total) / n, ((fz * fwd + rz * str) * total) / n);
+    }
+    const g = this.groundAt(this.x, this.z);
+    if (g === -Infinity) return;
+    if (g >= this.feet - 0.02) { this.feet += (g - this.feet) * Math.min(1, dt * 14); this.vy = 0; }
+    else { this.vy -= 9.8 * dt; this.feet = Math.max(g, this.feet + this.vy * dt); if (this.feet === g) this.vy = 0; }
+  }
+}
