@@ -848,17 +848,20 @@
     return new Promise((resolve) => {
       const isDest = fileType === 'DESTRUCTION_CONFIRM';
       const periodic = isDest && !!periodLabel;   // 정기 파기 확인서: 계약 종료 파기 기한·지연 사유 없음
-      const label = isDest ? '파기 완료일' : '서명일';
+      const isConsent = fileType === 'SUBCONTRACT_CONSENT';
+      const label = isDest ? '파기 완료일' : (isConsent ? '동의일' : '서명일');
       const f = (currentContract && currentContract.followUp) || {};
       const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       const $ = (id) => document.getElementById(id);
       const input = $('doc-date-input'); const noteEl = $('doc-date-note'); const form = $('doc-date-form');
-      $('doc-date-title').textContent = (isDest ? '개인정보 파기 확인서' : '정보보호 및 비밀유지 확약서') + ' — ' + label;
+      $('doc-date-title').textContent = (isDest ? '개인정보 파기 확인서' : (isConsent ? '재위탁 동의서' : '정보보호 및 비밀유지 확약서')) + ' — ' + label;
       $('doc-date-file').textContent = fileName ? '파일: ' + fileName : '';
       $('doc-date-label').textContent = label;
       $('doc-date-help').textContent = isDest
         ? '파기 확인서에 적힌 실제 파기 일자를 입력하세요(업로드한 날이 아님). 모르면 비워 두고 나중에 첨부 목록의 연필 버튼으로 입력할 수 있습니다.'
-        : '확약서에 서명한 날짜를 입력하세요. 모르면 비워 두고 나중에 첨부 목록의 연필 버튼으로 입력할 수 있습니다.';
+        : isConsent
+          ? '재위탁 동의서에 적힌 동의(체결) 날짜를 입력하세요. 모르면 비워 두고 나중에 첨부 목록의 연필 버튼으로 입력할 수 있습니다.'
+          : '확약서에 서명한 날짜를 입력하세요. 모르면 비워 두고 나중에 첨부 목록의 연필 버튼으로 입력할 수 있습니다.';
       const box = $('doc-date-deadline');
       if (periodic) {
         box.innerHTML = `<i class="fas fa-calendar-check me-1"></i><b>${esc(periodLabel)}</b> 정기 파기 확인서입니다. 그 기간에 파기한 실제 파기 일자를 입력하세요.`;
@@ -904,7 +907,7 @@
     });
   }
 
-  /** 확약서 서명일 / 파기 확인서 파기 완료일 칸 */
+  /** 재위탁 동의서 동의일 / 확약서 서명일 / 파기 확인서 파기 완료일 칸 */
   function documentDateCell(f) {
     const d = f.documentDate ? `<b>${fmtDate(f.documentDate)}</b>` : '<span class="text-warning-emphasis">미입력</span>';
     const edit = perm.canWrite ? ` <button class="btn btn-sm btn-link p-0 ms-1" data-edit-docdate="${f.fileId}" data-date="${esc(f.documentDate || '')}" data-label="${esc(f.documentDateLabel)}"
@@ -1810,7 +1813,7 @@
         if (!fd.get('signedDate')) fd.delete('signedDate');
         const ft = fd.get('fileType');
         if (ft !== 'DESTRUCTION_CONFIRM' || !fd.get('destructionPeriod')) fd.delete('destructionPeriod');
-        if (ft === 'SECURITY_PLEDGE' || ft === 'DESTRUCTION_CONFIRM') {
+        if (ft === 'SUBCONTRACT_CONSENT' || ft === 'SECURITY_PLEDGE' || ft === 'DESTRUCTION_CONFIRM') {
           const ans = await askDocDate({ fileType: ft, fileName: fileSel.files?.[0]?.name, periodLabel: fd.get('destructionPeriod') ? periodSel.selectedOptions[0].textContent : null });
           if (!ans) return;
           if (ans.date) fd.append('documentDate', ans.date);
@@ -1832,7 +1835,7 @@
         catch (err) { fail(err); }
       };
     }));
-    // 확약서 서명일 / 파기 확인서 파기 완료일 (+ 파기 지연 사유) 입력·수정
+    // 재위탁 동의서 동의일 / 확약서 서명일 / 파기 확인서 파기 완료일 (+ 파기 지연 사유) 입력·수정
     document.querySelectorAll('[data-edit-docdate]').forEach((b) => b.addEventListener('click', async () => {
       const isDest = b.dataset.filetype === 'DESTRUCTION_CONFIRM';
       const ans = await askDocDate({ fileType: b.dataset.filetype, fileName: b.dataset.name, current: b.dataset.date || '', note: b.dataset.note || '' });
