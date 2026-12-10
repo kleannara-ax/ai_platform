@@ -237,7 +237,7 @@ public class PiContractFileService {
         ensureContract(f.getContractId());
         if (!f.getFileType().hasDocumentDate()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE,
-                    "서류 일자는 재위탁 동의서(동의일), 정보보호 및 비밀유지 확약서(서명일), 개인정보 파기 확인서(파기 완료일)에만 입력할 수 있습니다.");
+                    "서류 일자는 재위탁 동의서(체결일), 정보보호 및 비밀유지 확약서(서명일), 개인정보 파기 확인서(파기 완료일)에만 입력할 수 있습니다.");
         }
         if (documentDate != null && documentDate.isAfter(LocalDate.now())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, f.getFileType().getDocumentDateLabel() + "은(는) 오늘보다 늦을 수 없습니다.");

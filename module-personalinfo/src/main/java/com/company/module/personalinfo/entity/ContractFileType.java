@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum ContractFileType {
     CONTRACT("위수탁 계약서", null),
-    SUBCONTRACT_CONSENT("재위탁 동의서", "동의일"),
+    SUBCONTRACT_CONSENT("재위탁 동의서", "체결일"),
     SECURITY_PLEDGE("정보보호 및 비밀유지 확약서", "서명일"),
     DESTRUCTION_CONFIRM("개인정보 파기 확인서", "파기 완료일"),
     ETC("기타", null);
