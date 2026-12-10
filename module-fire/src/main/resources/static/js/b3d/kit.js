@@ -131,6 +131,7 @@ export class Builder {
     this.batches = new Map();     // `${level}|${part}|${mat}` → { pos, nor, uv }
     this.colliders = [];          // { ax, az, bx, bz, r, y0, y1 }
     this.surfaces = [];           // { pts, holes, y, thick }
+    this.ceilings = [];           // { pts, holes, y }  천장 높이 (설비를 천장에 달 때)
     this.ramps = [];              // { x0, x1, z0, z1, axis, a, b, ya, yb }
     this.labels = [];             // { text, x, y, z, level }
     this.level = 'site'; this.part = 'body'; this.Y = 0; this.H = 3.7;
@@ -219,6 +220,7 @@ export class Builder {
   }
   ceiling(mat, pts, y, { holes = [] } = {}) {
     const part = this.part; this.part = 'ceil';
+    this.ceilings.push({ pts, holes, y: this.Y + y });
     this.poly(mat, pts, y, { holes, up: false });
     this.part = part; return this;
   }
@@ -456,6 +458,32 @@ export class Walker {
     for (const s of this.w.surfaces) if (inPoly(x, z, s.pts) && !s.holes.some((h) => inPoly(x, z, h))) out.push({ y: s.y, thick: s.thick });
     for (const r of this.w.ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) out.push({ y: r.ya + (((r.axis === 'x' ? x : z) - r.a) / (r.b - r.a)) * (r.yb - r.ya), thick: 0.3 });
     return out;
+  }
+  /** 그 자리 머리 위 가장 낮은 천장 높이 (없으면 null) */
+  ceilingAt(x, z, feet = this.feet) {
+    let best = null;
+    for (const c of this.w.ceilings || []) {
+      if (c.y < feet + 1.9 || (best !== null && c.y >= best)) continue;
+      if (inPoly(x, z, c.pts) && !c.holes.some((h) => inPoly(x, z, h))) best = c.y;
+    }
+    return best;
+  }
+  /** 가장 가까운 벽(사람 키보다 높은 것만 — 난간·가구 제외). { px, pz: 벽 중심선 위 점, nx, nz: 벽에서 점 쪽 방향, r: 벽 두께 절반, d } */
+  nearestWall(x, z, maxD = 1.5, feet = this.feet) {
+    let best = null;
+    for (const c of this.w.colliders) {
+      if (c.y0 > feet + 0.5 || c.y1 < feet + 2.0) continue;
+      const dx = c.bx - c.ax, dz = c.bz - c.az, L2 = dx * dx + dz * dz || 1;
+      const tt = ((x - c.ax) * dx + (z - c.az) * dz) / L2;
+      if (tt < -0.02 || tt > 1.02) continue;   // 벽 끝 바깥이면 모서리에 붙이지 않는다
+      const t = Math.max(0, Math.min(1, tt));
+      const px = c.ax + dx * t, pz = c.az + dz * t, d = Math.hypot(x - px, z - pz) - c.r;
+      if (d > maxD || (best && d >= best.d)) continue;
+      const L = Math.sqrt(L2); let nx = -dz / L, nz = dx / L;
+      if ((x - px) * nx + (z - pz) * nz < 0) { nx = -nx; nz = -nz; }
+      best = { px, pz, nx, nz, r: c.r, d };
+    }
+    return best;
   }
   groundAt(x, z, feet = this.feet) {
     let best = -Infinity;

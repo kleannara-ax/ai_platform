@@ -8,8 +8,8 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261210j';
-import { buildBokji } from './bokji.js?v=20261210j';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261210m';
+import { buildBokji } from './bokji.js?v=20261210m';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -113,14 +113,27 @@ const KINDS = [
 ];
 const G = { cyl: new THREE.CylinderGeometry(0.085, 0.085, 0.46, 12), neck: new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8), box: new THREE.BoxGeometry(1, 1, 1) };
 const part = (g, geo, mat, sx, sy, sz, y, z = 0) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(0, y, z); g.add(m); };
-/** 설비 모양. 돌려주는 값은 이름표를 달 높이 */
-function buildProp(g, kind, it) {
+/** 어디에 붙는 설비인가: floor 바닥 · wall 벽면 · ceiling 천장 · back 바닥(가까운 벽에 등을 댐) */
+function mountOf(kind, it) {
+  if (kind === 'hyd') return 'wall';
+  if (kind === 'water') return 'back';
+  if (kind === 'air') {
+    const t = String(it.equipmentType || '');
+    if (/시스템|천장|천정|카세트|4\s*way/i.test(t)) return 'ceiling';
+    if (/벽걸이/.test(t)) return 'wall';
+    return 'back';
+  }
+  return 'floor';
+}
+const DEPTH = { hyd: 0.2, air: 0.22, water: 0.36, airStand: 0.4 };
+/** 설비 모양. 앞면은 +Z. ceil = 그 자리 천장 높이(바닥 기준). 돌려주는 값은 이름표를 달 높이 */
+function buildProp(g, kind, it, ceil) {
   if (kind === 'ext') { part(g, G.cyl, M.red, 1, 1, 1, 0.23); part(g, G.neck, M.black, 1, 1, 1, 0.51); return 0.95; }
-  if (kind === 'hyd') { part(g, G.box, M.red, 0.64, 1.1, 0.2, 0.75); part(g, G.box, M.steel, 0.54, 0.62, 0.22, 0.58); part(g, G.cyl, M.signYellow, 0.5, 0.12, 0.5, 1.16, 0.1); return 1.6; }
+  if (kind === 'hyd') { part(g, G.box, M.red, 0.64, 1.1, 0.2, 0.75); part(g, G.box, M.steel, 0.54, 0.62, 0.02, 0.58, 0.1); part(g, G.box, M.signYellow, 0.4, 0.1, 0.02, 1.16, 0.1); return 1.6; }
   if (kind === 'water') { part(g, G.box, M.aircon, 0.34, 1.05, 0.36, 0.525); part(g, G.box, M.waterBlue, 0.34, 0.14, 0.36, 1.12); part(g, G.box, M.black, 0.2, 0.26, 0.02, 0.8, 0.185); return 1.5; }
-  const t = String(it.equipmentType || '');
-  if (/천장|천정|시스템|카세트|4\s*way/i.test(t)) { part(g, G.box, M.aircon, 0.86, 0.07, 0.86, 2.9); part(g, G.box, M.dark, 0.56, 0.02, 0.56, 2.86); return 2.5; }
-  if (/벽걸이/.test(t)) { part(g, G.box, M.aircon, 0.86, 0.3, 0.22, 2.3); part(g, G.box, M.dark, 0.8, 0.03, 0.2, 2.16); return 1.9; }
+  const m = mountOf(kind, it);
+  if (m === 'ceiling') { part(g, G.box, M.aircon, 0.86, 0.07, 0.86, ceil - 0.035); part(g, G.box, M.dark, 0.56, 0.02, 0.56, ceil - 0.075); return ceil - 0.4; }
+  if (m === 'wall') { part(g, G.box, M.aircon, 0.86, 0.3, 0.22, 2.3); part(g, G.box, M.dark, 0.8, 0.03, 0.2, 2.16); return 1.9; }
   part(g, G.box, M.aircon, 0.56, 1.85, 0.4, 0.925); part(g, G.box, M.dark, 0.5, 0.3, 0.02, 1.6, 0.2); return 2.1;
 }
 const probe = new Walker(builder); probe.RADIUS = 0.14;
@@ -134,10 +147,29 @@ async function loadKind(k) {
     const order = floorOrder(e.floorName), level = model.levels.find((l) => l.order === order);
     const w = e.x == null || e.y == null || !level ? null : planToWorld(order, Number(e.x), Number(e.y));
     if (!w) { skipped++; continue; }
-    // 같은 좌표에 여러 대면 20 cm 씩 옆에 나란히 세우고 이름표는 위로 쌓는다
+    // 같은 좌표에 여러 대면 옆에 나란히 세우고 이름표는 위로 쌓는다
     const spot = `${order}|${w[0].toFixed(2)}|${w[1].toFixed(2)}`, nth = spotCount.get(spot) || 0; spotCount.set(spot, nth + 1);
-    probe.feet = level.y; const [x, z] = probe.pushOut(w[0] + nth * 0.2, w[1]);   // 벽 속에 묻히면 벽 밖으로만 살짝 민다
-    const g = new THREE.Group(), labelY = buildProp(g, k.key, e);
+    const mount = mountOf(k.key, e);
+    let x, z, rotY = 0;
+    // 벽면 설비는 1.5 m 안 벽에, 없으면 3 m 까지 찾아 붙인다 (허공에 뜨지 않게)
+    const wall = mount === 'wall' ? probe.nearestWall(w[0], w[1], 1.5, level.y) || probe.nearestWall(w[0], w[1], 3.0, level.y)
+      : mount === 'back' ? probe.nearestWall(w[0], w[1], 0.8, level.y) : null;
+    if (wall) {
+      // 벽면에 붙인다: 벽 표면에서 설비 두께 절반만큼 앞, 앞면은 방 쪽
+      const dep = k.key === 'air' && mount === 'back' ? DEPTH.airStand : DEPTH[k.key] || 0.3;
+      const off = wall.r + dep / 2 + 0.01, side = nth * (k.key === 'hyd' ? 0.75 : 0.5);
+      x = wall.px + wall.nx * off - wall.nz * side; z = wall.pz + wall.nz * off + wall.nx * side;
+      rotY = Math.atan2(wall.nx, wall.nz);
+    } else {
+      probe.feet = level.y; [x, z] = probe.pushOut(w[0] + nth * 0.2, w[1]);   // 벽 속에 묻히면 벽 밖으로만 살짝 민다
+    }
+    // 계단 위에 찍힌 점은 그 자리 계단 높이에 세운다
+    const hs = probe.heightsAt(x, z).map((h) => h.y).filter((y) => Math.abs(y - level.y) <= 2.2);
+    const gy = hs.length ? hs.reduce((p0, c) => (Math.abs(c - level.y) < Math.abs(p0 - level.y) ? c : p0)) : level.y;
+    const ceilY = probe.ceilingAt(x, z, gy);
+    const ceil = ceilY == null ? 2.9 : Math.min(4.5, ceilY - gy);
+    const g = new THREE.Group(), body = new THREE.Group(), labelY = buildProp(body, k.key, e, ceil);
+    body.rotation.y = rotY; g.add(body);
     const bad = k.key === 'ext' ? extStatus(e) : (e.lastIsFaulty === true ? 'bad' : null);
     const name = e.serialNumber || e.equipmentCode || `#${e[k.id]}`;
     // 이름표 두 장: 멀리서는 번호만(짧게), 가까이 가면 종류·상태까지
@@ -146,11 +178,8 @@ async function loadKind(k) {
     const tagFull = makeLabel(`${k.label} ${name}${bad && bad !== 'ok' ? ' · ' + STATUS[bad][0] : ''}`, col, true);
     for (const t of [tag, tagFull]) { t.position.y = labelY; t.scale.multiplyScalar(0.72); t.renderOrder = 20; t.center.set(0.5, 0.5 - nth * 1.12); }
     tagFull.visible = false; g.add(tagFull);
-    // 계단 위에 찍힌 점은 그 자리 계단 높이에 세운다
-    const hs = probe.heightsAt(x, z).map((h) => h.y).filter((y) => Math.abs(y - level.y) <= 2.2);
-    const gy = hs.length ? hs.reduce((p0, c) => (Math.abs(c - level.y) < Math.abs(p0 - level.y) ? c : p0)) : level.y;
     g.add(tag); g.position.set(x, gy, z);
-    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagFull, tagScale: tag.scale.clone(), tagFullScale: tagFull.scale.clone(), plan: [Number(e.x), Number(e.y)], id: e[k.id], name };
+    g.userData = { kind: k.key, level: level.id, y: level.y, tag, tagFull, tagScale: tag.scale.clone(), tagFullScale: tagFull.scale.clone(), plan: [Number(e.x), Number(e.y)], id: e[k.id], name, item: e, status: bad, mount, rotY, front: wall ? [wall.nx, wall.nz] : null };
     scene.add(g); state.equip.push(g); n++;
   }
   return { n, skipped };
@@ -162,6 +191,119 @@ async function loadEquipment() {
   $('extNote').textContent = KINDS.map((k, i) => { const r = res[i]; state.counts[k.key] = r.status === 'fulfilled' ? r.value.n : null; return r.status === 'fulfilled' ? `${k.label} ${r.value.n}${r.value.skipped ? `(좌표 없음 ${r.value.skipped})` : ''}` : `${k.label} 읽기 실패`; }).join(' · ');
   applyVisibility();
 }
+
+// ───────────────────────── 설비 누르기 → 정보 · 점검 (2D 도면 화면과 같은 점검 창) ─────────────────────────
+const perm = { fire: false, other: false };
+(async () => {
+  let user = null; try { user = JSON.parse(localStorage.getItem('fireweb_user') || localStorage.getItem('fw_user') || 'null'); } catch (_) { /* 무시 */ }
+  const me = String(user?.loginId || '').trim().toLowerCase();
+  if (!me) return;
+  const has = async (code) => { try { const rows = await api(`/common-api/codes/lookup/${code}`); return Array.isArray(rows) && rows.some((r) => String(r.code || '').trim().toLowerCase() === me); } catch (_) { return false; } };
+  [perm.fire, perm.other] = await Promise.all([has('FIRE_PERM'), has('OTHER_PERM')]);
+  if (state.selected) showCard(state.selected);
+})();
+const canInspect = (kind) => (kind === 'air' || kind === 'water' ? perm.other : perm.fire);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ymd = (v) => (v ? String(v).slice(0, 10) : '');
+const lastText = (it) => (it.lastInspectionDate ? `${ymd(it.lastInspectionDate)}${it.lastInspectorName ? ` (${it.lastInspectorName})` : ''}` : '점검 이력 없음');
+const faultText = (it) => (it.lastIsFaulty === true ? '불량' : it.lastIsFaulty === false ? '정상' : '-');
+const MOUNT_TEXT = { floor: '바닥', wall: '벽면', ceiling: '천장', back: '바닥(벽 앞)' };
+
+const selRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 40), new THREE.MeshBasicMaterial({ color: 0x1f4fd8, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }));
+selRing.rotation.x = -Math.PI / 2; selRing.renderOrder = 19; selRing.visible = false; scene.add(selRing);
+
+function showCard(g) {
+  state.selected = g;
+  const u = g.userData, it = u.item, k = KINDS.find((x) => x.key === u.kind);
+  const rows = [];
+  if (u.kind === 'ext') {
+    rows.push(['번호', u.name], ['종류', it.extinguisherType], ['제조일', ymd(it.manufactureDate).slice(0, 7)], ['교체 기한', ymd(it.replacementDueDate)], ['수량', `${it.quantity || 1}개`]);
+  } else if (u.kind === 'hyd') {
+    rows.push(['번호', u.name], ['구분', String(it.hydrantType || '').toLowerCase() === 'outdoor' ? '옥외' : '옥내'], ['작동방식', it.operationType === 'Auto' ? '자동' : it.operationType === 'Manual' ? '수동' : it.operationType], ['위치', it.locationDescription]);
+  } else {
+    rows.push(['번호', it.serialNumber || it.equipmentCode || `#${u.id}`], ['구분', it.equipmentType], ['위치', it.locationDescription]);
+  }
+  rows.push(['최종 점검', lastText(it)]);
+  if (u.kind === 'ext') rows.push(['상태', u.status ? STATUS[u.status][0] : '-']);
+  else rows.push(['상태', it.lastInspectionStatus || faultText(it)]);
+  if (it.lastIsFaulty === true) rows.push(['고장사유', it.lastFaultReason]);
+  if (it.note) rows.push(['메모', it.note]);
+  rows.push(['층 · 붙은 곳', `${it.floorName || ''} · ${MOUNT_TEXT[u.mount] || ''}`], ['도면 좌표', `${Number(it.x).toFixed(2)}%, ${Number(it.y).toFixed(2)}%`]);
+  $('eqTitle').textContent = `${k.label} ${u.name}`;
+  $('eqDot').style.background = u.status && u.status !== 'ok' ? STATUS[u.status][1] : k.color;
+  $('eqKv').innerHTML = rows.filter((r) => r[1] !== undefined && r[1] !== null && r[1] !== '').map(([a, b]) => `<div class="k">${esc(a)}</div><div class="v">${esc(b)}</div>`).join('');
+  $('eqInspect').hidden = !canInspect(u.kind);
+  $('eqGo').hidden = state.mode === 'walk' && Math.hypot(g.position.x - walker.x, g.position.z - walker.z) < 2.5;
+  $('eqCard').hidden = false;
+  selRing.position.set(g.position.x, g.position.y + 0.03, g.position.z); selRing.visible = true;
+}
+function hideCard() { state.selected = null; $('eqCard').hidden = true; selRing.visible = false; }
+async function reloadAndReselect(kind, id) {
+  await loadEquipment();
+  const g = state.equip.find((x) => x.userData.kind === kind && String(x.userData.id) === String(id));
+  if (g) showCard(g); else hideCard();
+}
+let frameJob = null;
+function closeFrame(saved) {
+  $('eqFrameHost').hidden = true; $('eqFrame').src = 'about:blank';
+  const job = frameJob; frameJob = null;
+  if (saved && job) reloadAndReselect(job.kind, job.id);
+}
+window.addEventListener('message', (ev) => {
+  if (!frameJob || ev.source !== $('eqFrame').contentWindow) return;
+  const msg = typeof ev.data === 'string' ? ev.data : String(ev.data?.type || '');
+  if (msg.startsWith('fireweb:') && (msg.includes('close') || msg.includes('saved'))) closeFrame(msg.includes('saved'));
+});
+$('eqFrameHost').addEventListener('click', (e) => { if (e.target === $('eqFrameHost')) closeFrame(false); });
+function openAction(action) {
+  const g = state.selected; if (!g) return;
+  const u = g.userData;
+  if (action === 'inspect' && !canInspect(u.kind)) { alert('권한이 필요합니다.'); return; }
+  walker.keys.clear();
+  const done = async ({ mode, reason } = {}) => { if (reason !== 'dismiss' && mode !== 'details') await reloadAndReselect(u.kind, u.id); };
+  if (u.kind === 'ext') { window.FireWebExtinguisherModal?.open({ mode: action, id: u.id, onClose: done }); return; }
+  if (u.kind === 'hyd') { window.FireWebHydrantModal?.open({ mode: action, id: u.id, onClose: done }); return; }
+  const page = u.kind === 'air' ? '/facility/air-conditioners.html' : '/facility/water-purifiers.html';
+  const q = new URLSearchParams({ returnTo: 'floor' });
+  if (action === 'inspect') { q.set('inspect', String(u.id)); q.set('embedInspect', '1'); } else { q.set('details', String(u.id)); q.set('embedDetails', '1'); }
+  frameJob = { kind: u.kind, id: u.id };
+  $('eqFrame').src = `${page}?${q}`; $('eqFrameHost').hidden = false;
+}
+/** 설비 앞 1.3 m 에 서서 설비를 바라본다 */
+function goTo(g) {
+  const u = g.userData, p = g.position;
+  let dx, dz;
+  if (u.front) [dx, dz] = u.front;
+  else { dx = (state.mode === 'walk' ? walker.x : camera.position.x) - p.x; dz = (state.mode === 'walk' ? walker.z : camera.position.z) - p.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
+  probe.feet = p.y; probe.RADIUS = 0.28;
+  const [x, z] = probe.pushOut(p.x + dx * 1.3, p.z + dz * 1.3);
+  probe.RADIUS = 0.14;
+  setMode('walk');
+  walker.place(x, z, p.y, Math.atan2(-(p.x - x), -(p.z - z)));
+  if (u.mount === 'ceiling') walker.pitch = 0.55;
+  showCard(g);
+}
+$('eqClose').addEventListener('click', hideCard);
+$('eqDetail').addEventListener('click', () => openAction('details'));
+$('eqInspect').addEventListener('click', () => openAction('inspect'));
+$('eqGo').addEventListener('click', () => { if (state.selected) goTo(state.selected); });
+
+// 누르기: 끌지 않고 짧게 누른 경우만 (끌기는 둘러보기)
+const raycaster = new THREE.Raycaster(); let press = null;
+const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+canvas.addEventListener('pointerdown', (e) => { press = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
+canvas.addEventListener('pointerup', (e) => {
+  const p = press; press = null;
+  if (!p || p.id !== e.pointerId || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6 || performance.now() - p.t > 700) return;
+  const r = canvas.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  // 이름표는 늘 맨 위에 그려지므로 이름표를 눌렀으면 그것을, 아니면 가장 가까운 설비를 고른다
+  const hits = raycaster.intersectObjects(state.equip.filter(shown), true).filter((h) => shown(h.object));
+  const hit = hits.find((h) => h.object.isSprite) || hits[0];
+  if (!hit) return;
+  let g = hit.object; while (g.parent && !state.equip.includes(g)) g = g.parent;
+  showCard(g);
+});
 
 // ───────────────────────── 도면 겹쳐 보기 (좌표가 맞는지 눈으로 확인) ─────────────────────────
 state.overlays = new Map(); state.showPlan = false;
@@ -221,6 +363,7 @@ function applyVisibility() {
     u.tag.scale.copy(u.tagScale).multiplyScalar(walk ? Math.max(1, Math.min(2.2, dist / 6)) : 2.6);
     u.tagFull.scale.copy(u.tagFullScale);
   }
+  selRing.visible = !!state.selected && state.selected.visible;
   for (const [order, mesh] of state.overlays) if (mesh) mesh.visible = state.showPlan && !walk && model.levels.find((l) => l.id === state.cut)?.order === Number(order);
   if (state.showPlan && !walk) { const o = model.levels.find((l) => l.id === state.cut)?.order; if (o != null) planOverlay(o); }
 }
