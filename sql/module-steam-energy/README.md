@@ -620,6 +620,7 @@ API 는 `/steam-energy-api/**`, 응답은 core `ApiResponse<T>`.
 | GET / POST / PUT /year / DELETE | `/steam-energy-api/energy-fuel-summaries[?year=] [/{id}]` | 연료비 요약 — (연,월) 업서트, 한 해치 일괄(PUT /year, clearMissing) |
 | POST | `/steam-energy-api/energy-excel/{page}/import-excel?year=` | 엑셀 가져오기 (page = accounting-plan · fuel-plan · fuel-ratio · month-compare · all) — 그 해 월 행 값을 비운 뒤 시트 값 저장(비고·이웃 연도 행은 유지) |
 | GET | `/steam-energy-api/energy-excel/{page}/export-excel?year=` | 서식(6. {연도}년 에너지 회계비용 실적.xlsx)에 채워 내려받기 |
+| POST | `/steam-energy-api/energy-excel/move-summary/export-excel` | 운영 최적화 › 연료비 요약 엑셀 — 화면의 당월(최적화) · 비교 월 값을 받아 같은 서식의 연료비 요약 시트 한 장으로 내려받기 (저장 없음) |
 
 쓰기 API 는 `STEAM_ENERGY_MGMT` 메뉴 권한이 필요하다. 옛 `/steam/api/tables/energy-*/import|export-excel` 은 제거했다.
 
@@ -1865,6 +1866,12 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 엑셀 `에너지 회계비용 실적` 의 연료비 요약 시트 '1. 전월대비 연료비 분석'과 같은 모양 · 같은 식의 표 6개를, **당월 = 운영 최적화 값 / 비교 월 = 고른 달의 실적**으로 보여 준다. 읽기 전용이고 저장하는 표가 없다 (DB 변경 없음).
 
 에너지 회계비용 › 연료비 요약(`energy-fuel-summary.html`)은 별도 메뉴 · 별도 기능(당월·전월 실적, 직접 입력, 엑셀, 사업계획대비 탭) 그대로이고, 2026-12-10 부터 모양만 이 화면과 같다 — 두 화면이 `page-move-plan.css` · `page-move-summary.css` 를 같이 쓴다(그 화면의 묶음 클래스 `efs-g-*` 에 같은 색을 입힘).
+
+**엑셀 다운로드** (2026-12-14): 에너지 회계비용 › 연료비 요약과 같은 서식(`6. … 에너지 회계비용 실적`)의 연료비 요약 시트 **한 장**을 내려받는다. 당월 값은 브라우저에서 계산하므로 화면이 두 달의 입력값을 서버로 보내고, 서버(`SteamMoveSummaryExcelService` → `MoveSummaryWorkbookWriter`)는 입력 칸만 채우고 계산 칸은 서식의 수식을 그대로 둔다. '2. 사업계획대비'는 `steam_energy_fuel_plan` · `steam_energy_accounting_plan` 의 그 달 값으로 채우고, 자료가 없으면 비우고 시트에 안내 문구를 적는다.
+
+- `MoveSummaryTemplate`: 서식의 옛 이름 정의 9천여 개 · 외부 링크 · 차트를 걷어 내고 연다 (그대로 열면 시트 삭제가 끝나지 않는다).
+- 공유 수식은 칸마다 풀어서 쓴다 — 남긴 채 일부 칸을 비우면 Excel 이 파일을 열지 못한다.
+- 시험: `MoveSummaryWorkbookWriterTest` (원본 10월 시트와 칸 단위 대조, 원본 서식이 없으면 건너뜀).
 
 **식은 엑셀 그대로다** (2026-12-08 대조). `6. 2025년 에너지 회계비용 실적 (10월마감)` 의 연료비 요약(9월) · (10월) 시트 값을 입력으로 넣으면 계산 칸 510개가 모두 같다 — 10월 시트는 `src/test/js/fixtures/fuel-summary-2025-10.json` 으로 옮겨 시험에 넣었다. 엑셀 식 가운데 눈에 띄는 것:
 

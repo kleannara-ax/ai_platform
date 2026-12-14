@@ -253,6 +253,56 @@
     }
   }
 
+  // ───────────────────────── 엑셀 다운로드 ─────────────────────────
+  // 에너지 회계비용 › 연료비 요약과 같은 서식. 당월 값은 여기서 계산한 것이라 화면에 그린 두 달의 값을 보낸다.
+  const excelButton = $("msExcelDownload");
+  let shown = null;   // 지금 화면에 그려진 값 { year, month, compareYear, compareMonth, current, compare }
+  let exporting = false;
+
+  function setShown(value) {
+    shown = value;
+    excelButton.disabled = exporting || !shown;
+  }
+
+  function excelModel(model) {
+    const byMachine = (values) => [0, 1, 3, 4, 5].map((i) => (fin(values[i]) ? values[i] : null));
+    return {
+      production: byMachine(model.prod), fuel: byMachine(model.fuel),
+      steamUnit: byMachine(model.steamUnit), lngUnit: byMachine(model.lngUnit),
+      boilers: model.boiler.map((b) => ({ usage: b.usage, price: b.price, cost: b.cost })),
+      procLngCost: model.procLngCost, lngPrice: model.lngPrice,
+    };
+  }
+
+  async function downloadExcel() {
+    if (!shown || exporting) return;
+    const body = shown;
+    const label = excelButton.innerHTML;
+    exporting = true;
+    excelButton.disabled = true;
+    excelButton.textContent = "만드는 중…";
+    try {
+      const response = await fetch("/steam-energy-api/energy-excel/move-summary/export-excel", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(await window.ExcelUploadErrors.message(response, "엑셀 다운로드에 실패했습니다."));
+      const url = URL.createObjectURL(await response.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `연료비 요약 ${body.year}년 ${body.month}월 (운영 최적화).xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      window.alert(error && error.message ? error.message : "엑셀 다운로드에 실패했습니다.");
+    } finally {
+      exporting = false;
+      excelButton.innerHTML = label;
+      excelButton.disabled = !shown;
+    }
+  }
+
   let loadSeq = 0;
   async function reload() {
     syncCompare();
@@ -265,6 +315,7 @@
         : { year: cmpYearSelect.value, month: cmpMonthSelect.value }));
     } catch (e) { /* 저장 못 해도 화면은 쓴다 */ }
     const seq = ++loadSeq;
+    setShown(null);
     try {
       const [ctx, cmpModel] = await Promise.all([Data.load(year), actualModelOf(cmp.year, cmp.month)]);
       if (seq !== loadSeq) return;   // 그 사이 다른 달을 골랐다
@@ -282,6 +333,7 @@
       renderEffect("msT4", tables.t4, labels, true, tables.t4c);
       renderT5(tables.t5, labels);
       renderT6(tables.t6, labels);
+      setShown({ year, month, compareYear: cmp.year, compareMonth: cmp.month, current: excelModel(curModel), compare: excelModel(cmpModel) });
 
       const notes = [];
       const failed = ctx.yd.failed.concat(ctx.prev.failed);
@@ -299,6 +351,7 @@
     }
   }
 
+  excelButton.addEventListener("click", downloadExcel);
   populatePeriod();
   [yearSelect, monthSelect, cmpYearSelect, cmpMonthSelect].forEach((el) => el.addEventListener("change", reload));
   $("filterSubmit").addEventListener("click", () => {
