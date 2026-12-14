@@ -374,7 +374,6 @@ export class Builder {
     for (let i = 0; i <= n; i++) { const s = a0 + ((a1 - a0) * i) / n; this._slab(axis, c, s - 0.025, s + 0.025, y0, y0 + h, 0.05, 'steel'); }
     if (!glass) for (let i = 0; i < n * 5; i++) { const s = a0 + ((a1 - a0) * (i + 0.5)) / (n * 5); this._slab(axis, c, s - 0.008, s + 0.008, y0 + 0.12, y0 + h - 0.2, 0.016, 'steel'); }
     if (axis === 'x') this.collide(a0, c, a1, c, y0, y0 + h, 0.06); else this.collide(c, a0, c, a1, y0, y0 + h, 0.06);
-    this.colliders[this.colliders.length - 1].rail = true;   // 난간: 점프로 넘어 떨어지지 않게(pushOut)
     return this;
   }
 
@@ -519,7 +518,7 @@ export class Walker {
     const R = this.RADIUS;
     for (let pass = 0; pass < 3; pass++) {
       for (const c of this.w.colliders) {
-        if ((c.rail ? c.y1 + 1.5 : c.y1) < this.feet + 0.45 || c.y0 > this.feet + 1.6) continue;   // 난간은 점프 중에도 막는다
+        if (c.y1 < this.feet + 0.45 || c.y0 > this.feet + 1.6) continue;   // 점프해서 발이 충분히 올라가면 난간(1.1 m)도 넘는다
         const dx = c.bx - c.ax, dz = c.bz - c.az, L2 = dx * dx + dz * dz || 1;
         const t = Math.max(0, Math.min(1, ((x - c.ax) * dx + (z - c.az) * dz) / L2));
         const px = c.ax + dx * t, pz = c.az + dz * t;
