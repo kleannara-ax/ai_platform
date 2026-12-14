@@ -7,7 +7,7 @@
  *   - 1층 남쪽 출입구 로비는 2층까지 뚫린 높은 공간(유리 커튼월), 2층 복도가 난간 너머로 내려다본다.
  *   - 주 계단실은 남동쪽 (X 32.9~38, Z 15.3~21), 지하~옥상을 U자로 잇는다. 지하 동쪽 바깥 계단은 지상으로 나간다.
  * ========================================================================= */
-import { R } from './kit.js?v=20261214a';
+import { R } from './kit.js?v=20261214c';
 
 const PI = Math.PI;
 const ZN = 16.8, ZS = 19.8, ZL = 20.9;          // 계단: 층 참 끝 · 중간 참 시작 · 중간 참 끝
@@ -128,7 +128,10 @@ function levelB1(b) {
   b.setLevel('B1', -4); b.H = 3.7;
   b.floor('tileGray', R(9.5, 1.5, 40, 21), 0);
   // 바깥 벽 (땅속)
-  b.wallX(1.5, 9.5, 40).wallZ(9.5, 1.5, 21).wallX(21, 9.5, 32.9).wallZ(40, 1.5, 15.3);
+  b.wallX(1.5, 9.5, 38).wallZ(9.5, 1.5, 21).wallX(21, 9.5, 32.9);
+  // 동쪽 바깥 통로 — 건물(X 38) 밖은 바깥 계단까지 위가 하늘로 뚫려 있다. 옹벽은 땅 높이까지
+  b.wallX(1.5, 38, 40.08, { h: 4, mat: 'concrete', base: false }).wallZ(40, 1.5, 15.3, { h: 4, mat: 'concrete', base: false });
+  b.wallZ(38, 1.5, 15.3, { y0: 3.0, h: 1.0, mat: 'concrete', base: false });   // 1층 바닥 옆면 (천장 위)
   b.wallX(21, 32.9, 38, { h: 4 }).wallZ(38, 15.3, 21, { h: 4 });
   // 위쪽 복도 · 주방 · 식당
   b.wallX(4.5, 9.5, 36.1, { open: [{ a: 11.2, b: 12.2, door: 'steel' }, { a: 17.0, b: 18.8, door: 'wood2' }] });
@@ -143,13 +146,12 @@ function levelB1(b) {
   // 바깥 계단 (지상으로) — 동쪽 복도 끝에서 남쪽으로 오른다
   b.flight({ x0: 38.2, x1: 39.85, z0: 15.35, z1: 22.05, ya: 0, yb: 4, n: 24, mat: 'concrete', solid: true, rails: [38.3, 39.75] });
   b.wallZ(40, 15.3, 22.15, { h: 4, mat: 'concrete', base: false }).wallZ(38.1, 21, 22.15, { h: 4, mat: 'concrete', t: 0.2, base: false });
-  b.wallX(15.3, 38, 40, { y0: 3.0, h: 1.0, mat: 'concrete', base: false });
   // 천장 · 등
-  b.ceiling('ceil', R(9.5, 1.5, 40, 15.3), 3.0).ceiling('ceil', R(9.5, 15.3, 32.9, 21), 3.0);
+  b.ceiling('ceil', R(9.5, 1.5, 37.92, 15.3), 3.0).ceiling('ceil', R(9.5, 15.3, 32.9, 21), 3.0);
   panelLights(b, 14.5, 5, 35.5, 20.5, 3.0, 3.5, 3.1);
   panelLights(b, 9.8, 5, 13.7, 17, 3.0, 4, 3);
-  panelLights(b, 10, 2.2, 39.5, 3.8, 3.0, 5, 3);
-  panelLights(b, 36.6, 5, 39.6, 15, 3.0, 4, 3.3, false);
+  panelLights(b, 10, 2.2, 37.8, 3.8, 3.0, 5, 3);
+  panelLights(b, 36.2, 5, 37.9, 15, 3.0, 4, 3.3, false);
   // 식당 — 4인 식탁
   for (let x = 16.2; x <= 31.2; x += 2.5) for (let z = 6.2; z <= 19.6; z += 2.2) tableSet(b, x, z, 1.3, 0.75, 0, 2, 'fabBlue', 'white');
   for (let z = 6.2; z <= 12.8; z += 2.2) tableSet(b, 33.9, z, 1.3, 0.75, 0, 2, 'fabBlue', 'white');
@@ -158,19 +160,19 @@ function levelB1(b) {
   b.box('steel', 9.7, 0, 5, 10.5, 0.9, 16.5).box('steel', 12.6, 0, 6.8, 13.8, 0.9, 13.2).box('steel', 9.7, 0, 16.6, 10.9, 1.9, 17.3);
   b.collide(10.1, 5.3, 10.1, 16.2, 0, 1, 0.35); b.collide(13.2, 7.2, 13.2, 12.8, 0, 1, 0.5);
   b.box('signGreen', 32.75, 2.3, 15.7, 32.8, 2.5, 16.5);
-  b.label('식당', 24, 12).label('주방', 11.8, 10).label('계단 (1층)', 34.2, 16).label('바깥 계단', 39, 14.2).label('창고', 11.8, 19.2);
+  b.label('식당', 24, 12).label('주방', 11.8, 10).label('계단 (1층)', 34.2, 16).label('바깥 계단', 39, 14.2).label('바깥 통로', 38.6, 6).label('창고', 11.8, 19.2);
 }
 
 // ───────────────────────── 1층 ─────────────────────────
 function level1(b) {
   b.setLevel('1F', 0); b.H = 3.7;
-  const stairHole = R(33.0, ZN, 37.9, 20.95), pit = R(38.15, 15.3, 39.9, 22.05);
+  const stairHole = R(33.0, ZN, 37.9, 20.95), pit = R(38.1, 1.58, 39.92, 22.05);   // pit = 지하 바깥 통로 + 바깥 계단 (위가 뚫린 곳)
   // 땅 (건물 밖도 걸을 수 있다)
   b.floor('asphalt', R(-45, -35, 95, 75), -0.03, { holes: [pit, stairHole], walk: false });
   b.floor(null, R(-45, -35, 95, 75), 0, { holes: [pit, stairHole] });
   b.poly('paverRed', R(14, 21.16, 38, 31), -0.02).poly('paver', R(-6, 21.16, 14, 31), -0.02).poly('paver', R(40.1, 10, 46, 31), -0.02).poly('paver', R(38.16, 22.06, 40.1, 31), -0.02);
   b.poly('grass', R(-6, 31, 46, 34), -0.02).poly('grass', R(-8, -6, 46, -1), -0.02);
-  b.railing('z', 39.98, 15.3, 22.05, { glass: false }).railing('x', 15.28, 38.2, 39.98, { glass: false }).railing('z', 38.12, 21.2, 22.05, { glass: false });
+  b.railing('z', 39.98, 1.5, 22.05, { glass: false }).railing('x', 1.5, 38.2, 39.98, { glass: false }).railing('z', 38.12, 21.2, 22.05, { glass: false });
 
   // 바닥 마감
   b.poly('terrazzo', F1, 0, { holes: [stairHole] });
