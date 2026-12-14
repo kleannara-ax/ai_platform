@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="css/common.css?v=20260608-sticky3" />
   <link rel="stylesheet" href="css/inc-design.css?v=20260608-sticky3" />
   <link rel="stylesheet" href="css/page-move-plan.css?v=20261208-mp24" />
-  <link rel="stylesheet" href="css/page-move-summary.css?v=20261214-ms5" />
+  <link rel="stylesheet" href="css/page-move-summary.css?v=20261214-ms6" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" />
   <script src="/steam/js/platform-iframe-compat.js?v=20260916-auth3"></script>
@@ -25,21 +25,20 @@
           <h1>연료비 요약</h1>
           <p>당월은 운영 최적화에서 계산한 값(생산계획 · 보일러 배분 · 버너 LNG)이고, 비교 월은 고른 달의 실적(에너지 회계비용 › 연료비 배분비율, 연료비 요약에서 직접 고친 값이 있으면 그 값)입니다.</p>
         </div>
-        <div class="landing-filter-box">
-          <span class="landing-filter-title">당월</span>
-          <select id="filterYear" aria-label="당월 연도"></select>
-          <span class="landing-filter-dot">.</span>
-          <select id="filterMonth" aria-label="당월 월"></select>
-        </div>
-        <div class="landing-filter-box">
-          <span class="landing-filter-title">비교 월</span>
-          <select id="compareYear" aria-label="비교 연도"></select>
-          <span class="landing-filter-dot">.</span>
-          <select id="compareMonth" aria-label="비교 월"></select>
-          <button type="button" class="landing-filter-action" id="filterSubmit">조회</button>
-        </div>
-        <div class="landing-filter-box">
-          <button type="button" class="landing-filter-action efs-excel-btn" id="msExcelDownload" disabled><i class="fa-solid fa-download"></i> 엑셀 다운로드</button>
+        <button type="button" class="landing-filter-action efs-excel-btn" id="msExcelDownload" disabled><i class="fa-solid fa-download"></i> 엑셀 다운로드</button>
+        <div class="landing-filter-stack ms-filters">
+          <div class="landing-filter-box">
+            <span class="landing-filter-title">당월</span>
+            <select id="filterYear" aria-label="당월 연도"></select>
+            <span class="landing-filter-dot">.</span>
+            <select id="filterMonth" aria-label="당월 월"></select>
+          </div>
+          <div class="landing-filter-box">
+            <span class="landing-filter-title">비교 월</span>
+            <select id="compareYear" aria-label="비교 연도"></select>
+            <span class="landing-filter-dot">.</span>
+            <select id="compareMonth" aria-label="비교 월"></select>
+          </div>
         </div>
       </div>
 
@@ -88,6 +87,6 @@
   <script src="/steam/js/move-plan-data.js?v=20261208-mp22"></script>
   <script src="/steam/js/excel-upload-errors.js?v=20260507-excel-errors1"></script>
   <script src="/steam/js/move-summary-calc.js?v=20261208-ms3"></script>
-  <script src="/steam/js/move-summary-pages.js?v=20261214-ms4"></script>
+  <script src="/steam/js/move-summary-pages.js?v=20261214-ms5"></script>
 </body>
 </html>

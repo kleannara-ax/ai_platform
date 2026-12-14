@@ -353,12 +353,11 @@
 
   excelButton.addEventListener("click", downloadExcel);
   populatePeriod();
-  [yearSelect, monthSelect, cmpYearSelect, cmpMonthSelect].forEach((el) => el.addEventListener("change", reload));
-  $("filterSubmit").addEventListener("click", () => {
-    // 다른 화면에서 값을 고쳤을 수 있다 — 조회를 누르면 새로 읽는다
+  [yearSelect, monthSelect, cmpYearSelect, cmpMonthSelect].forEach((el) => el.addEventListener("change", () => {
+    // 다른 화면에서 값을 고쳤을 수 있다 — 달을 바꿀 때마다 새로 읽는다
     Data.clearCache();
     actualCache.clear();
     reload();
-  });
+  }));
   reload();
 })();

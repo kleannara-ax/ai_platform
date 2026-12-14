@@ -7,6 +7,9 @@
    ============================================================ */
 body:is([data-page="move-summary"], [data-page="fuel-summary"]) .landing-filter-box + .landing-filter-box { margin-left:8px; }
 body:is([data-page="move-summary"], [data-page="fuel-summary"]) select:disabled { opacity:.55; }
+/* 운영 최적화 › 연료비 요약: 당월 · 비교 월 카드는 제목 아래 왼쪽에 나란히, 엑셀 버튼은 제목 줄 오른쪽 */
+body[data-page="move-summary"] .ms-filters { flex:0 0 100%; flex-wrap:wrap; gap:8px; }
+body[data-page="move-summary"] .ms-filters .landing-filter-box + .landing-filter-box { margin-left:0; }
 
 body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table { width:max-content; min-width:100%; }
 body.landing-body:not(#_):is([data-page="move-summary"], [data-page="fuel-summary"]) table.ms-table tbody td { text-align:right; padding-right:9px !important; }
