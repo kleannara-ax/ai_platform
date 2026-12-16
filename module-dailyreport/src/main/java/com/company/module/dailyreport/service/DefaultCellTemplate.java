@@ -753,10 +753,83 @@ public final class DefaultCellTemplate {
     /** 안전사고 표의 "당월" 4개 서브컬럼(기계/전기/생산/소계)의 라이브 colIndex 고정값 */
     private static final int[] SAFETY_LIVE_COLS = {14, 15, 16, 17};
 
-    /** 안전사고 표 행 1개 데이터 정의 (구분 라벨 + 연도평균 4개 + 당월-2/당월-1 폴백 4×2개) */
+    /**
+     * 안전사고 표 행 1개 데이터 정의 (구분 라벨 + 연도평균 4개 + 당월-2/당월-1 폴백 4×2개
+     * + 2026년 1~5월 년평균용 소계 폴백 5개).
+     *
+     * ★ 2026-12 추가 — subtotalJanToMay5: '22~'25년 평균 4개 컬럼(yearAvg4)은
+     * 기계/전기/생산 세분화 없는 단일 값(=소계 기준 월평균)이므로, 이 칼럼이
+     * 년이 바뀌며 2026년·2027년.. 평균을 가리키게 될 때도 "소계" 월값만으로
+     * 평균을 낸다. anchor(2026-08) 이전 1~7월은 월별 실측 데이터가 없으므로
+     * 1~5월은 여기 신규로 받은 소계 값, 6~7월은 기존 m2Fallback4[3]/m1Fallback4[3]
+     * (당월-2/당월-1 소계 폴백)을 재사용한다.
+     */
     private record SafetyIncidentRowDef(
             String label0, String label1, boolean mergeLabel,
-            String[] yearAvg4, String[] m2Fallback4, String[] m1Fallback4) {
+            String[] yearAvg4, String[] m2Fallback4, String[] m1Fallback4,
+            String[] subtotalJanToMay5) {
+    }
+
+    /**
+     * 안전사고 표 '22~'25년 하드코딩 리터럴 평균값 중, 주어진 targetYear에 해당하는
+     * 값을 찾는다. yearAvg4 배열은 index0='22년, index1='23년, index2='24년,
+     * index3='25년에 고정 대응한다. (실제로는 targetYear가 SAFETY_ANCHOR_MONTH
+     * 연도(2026)보다 이전일 때만 호출되므로, 정상 범위(2022~2025)에서는 항상
+     * 값이 존재한다 — 범위를 벗어나면 방어적으로 "-" 반환)
+     */
+    private static String literalForYear(String[] yearAvg4, int year) {
+        int idx = year - 2022;
+        if (idx >= 0 && idx < yearAvg4.length) {
+            return yearAvg4[idx];
+        }
+        return "-";
+    }
+
+    /**
+     * 안전사고 표 소계(년평균용) 2026년 1~7월 폴백맵 생성 — 1~5월은 행별로 신규
+     * 수집된 소계 값(subtotalJanToMay5), 6~7월은 기존 당월-2/당월-1 폴백
+     * (m2Fallback4[3]=2026-06, m1Fallback4[3]=2026-07)의 소계 값을 그대로 재사용한다.
+     */
+    private static Map<YearMonth, String> safetySubtotalFallbackMap(SafetyIncidentRowDef def) {
+        Map<YearMonth, String> map = new LinkedHashMap<>();
+        String[] janToMay = def.subtotalJanToMay5();
+        for (int m = 0; m < 5 && m < janToMay.length; m++) {
+            map.put(YearMonth.of(2026, m + 1), janToMay[m]);
+        }
+        map.put(YearMonth.of(2026, 6), def.m2Fallback4()[3]);
+        map.put(YearMonth.of(2026, 7), def.m1Fallback4()[3]);
+        return map;
+    }
+
+    /**
+     * ★ 안전사고 표(5/6) 년평균 롤링(2026-12 신규) — 표1의 yearlyAverage()와
+     * 동일한 원리를 안전사고 표(소계 컬럼 기준)에 적용한다.
+     *
+     * - targetYear가 SAFETY_ANCHOR_MONTH의 연도(2026)보다 이전이면, 그 해는
+     *   월별 데이터(실측/하드코딩 모두) 자체가 없으므로 기존처럼 완성된 평균
+     *   리터럴값을 그대로 사용한다 (변경 없음 — '22~'25년은 항상 고정).
+     * - targetYear가 2026 이상이면, 해당 연도 1~12월 각 달의 소계 값을 아래
+     *   순서로 구해 합산한 뒤 ÷12 (소수점 1자리 반올림)한다:
+     *     1) 2026년 1~7월 하드코딩 폴백맵(fallbackMap)에 있는 달 → 그 값 사용
+     *     2) 그 외(2026-08 이후, 2027년 이후 전체) → DB 실측 조회,
+     *        값이 없으면 0으로 간주
+     */
+    private static String safetyYearlyAverage(HistoricalValueLookup lookup, String tableCode,
+                                               int rowIndex, int liveColIndex, int targetYear,
+                                               Map<YearMonth, String> fallbackMap, String literalAverage) {
+        if (targetYear < SAFETY_ANCHOR_MONTH.getYear()) {
+            return literalAverage;
+        }
+        double sum = 0;
+        for (int month = 1; month <= 12; month++) {
+            YearMonth ym = YearMonth.of(targetYear, month);
+            String raw = fallbackMap.get(ym);
+            if (raw == null && lookup != null) {
+                raw = lookup.find(tableCode, rowIndex, liveColIndex, ym);
+            }
+            sum += parseNumberOrZero(raw);
+        }
+        return formatOneDecimal(sum / 12.0);
     }
 
     private static void addSafetyIncidentTable(DailyReportTable t, LocalDate reportDate,
@@ -778,11 +851,18 @@ public final class DefaultCellTemplate {
         YearMonth anchorM1 = SAFETY_ANCHOR_MONTH.minusMonths(1);
 
         // ── Row 0: 대 헤더 ──
+        // ★ 2026-12 변경 — '22~'25년 고정 라벨 대신 reportDate 기준 롤링 라벨로 변경
+        // (표1의 prevYear1/prevYear2 패턴을 4년으로 확장). 매년 가장 오래된 연도가
+        // 빠지고 reportDate.getYear()-1 연도가 새로 추가된다.
+        int syr4 = reportDate.getYear() - 4;
+        int syr3 = reportDate.getYear() - 3;
+        int syr2 = reportDate.getYear() - 2;
+        int syr1 = reportDate.getYear() - 1;
         h(t, 0, 0, coord(1, 0), "구 분", 2, 2);
-        h(t, 0, 2, coord(1, 2), "'22년\n월평균", 2, 1);
-        h(t, 0, 3, coord(1, 3), "'23년\n월평균", 2, 1);
-        h(t, 0, 4, coord(1, 4), "'24년\n월평균", 2, 1);
-        h(t, 0, 5, coord(1, 5), "'25년\n월평균", 2, 1);
+        h(t, 0, 2, coord(1, 2), "'" + String.valueOf(syr4).substring(2) + "년\n월평균", 2, 1);
+        h(t, 0, 3, coord(1, 3), "'" + String.valueOf(syr3).substring(2) + "년\n월평균", 2, 1);
+        h(t, 0, 4, coord(1, 4), "'" + String.valueOf(syr2).substring(2) + "년\n월평균", 2, 1);
+        h(t, 0, 5, coord(1, 5), "'" + String.valueOf(syr1).substring(2) + "년\n월평균", 2, 1);
         h(t, 0, 6, coord(1, 6), monthGroupLabel(mMinus2), 1, 4);
         h(t, 0, 10, coord(1, 10), monthGroupLabel(mMinus1), 1, 4);
         h(t, 0, 14, coord(1, 14), monthGroupLabel(current), 1, 4);
@@ -809,8 +889,17 @@ public final class DefaultCellTemplate {
                 ro(t, row, 1, coord(excelRow, 1), def.label1());
             }
 
+            // ★ 2026-12 변경 — 4개 컬럼이 각각 고정 연도('22~'25)가 아니라
+            // reportDate.getYear()-4 ~ -1 연도를 가리키도록 동적 계산.
+            // 해당 연도가 SAFETY_ANCHOR_MONTH 연도(2026) 이전이면 기존 리터럴,
+            // 2026년 이상이면 소계 기준 월평균(하드코딩 1~7월 + DB 8~12월)을 사용.
+            Map<YearMonth, String> subtotalFallback2026 = safetySubtotalFallbackMap(def);
             for (int i = 0; i < 4; i++) {
-                ro(t, row, 2 + i, coord(excelRow, 2 + i), def.yearAvg4()[i]);
+                int targetYear = reportDate.getYear() - 4 + i;
+                String literal = literalForYear(def.yearAvg4(), targetYear);
+                String value = safetyYearlyAverage(lookup, tableCode, row, SAFETY_LIVE_COLS[3],
+                        targetYear, subtotalFallback2026, literal);
+                ro(t, row, 2 + i, coord(excelRow, 2 + i), value);
             }
 
             for (int i = 0; i < 4; i++) {
@@ -864,31 +953,40 @@ public final class DefaultCellTemplate {
     // ═══════════════════════════════════════════════
     private static void addSafetyIncidentCountCells(DailyReportTable t, LocalDate reportDate,
                                                       HistoricalValueLookup lookup) {
+        // ★ 2026-12 추가 — 2026년 1~5월 소계 값 (사용자 확정 데이터, 합계 검산 완료)
         SafetyIncidentRowDef[] rows = {
                 new SafetyIncidentRowDef("제지", null, true,
                         new String[]{"11", "6", "6", "5"},
-                        new String[]{"-", "1", "4", "5"}, new String[]{"2", "-", "5", "7"}),
+                        new String[]{"-", "1", "4", "5"}, new String[]{"2", "-", "5", "7"},
+                        new String[]{"9", "3", "6", "6", "6"}),
                 new SafetyIncidentRowDef("화장지초지", null, true,
                         new String[]{"1", "1", "0", "1"},
-                        new String[]{"2", "-", "-", "2"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"2", "-", "-", "2"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"1", "1", "-", "-", "-"}),
                 new SafetyIncidentRowDef("화장지가공", null, true,
                         new String[]{"1", "1", "1", "1"},
-                        new String[]{"1", "-", "-", "1"}, new String[]{"-", "1", "-", "1"}),
+                        new String[]{"1", "-", "-", "1"}, new String[]{"-", "1", "-", "1"},
+                        new String[]{"2", "-", "-", "-", "1"}),
                 new SafetyIncidentRowDef("생리대", null, true,
                         new String[]{"0", "0", "0", "0"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"-", "-", "-", "-", "1"}),
                 new SafetyIncidentRowDef("기저귀", null, true,
                         new String[]{"0", "0", "0", "-"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"-", "-", "-", "-", "-"}),
                 new SafetyIncidentRowDef("", "6호기", false,
                         new String[]{"0", "0", "0", "0"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"-", "-", "-", "-", "-"}),
                 new SafetyIncidentRowDef("에너지", null, true,
                         new String[]{"1", "2", "1", "2"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"1", "-", "-", "-", "3"}),
                 new SafetyIncidentRowDef("합 계", null, true,
                         new String[]{"13", "10", "9", "9"},
-                        new String[]{"3", "1", "4", "8"}, new String[]{"2", "1", "5", "8"}),
+                        new String[]{"3", "1", "4", "8"}, new String[]{"2", "1", "5", "8"},
+                        new String[]{"13", "4", "6", "6", "11"}),
         };
         addSafetyIncidentTable(t, reportDate, lookup, rows);
     }
@@ -898,31 +996,40 @@ public final class DefaultCellTemplate {
     // ═══════════════════════════════════════════════
     private static void addSafetyIncidentAmountCells(DailyReportTable t, LocalDate reportDate,
                                                        HistoricalValueLookup lookup) {
+        // ★ 2026-12 추가 — 2026년 1~5월 소계 값 (사용자 확정 데이터, 합계 검산 완료)
         SafetyIncidentRowDef[] rows = {
                 new SafetyIncidentRowDef("제지", null, true,
                         new String[]{"73.1", "113.9", "69.4", "62.7"},
-                        new String[]{"-", "7.0", "30.5", "37.5"}, new String[]{"22.9", "-", "42.2", "65.1"}),
+                        new String[]{"-", "7.0", "30.5", "37.5"}, new String[]{"22.9", "-", "42.2", "65.1"},
+                        new String[]{"97.4", "67.4", "95", "73.4", "49.8"}),
                 new SafetyIncidentRowDef("화장지초지", null, true,
                         new String[]{"4.7", "14.7", "2.0", "14.5"},
-                        new String[]{"13.6", "-", "-", "13.6"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"13.6", "-", "-", "13.6"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"4", "4.5", "-", "-", "-"}),
                 new SafetyIncidentRowDef("화장지가공", null, true,
                         new String[]{"3.3", "1.1", "1.2", "1.8"},
-                        new String[]{"1.7", "-", "-", "1.7"}, new String[]{"-", "4.3", "-", "4.3"}),
+                        new String[]{"1.7", "-", "-", "1.7"}, new String[]{"-", "4.3", "-", "4.3"},
+                        new String[]{"13.8", "-", "-", "-", "3.3"}),
                 new SafetyIncidentRowDef("생리대", null, true,
                         new String[]{"35.1", "1.7", "2.1", "1.2"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"-", "-", "-", "-", "32.6"}),
                 new SafetyIncidentRowDef("기저귀", null, true,
                         new String[]{"0.2", "0", "0", "-"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"-", "-", "-", "-", "-"}),
                 new SafetyIncidentRowDef("", "6호기", false,
                         new String[]{"0", "0", "0.5", "2.5"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"-", "-", "-", "-", "-"}),
                 new SafetyIncidentRowDef("에너지", null, true,
                         new String[]{"21.2", "55.7", "70.2", "77.4"},
-                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"}),
+                        new String[]{"-", "-", "-", "-"}, new String[]{"-", "-", "-", "-"},
+                        new String[]{"28.1", "-", "-", "-", "28.9"}),
                 new SafetyIncidentRowDef("합 계", null, true,
                         new String[]{"137.6", "187.0", "145.5", "159.9"},
-                        new String[]{"15.3", "7.0", "30.5", "52.8"}, new String[]{"22.9", "4.3", "42.2", "69.4"}),
+                        new String[]{"15.3", "7.0", "30.5", "52.8"}, new String[]{"22.9", "4.3", "42.2", "69.4"},
+                        new String[]{"143.3", "71.9", "95", "73.4", "114.6"}),
         };
         addSafetyIncidentTable(t, reportDate, lookup, rows);
     }
