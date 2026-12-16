@@ -296,6 +296,7 @@ personalinfo:
     zone: Asia/Seoul
     default-recipients: security@company.com       # 모든 알림에 함께 받을 주소 (보안팀)
     mail-from: noreply@company.com                 # 미설정 시 spring.mail.username
+    mail-from-name: 깨끗한나라 관리자               # 보내는 사람 표시 이름 (기본값 '깨끗한나라 관리자')
     base-url: https://aiplatform.kleannara.com     # 메일 본문 "상세 보기" 링크
     subject-prefix: "[개인정보 위수탁]"
     follow-up-remind-days: 90                      # 만료 서류 독촉·조치 지연 주간 알림 기간 (종료일/조치 예정일 후 N일)
@@ -320,6 +321,7 @@ spring:
     properties.mail.smtp.starttls.enable: false
 ```
 
+- 알림 메일은 **수신자 한 명당 한 통**으로 보냅니다(사내 메일 서버는 받는 사람 중 휴면 계정이 하나라도 있으면 메일 전체를 거부함). 받는 사람(To) 헤더에는 전체 수신자가 보이고, 실제 전달은 한 명씩 합니다. 일부만 실패하면 발송 이력은 '발송'으로 두고 오류 칸에 실패 주소·사유를 남기며, 모두 실패하면 '실패'입니다.
 - 업로드 디렉토리는 WAS 실행 계정이 쓸 수 있어야 하고(양식 관리에서 올린 양식도 `form-template/` 아래에 저장), 정기 백업 대상에 넣어야 합니다. WAS 를 여러 대 운영하면 공유 스토리지(NFS 등)를 써야 합니다.
 - 기존 `spring.servlet.multipart.max-file-size: 100MB` 설정으로 충분합니다.
 
