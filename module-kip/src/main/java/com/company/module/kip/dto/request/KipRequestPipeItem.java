@@ -75,4 +75,8 @@ public class KipRequestPipeItem {
     @Size(max = 200)
     private String boxTextPurpose;
 
+    /** 배치 대기 여부 (Y: 엑셀로 올렸지만 아직 시트에 놓지 않음). 비우면 N */
+    @Size(max = 1)
+    private String waitingYn;
+
 }

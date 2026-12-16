@@ -22,7 +22,7 @@ public class KipChangeRequestItem {
     @Size(max = 200)
     private String title;
 
-    /** 상태(draft/confirmed) */
+    /** 상태(draft/scenario/confirmed) */
     @NotNull
     @Size(max = 20)
     private String status;
@@ -47,5 +47,10 @@ public class KipChangeRequestItem {
     /** 저장 횟수(동시 수정 덮어쓰기 방지) */
     @NotNull
     private Long versionNo;
+    /** 시나리오 번호(임시저장한 시나리오에만. 새로 만들 때는 서버가 매긴다) */
+    private Integer scenarioNo;
+    /** 어느 요청에서 나왔는지 */
+    @Size(max = 40)
+    private String sourceUid;
 
 }

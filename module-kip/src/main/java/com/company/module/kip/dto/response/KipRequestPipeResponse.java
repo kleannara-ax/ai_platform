@@ -29,6 +29,7 @@ public class KipRequestPipeResponse {
     private String boxTextSheet;
     private String boxTextItemNo;
     private String boxTextPurpose;
+    private String waitingYn;
 
     public static KipRequestPipeResponse from(KipRequestPipe e) {
         return KipRequestPipeResponse.builder()
@@ -50,6 +51,7 @@ public class KipRequestPipeResponse {
                 .boxTextSheet(e.getBoxTextSheet())
                 .boxTextItemNo(e.getBoxTextItemNo())
                 .boxTextPurpose(e.getBoxTextPurpose())
+                .waitingYn(e.getWaitingYn())
                 .build();
     }
 }

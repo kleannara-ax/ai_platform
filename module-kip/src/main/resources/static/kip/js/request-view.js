@@ -62,22 +62,28 @@
   /* ---------- 그리기 ---------- */
 
   function html() {
-    var esc = KIP.util.esc, fmt = KIP.changes.fmt, list = changes().requests, req = current();
+    var esc = KIP.util.esc, fmt = KIP.changes.fmt, list = changes().requests.filter(function (r) { return r.status !== 'scenario'; }), req = current();
     var b = KIP.redistribute.base(project());
+    // 시나리오 생성 탭(사용자 요구 2026-12-11): 같은 작업본을 설비 선택 중심으로 보여 준다 (scenario-view.js)
+    if (ui.mode === 'scenario') {
+      if (!req || req.status !== 'draft') return KIP.scenarioView.html(null, b, null, ui);
+      repairVia(req, b);
+      return KIP.scenarioView.html(req, b, KIP.redistribute.compute(b, req), ui);
+    }
     var d = changes().design;
     var designCount = Object.keys(d.amounts).length + Object.keys(d.removedPipes).length + d.pipes.length;
-    var out = '<h2>변경 요청 <small>설비·배관을 추가하거나 기존 설비를 수정하고 전·후단 유량을 조정합니다</small></h2>' +
+    var out = '<h2>설비 변경 <small>설비·배관을 추가하거나 기존 설비를 수정하고 전·후단 유량을 조정합니다</small></h2>' +
       '<p class="note">순서: <b>입력</b> → <b>유량 계산</b>(입력할 때마다 자동) → <b>영향 검토</b>(변경표) → <b>확정</b>. ' +
       '확정하기 전에는 아무 값도 바뀌지 않습니다. 엑셀에서 읽은 <b>인허가 기준 최대량</b>은 확정해도 바뀌지 않으며 상한으로만 씁니다. ' +
       '지금 확정 설계는 인허가 기준과 ' + (designCount ? '<b>' + designCount + '곳</b>이 다릅니다.' : '같습니다.') + '</p>';
 
     out += '<table class="check"><thead><tr><th>제목</th><th>상태</th><th>내용</th><th>수정한 때</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
-        var what = [r.addEquipment.length ? '설비 추가 ' + r.addEquipment.length : '', r.addPipes.length ? '배관 추가 ' + r.addPipes.length : '',
+        var what = [r.addEquipment.length ? '설비 추가 ' + r.addEquipment.length : '', r.waitEquipment.length ? '배치 대기 ' + r.waitEquipment.length : '', r.addPipes.length ? '배관 추가 ' + r.addPipes.length : '',
           r.removeEquipment.length ? '설비 폐쇄 ' + r.removeEquipment.length : '', r.removePipes.length ? '배관 제거 ' + r.removePipes.length : '',
           Object.keys(r.fixed).length ? '고정 ' + Object.keys(r.fixed).length : '', Object.keys(r.editEquipment || {}).length ? '설비 정보 수정 ' + Object.keys(r.editEquipment).length : ''].filter(Boolean).join(' · ') || '(내용 없음)';
         return '<tr class="' + (r.uid === ui.open ? 'on' : '') + '"><td>' + esc(r.title || '(제목 없음)') + '</td>' +
-          '<td>' + (r.status === 'confirmed' ? '<span class="pill ok">확정</span>' : '<span class="pill warn">초안</span>') + '</td>' +
+          '<td>' + (r.status === 'confirmed' ? '<span class="pill ok">확정</span>' : '<span class="pill warn">작업 중</span>') + '</td>' +
           '<td>' + esc(what) + '</td><td>' + esc((r.confirmedAt || r.updatedAt).slice(0, 16).replace('T', ' ')) + '</td>' +
           '<td><button class="small" data-act="rq-open" data-uid="' + esc(r.uid) + '">' + (r.uid === ui.open ? '닫기' : '열기') + '</button>' +
           ' <button class="small danger" data-act="rq-del-row" data-uid="' + esc(r.uid) + '" title="' + (r.status === 'draft' ? '이 요청에 담긴 변경 내용(설비·배관·유량 지정)을 한 번에 지웁니다' : '확정된 요청을 지우고, 확정 설계에서 이 요청이 바꾼 부분을 되돌립니다') + '">삭제</button></td></tr>';
@@ -92,7 +98,7 @@
     var result = KIP.redistribute.compute(b, req);
     var steps =[['place', '① 설비 배치'], ['review', '② 변경안 흐름도 · 확정']];
     out += '<div class="rq-steps">' + steps.map(function (s) { return '<button data-act="rq-step" data-step="' + s[0] + '" class="' + (ui.step === s[0] ? 'on' : '') + '">' + s[1] + '</button>'; }).join('<i>→</i>') + '' + (ui.step === 'place' ? '' : ' ' + KIP.sheetEditor.findHtml(ui)) + '</div>';
-    if (ui.step === 'place') return out + KIP.sheetEditor.html(req, b, ui, result);
+    if (ui.step === 'place') return out + KIP.sheetEditor.html(req, b, ui, result) + scnBar();
     var sheets = [];
     if (project().flowsheets) project().flowsheets.files.forEach(function (f) { f.sheets.forEach(function (s) { sheets.push(s.name); }); });
 
@@ -192,10 +198,12 @@
     var checks = result.issues.filter(function (x) { return x.level === 'check'; });
     var infos = result.issues.filter(function (x) { return x.level === 'info'; });
     var editCount = Object.keys(req.editEquipment || {}).length;
+    var waitN = req.waitEquipment.length;
     var hasContent = result.rows.length > 0 || editCount > 0 || Object.keys(req.noBalance || {}).length > 0 || req.removeEquipment.length > 0;
     out += '<section class="block request"><h3>변경표 <small>배관 ' + result.rows.length + '개 · 설비 ' + result.nodes.length + '개</small> ' +
       (!hasContent ? '<span class="pill warn">내용 없음</span>' : errors.length ? '<span class="pill error">확정 불가 ' + errors.length + '</span>' : '<span class="pill ok">검증 통과</span>') +
       (checks.length ? ' <span class="pill warn">확인 ' + checks.length + '</span>' : '') + '</h3><div class="rq-body">' +
+      (waitN ? '<p class="msg warn">확인: 엑셀로 올린 설비 ' + waitN + '개가 아직 배치 대기 중이라 계산에 들어가지 않았습니다. 확정하려면 시트에 모두 놓거나 대기 목록에서 빼 주세요.</p>' : '') +
       errors.map(function (x) { return '<p class="msg error">' + esc(x.text) + '</p>'; }).join('') +
       checks.map(function (x) { return '<p class="msg warn">확인: ' + esc(x.text) + '</p>'; }).join('') +
       infos.map(function (x) { return '<p class="msg info">' + esc(x.text) + '</p>'; }).join('');
@@ -232,8 +240,9 @@
     } else out += '<p class="empty">위에서 추가할 설비나 배관을 입력하면 변경표가 여기에 나옵니다.</p>';
 
     out += '<div class="rq-row buttons"><button class="danger" data-act="rq-delete">요청 취소(삭제)</button><span class="spacer"></span>' +
-      '<button class="primary" data-act="rq-confirm"' + (result.valid && hasContent ? '' : ' disabled') + '>확정</button>' +
-      (result.valid && hasContent ? '' : '<em>검증을 통과해야 확정할 수 있습니다. 통과할 때까지 초안으로 저장됩니다.</em>') + '</div>';
+      '<button data-act="rq-scn-save" title="지금까지의 설비·배관·유량·배치를 시나리오로 저장합니다. 이력관리에서 다시 불러올 수 있습니다">시나리오 임시저장</button> ' +
+      '<button class="primary" data-act="rq-confirm"' + (result.valid && hasContent && !waitN ? '' : ' disabled') + '>확정</button>' +
+      (result.valid && hasContent && !waitN ? '' : '<em>검증을 통과해야 확정할 수 있습니다. 불일치가 남아 있어도 시나리오 임시저장과 추가 수정은 할 수 있습니다.</em>') + '</div>';
     out += '</div></section>';
 
     var matSet = {};
@@ -277,7 +286,8 @@
   function handleChange(e) {
     var t = e.target, req = current();
     if (t.dataset.fdk !== undefined) return true;     // 흐름도 편집창의 입력은 "적용"을 눌러야 반영한다
-    if (req && req.status === 'draft' && ui.step === 'place' && KIP.sheetEditor.onChange(e, req, ui)) return true;
+    if (ui.mode === 'scenario') { if (req && req.status === 'draft' && KIP.scenarioView.onChange(e, req, ui)) return true; }
+    else if (req && req.status === 'draft' && ui.step === 'place' && KIP.sheetEditor.onChange(e, req, ui)) return true;
     if (t.id === 'rqPickNode') { ui.pickNode = t.value.trim().toUpperCase(); KIP.app.commit(); return true; }
     if (!req || req.status !== 'draft') return false;
     if (t.dataset.rf === 'title') { req.title = t.value; touch(req); return true; }
@@ -339,8 +349,15 @@
     if (KIP.equipEdit.onClick(e)) return true;
     var stepBtn = e.target.closest('[data-act="rq-step"]');
     if (stepBtn) { ui.step = stepBtn.dataset.step; KIP.app.commit(); return true; }
-    if (cur && cur.status === 'draft' && ui.step === 'place' && KIP.sheetEditor.onClick(e, cur, KIP.redistribute.base(project()), ui)) return true;
-    if (cur && cur.status === 'draft' && KIP.flowDiagram.onClick(e, cur, ui)) return true;
+    if (ui.mode === 'scenario') {
+      var newBtn = e.target.closest('[data-act="scn-new"]');
+      if (newBtn) { ui.temp = KIP.changes.createRequest(''); ui.temp.sheetHint = '시나리오'; ui.open = ui.temp.uid; ui.scn = null; KIP.app.commit(); return true; }
+      if (cur && cur.status === 'draft' && KIP.scenarioView.onClick(e, cur, ui)) return true;
+      if (cur && cur.status === 'draft' && KIP.flowDiagram.onClick(e, cur, KIP.scenarioView.state(ui, cur))) return true;
+    } else {
+      if (cur && cur.status === 'draft' && ui.step === 'place' && KIP.sheetEditor.onClick(e, cur, KIP.redistribute.base(project()), ui)) return true;
+      if (cur && cur.status === 'draft' && KIP.flowDiagram.onClick(e, cur, ui)) return true;
+    }
     var btn = e.target.closest('[data-act]');
     if (!btn) return false;
     var act = btn.dataset.act, req = current(), box = document.getElementById('sheetMain');
@@ -349,6 +366,8 @@
       if (xt) KIP.xlsxWrite.pickAndExport(xt.file, xt.sheets);
       return true;
     }
+    if (act === 'rq-back') { goBack(); return true; }
+    if (act === 'rq-scn-save') { if (req && req.status === 'draft') saveScenario(req); return true; }
     if (act === 'rq-new') {
 
       var r = KIP.changes.createRequest('');
@@ -393,6 +412,7 @@
       ui.open = null; KIP.app.commit(); return true;
     }
     else if (act === 'rq-confirm') {
+      if (req.waitEquipment.length) { alert('배치 대기 중인 설비가 ' + req.waitEquipment.length + '개 있습니다. 시트에 모두 놓거나 대기 목록에서 뺀 뒤 확정해 주세요.'); return true; }
       var b = KIP.redistribute.base(project()), result = KIP.redistribute.compute(b, req);
       if (!result.valid || !(result.rows.length || Object.keys(req.editEquipment || {}).length)) { alert('검증을 통과하지 못해 확정할 수 없습니다.'); return true; }
       var checks = result.issues.filter(function (x) { return x.level === 'check'; });
@@ -449,16 +469,194 @@
     KIP.app.commit();
   }
 
-  function count() { return changes().requests.length; }
+  function count() { return changes().requests.filter(function (r) { return r.status !== 'scenario'; }).length; }
 
-  function afterRender(box) { KIP.equipEdit.hook(); KIP.flowDiagram.afterRender(box, ui); KIP.sheetEditor.afterRender(box, ui); }
+  /* ---------- 시나리오 임시저장 · 이력관리 (사용자 요구 2026-12-10) ----------
+   * 임시저장 = 작업 중인 요청을 통째로 복사해 "시나리오 N"으로 남긴다(status 'scenario'). 남긴 시나리오는 고치지 않는다.
+   * 불러오기 = 시나리오를 복사해 새 작업본(draft)을 만든다. 그래서 저장된 시나리오와 확정 설계는 덮어써지지 않는다.
+   */
+  function scnBar() {
+    return '<div class="rq-row buttons rq-scn"><button data-act="rq-scn-save">시나리오 임시저장</button>' +
+      '<em>지금까지의 설비·배관·유량·배치를 시나리오로 저장합니다. 여러 공정·시트에서 고친 내용이 한 시나리오에 함께 담기고, <b>이력관리</b>에서 다시 불러올 수 있습니다.</em></div>';
+  }
+  function saveScenario(req) {
+    if (!hasContent(req)) { alert('저장할 변경 내용이 없습니다. 설비나 배관을 추가하거나 고친 뒤 저장해 주세요.'); return; }
+    adopt();
+    var no = 1;
+    changes().requests.forEach(function (x) { if (x.status === 'scenario' && x.scenarioNo >= no) no = x.scenarioNo + 1; });
+    var c = KIP.changes.clone(req), now = new Date().toISOString();
+    c.uid = KIP.changes.uid(); c.status = 'scenario'; c.scenarioNo = no; c.sourceUid = req.uid; c.createdAt = c.updatedAt = now; c.confirmedAt = ''; c.summary = null;
+    changes().requests.push(c);
+    KIP.app.commit();
+    alert('시나리오로 저장했습니다. 시나리오 번호는 이력관리(시나리오 목록)에서 확인할 수 있습니다.\n\n이력관리에서 다시 불러올 수 있습니다. 지금 작업은 그대로 이어서 할 수 있습니다.');
+  }
+  // 변경 유형: 추가 / 수정 / 추가 및 수정
+  function kindOf(r) {
+    var add = r.addEquipment.length || r.waitEquipment.length || r.addPipes.length;
+    var mod = r.removeEquipment.length || Object.keys(r.fixed).length || Object.keys(r.standby).length || Object.keys(r.keep).length ||
+      Object.keys(r.editEquipment || {}).length || Object.keys(r.noBalance || {}).length;
+    return add && mod ? '추가 및 수정' : add ? '추가' : mod ? '수정' : '—';
+  }
+  // 변경 대상 공정(시트)과 설비
+  function targetsOf(r, pipeByKey) {
+    var idx = KIP.equipEdit.index(r), sheets = {}, ids = {};
+    function eq(id) { if (!id) return; ids[id] = true; if (idx[id] && idx[id].sheet) sheets[idx[id].sheet] = true; }
+    r.addEquipment.forEach(function (e) { eq(e.id); if (e.place && e.place.sheet) sheets[e.place.sheet] = true; else if (e.sheetName) sheets[e.sheetName] = true; });
+    r.addPipes.forEach(function (p) { eq(p.from); eq(p.to); });
+    (r.scope || []).forEach(eq);
+    r.removeEquipment.forEach(eq);
+    Object.keys(r.editEquipment || {}).concat(Object.keys(r.noBalance || {}), Object.keys(r.keep)).forEach(eq);
+    Object.keys(r.fixed).concat(Object.keys(r.standby)).forEach(function (k) {
+      var i = k.indexOf('!'), pp = pipeByKey && pipeByKey[k];
+      if (i > 0) sheets[k.slice(0, i)] = true;
+      if (pp) { eq(pp.from); eq(pp.to); }      // 유량을 고친 배관의 양쪽 설비
+    });
+    return { sheets: Object.keys(sheets).sort(), ids: Object.keys(ids).sort() };
+  }
+  function authorOf(r) {
+    var m = KIP.server && KIP.server.meta && KIP.server.meta[r.uid];
+    return m ? (r.status === 'confirmed' ? m.confirmedBy || m.createdBy : m.createdBy) : (KIP.server && KIP.server.me ? KIP.server.me.loginId || '' : '');
+  }
+  // 저장 일시는 이 PC의 시각으로 보여 준다
+  function localTime(v) {
+    var d = new Date(v), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return !v || isNaN(d.getTime()) ? String(v || '').slice(0, 16).replace('T', ' ') : d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  // 이력 화면의 상태: 검색 조건(날짜·사용자), 댓글을 펼친 줄, 쓰던 댓글
+  function hist() { return ui.hist = ui.hist || { from: '', to: '', user: '', open: {}, draft: {} }; }
+  function historyHtml() {
+    var esc = KIP.util.esc, pipeByKey = {}, h = hist(), me = (KIP.server && KIP.server.me) || {}, cm = (KIP.server && KIP.server.comments) || {};
+    KIP.redistribute.base(project()).pipes.forEach(function (x) { pipeByKey[x.key] = x; });
+    var all = changes().requests.filter(function (r) { return r.status === 'scenario' || r.status === 'confirmed'; })
+      .sort(function (a, b) { return String(b.confirmedAt || b.updatedAt).localeCompare(String(a.confirmedAt || a.updatedAt)); });
+    var users = {};
+    all.forEach(function (r) { var a = authorOf(r); if (a) users[a] = true; });
+    var rows = all.filter(function (r) {
+      var day = localTime(r.confirmedAt || r.updatedAt).slice(0, 10);
+      return !(h.from && day < h.from) && !(h.to && day > h.to) && !(h.user && authorOf(r) !== h.user);
+    });
+    return '<h2>이력관리 <small>시나리오 목록 · 임시저장한 시나리오와 확정한 변경</small></h2>' +
+      '<p class="note">시나리오를 <b>불러오기</b> 하면 그 시점의 내용으로 새 작업본이 만들어져 이어서 고칠 수 있습니다. 저장된 시나리오와 확정 설계는 바뀌지 않습니다. <b>댓글</b>로 다른 사람과 의견을 남길 수 있습니다.</p>' +
+      '<div class="rq-row hist-find"><label>저장일 <input type="date" data-hf="from" value="' + esc(h.from) + '"> ~ <input type="date" data-hf="to" value="' + esc(h.to) + '"></label> ' +
+      '<label>사용자 <select data-hf="user"><option value="">전체</option>' + Object.keys(users).sort().map(function (u) { return '<option' + (u === h.user ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') + '</select></label> ' +
+      (h.from || h.to || h.user ? '<button class="small" data-act="rq-hist-reset">조건 지우기</button> ' : '') +
+      '<span class="note">전체 ' + all.length + '건 중 <b>' + rows.length + '</b>건</span><span class="spacer"></span>' +
+      '<button class="small primary" data-tab-go="scenario">＋ 시나리오 생성</button></div>' +
+      '<table class="check"><thead><tr><th>시나리오 번호</th><th>제목</th><th>작성자</th><th>저장 일시</th><th>변경 유형</th><th>변경 대상 공정 · 설비</th><th>진행 상태</th><th></th></tr></thead><tbody>' +
+      (rows.length ? rows.map(function (r) {
+        var t = targetsOf(r, pipeByKey), ids = t.ids.slice(0, 6).join(', ') + (t.ids.length > 6 ? ' 외 ' + (t.ids.length - 6) + '개' : '');
+        var list = cm[r.uid] || [], open = !!h.open[r.uid];
+        return '<tr><td>' + (r.status === 'scenario' ? '<b>시나리오 ' + esc(r.scenarioNo === null ? '' : r.scenarioNo) + '</b>' : '—') + '</td>' +
+          '<td>' + esc(r.title || '(제목 없음)') + '</td><td>' + esc(authorOf(r)) + '</td>' +
+          '<td>' + esc(localTime(r.confirmedAt || r.updatedAt)) + '</td><td>' + kindOf(r) + '</td>' +
+          '<td>' + esc(t.sheets.join(', ') || '—') + (ids ? '<br><small>' + esc(ids) + '</small>' : '') + '</td>' +
+          '<td>' + (r.status === 'confirmed' ? '<span class="pill ok">확정</span>' : '<span class="pill warn">임시저장</span>') + '</td>' +
+          '<td class="hist-btns"><button class="small' + (open ? ' on' : '') + '" data-act="rq-cmt-toggle" data-uid="' + esc(r.uid) + '">댓글 ' + list.length + '</button> ' + (r.status === 'scenario'
+            ? '<button class="small primary" data-act="rq-scn-load" data-uid="' + esc(r.uid) + '" title="이 시점의 내용으로 새 작업본을 만들어 이어서 고칩니다">불러오기</button> ' +
+              '<button class="small danger" data-act="rq-scn-del" data-uid="' + esc(r.uid) + '">삭제</button>'
+            : '<button class="small" data-act="rq-scn-view" data-uid="' + esc(r.uid) + '">보기</button>') + '</td></tr>' +
+          (open ? '<tr class="rq-cmt"><td colspan="8">' +
+            (list.length ? list.map(function (c) {
+              return '<div class="rq-cmt-item"><b>' + esc(c.createdBy || '') + '</b> <small>' + esc(localTime(c.createdAt)) + '</small>' +
+                (c.createdBy === me.loginId || me.canDelete ? ' <button class="small" data-act="rq-cmt-del" data-uid="' + esc(r.uid) + '" data-id="' + esc(c.commentId) + '">삭제</button>' : '') +
+                '<p>' + esc(c.commentText).replace(/\n/g, '<br>') + '</p></div>';
+            }).join('') : '<p class="empty">아직 댓글이 없습니다.</p>') +
+            '<div class="rq-cmt-new"><textarea data-cmt-text="' + esc(r.uid) + '" rows="2" maxlength="1000" placeholder="의견을 남겨 주세요 (1,000자까지)">' + esc(h.draft[r.uid] || '') + '</textarea>' +
+            '<button class="small primary" data-act="rq-cmt-add" data-uid="' + esc(r.uid) + '">댓글 등록</button></div></td></tr>' : '');
+      }).join('') : '<tr><td colspan="8" class="empty">' + (all.length ? '조건에 맞는 이력이 없습니다.' : '저장된 시나리오가 없습니다. <b>시나리오 생성</b>이나 설비 변경 화면의 <b>시나리오 임시저장</b>으로 저장합니다.') + '</td></tr>') + '</tbody></table>';
+  }
+  // 이력 화면의 검색 조건
+  function onHistoryChange(e) {
+    var t = e.target;
+    if (!t.dataset || !t.dataset.hf) return false;
+    hist()[t.dataset.hf] = t.value;
+    return true;
+  }
+  // 이력관리 화면의 단추. 다른 화면으로 넘어가야 하면 그 탭 이름('changes' · 'scenario')을 돌려준다
+  function onHistoryClick(e) {
+    var btn = e.target.closest('[data-act]');
+    if (!btn) return '';
+    var act = btn.dataset.act, h = hist(), r = changes().requests.filter(function (x) { return x.uid === btn.dataset.uid; })[0];
+    if (act === 'rq-hist-reset') { h.from = h.to = h.user = ''; return 'stay'; }
+    if (!r) return '';
+    if (act === 'rq-cmt-toggle') { if (h.open[r.uid]) delete h.open[r.uid]; else { h.open[r.uid] = true; KIP.server.loadComments(); } return 'stay'; }
+    if (act === 'rq-cmt-add') {
+      var box = document.querySelector('textarea[data-cmt-text="' + r.uid + '"]'), text = (box ? box.value : h.draft[r.uid] || '').trim();
+      if (!text) { alert('댓글 내용을 적어 주세요.'); return 'stay'; }
+      h.draft[r.uid] = text;
+      KIP.server.addComment(r.uid, text).then(function () { delete h.draft[r.uid]; KIP.app.render(); })
+        .catch(function (err) { alert('댓글을 등록하지 못했습니다.\n\n' + err.message); });
+      return 'stay';
+    }
+    if (act === 'rq-cmt-del') {
+      if (!window.confirm('이 댓글을 삭제할까요?')) return 'stay';
+      KIP.server.deleteComment(btn.dataset.id).catch(function (err) { alert('댓글을 삭제하지 못했습니다.\n\n' + err.message); });
+      return 'stay';
+    }
+    if (act === 'rq-scn-view') { ui.open = r.uid; ui.temp = null; ui.step = 'place'; ui.trail = []; return 'changes'; }
+    if (act === 'rq-scn-del') {
+      if (r.status !== 'scenario' || !window.confirm('시나리오 ' + r.scenarioNo + ' "' + (r.title || '(제목 없음)') + '"을(를) 삭제할까요?\n\n이 저장 기록만 지워집니다. 작업 중인 내용과 확정 설계는 바뀌지 않습니다.')) return 'stay';
+      changes().requests = changes().requests.filter(function (x) { return x !== r; });
+      KIP.app.commit(); return 'stay';
+    }
+    if (act === 'rq-scn-load') {
+      if (r.status !== 'scenario') return '';
+      var w = KIP.changes.clone(r), now = new Date().toISOString(), d = project().flowsheets, done = false;
+      w.uid = KIP.changes.uid(); w.status = 'draft'; w.scenarioNo = null; w.sourceUid = r.uid; w.createdAt = w.updatedAt = now;
+      w.title = (r.title || '변경') + ' (시나리오 ' + r.scenarioNo + '에서 이어서)';
+      changes().requests.push(w);
+      ui.temp = null; ui.open = w.uid; ui.step = 'place'; ui.trail = []; ui.extra = {}; ui.depth = 0; ui.scn = null;
+      // 이 시나리오가 손댄 첫 시트를 연다
+      var place = (w.addEquipment.filter(function (x) { return x.place && x.place.sheet; })[0] || {}).place;
+      var idx = KIP.equipEdit.index(w), first = targetsOf(w).ids.filter(function (id) { return idx[id] && idx[id].fi >= 0; })[0];
+      if (place && d) d.files.forEach(function (f, fi) { f.sheets.forEach(function (sh, si) { if (!done && sh.name === place.sheet && (!place.file || f.fileName === place.file)) { pickSheet(fi, si); done = true; } }); });
+      if (!done && first) pickSheet(idx[first].fi, idx[first].si);
+      if (ui.se) ui.se.panel = null;
+      ui.open = w.uid; ui.temp = null;
+      KIP.app.commit(); return w.scope.length ? 'scenario' : 'changes';       // 설비를 골라 만든 시나리오는 시나리오 생성 화면에서 잇는다
+    }
+    return '';
+  }
+
+  /* ---------- 연결 설비로 이동 · 이전 화면 (사용자 요구 2026-12-10) ----------
+   * 유입·유출 설비 상자나 설비 정보 창의 설비 번호로 그 설비가 있는 공정·시트로 간다. 작업 중인 변경안은 그대로 이어진다.
+   */
+  function goEquipment(id) {
+    var cur = current();
+    if (cur && cur.status === 'draft' && ui.se && ui.step === 'place') {
+      (ui.trail = ui.trail || []).push({ file: ui.se.file, sheet: ui.se.sheet, scroll: (ui.se.scroll || [0, 0]).slice(), panel: ui.se.panel ? ui.se.panel.id : '' });
+      if (ui.trail.length > 30) ui.trail.shift();
+    }
+    showEquipment(id);
+  }
+  function goBack() {
+    var h = (ui.trail || []).pop();
+    if (!h || !ui.se) return;
+    ui.se.file = h.file; ui.se.sheet = h.sheet; ui.se.scroll = h.scroll; ui.se.panel = h.panel ? { id: h.panel } : null;
+    ui.se.form = ui.se.pending = ui.se.modal = null; ui.se.ghost = false; ui.se.focus = ''; ui.step = 'place';
+    KIP.app.commit();
+  }
+  function trailCount() { return (ui.trail || []).length; }
+
+  function afterRender(box) {
+    KIP.equipEdit.hook();
+    if (ui.mode === 'scenario') { KIP.flowDiagram.afterRender(box, ui.scn || ui); return; }
+    KIP.flowDiagram.afterRender(box, ui); KIP.sheetEditor.afterRender(box, ui);
+  }
+  // 화면 위 탭이 바뀔 때: 시나리오 생성 탭에서는 작업본이 없으면 빈 작업본을 하나 연다(내용이 생겨야 목록에 들어간다)
+  function setMode(mode) {
+    ui.mode = mode || '';
+    if (ui.mode !== 'scenario') return;
+    var cur = current();
+    if (!cur) { ui.temp = KIP.changes.createRequest(''); ui.temp.sheetHint = '시나리오'; ui.open = ui.temp.uid; ui.scn = null; }
+  }
 
   /* ---------- 왼쪽 시트 목록과 맞물리는 부분 (사용자 요구 2026-12-02) ----------
    * "＋ 새 변경 요청" 단추 대신, 변경 요청 탭에서 왼쪽 시트를 누르면 그 시트의 설비 배치 화면이 바로 열린다.
    * 이때 만든 초안(ui.temp)은 내용(설비·배관 등)이 하나라도 생겨야 요청 목록에 들어간다 — 시트만 눌러 봐도 빈 요청이 쌓이지 않게.
    */
   function hasContent(r) {
-    return r.addEquipment.length || r.addPipes.length || r.removeEquipment.length || r.removePipes.length ||
+    return r.addEquipment.length || r.waitEquipment.length || r.addPipes.length || r.removeEquipment.length || r.removePipes.length ||
       Object.keys(r.fixed).length || Object.keys(r.keep).length || Object.keys(r.standby).length || Object.keys(r.editEquipment || {}).length || Object.keys(r.noBalance || {}).length;
   }
   function adopt() {
@@ -476,9 +674,9 @@
   function onChange(e) { var r = handleChange(e); adopt(); return r; }
 
   // 탭을 새로 눌렀을 때: 열려 있던 요청을 닫아 빈 화면(요청 목록과 안내)에서 시작한다
-  function reset() { ui.open = null; ui.temp = null; }
+  function reset() { ui.open = null; ui.temp = null; ui.trail = []; }
   // 화면 위 "신규" · "수정" 탭: 수정이면 시트의 설비를 한 번만 눌러도 설비 정보가 열린다
-  function seState() { if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] }; return ui.se; }
+  function seState() { if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, pick: true, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] }; return ui.se; }
   function editMode() { return !!(ui.se && ui.se.pick); }
   function setEditMode(on) { seState().pick = !!on; }
 
@@ -494,7 +692,7 @@
       ui.open = ui.temp.uid; ui.extra = {}; ui.depth = 0; ui.scroll = [0, 0];
     } else if (ui.temp === cur) ui.temp.sheetHint = f.sheets[si] ? f.sheets[si].name : '';
     ui.step = 'place';
-    if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
+    if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, pick: true, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
     ui.se.file = fi; ui.se.sheet = idx < 0 ? 0 : idx; ui.se.scroll = [0, 0]; ui.se.form = ui.se.pending = ui.se.modal = null; ui.se.ghost = false;
   }
 
@@ -515,7 +713,7 @@
     var cur = current(), draft = cur && cur.status === 'draft' ? cur : null, info = KIP.equipEdit.index(draft)[id];
     if (info && info.fi >= 0 && info.si >= 0) pickSheet(info.fi, info.si);
     else if (!draft) { ui.temp = KIP.changes.createRequest(''); ui.open = ui.temp.uid; ui.scroll = [0, 0]; }
-    if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
+    if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, pick: true, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
     ui.step = 'place'; ui.se.panel = { id: id, fresh: true }; ui.se.panelScroll = 0; ui.se.focus = id;
     KIP.app.commit();
   }
@@ -528,6 +726,7 @@
 
   function onInput(e) {
     var t = e.target, dl = document.getElementById('rqSug'), esc = KIP.util.esc;
+    if (t.dataset && t.dataset.cmtText) { hist().draft[t.dataset.cmtText] = t.value; return; }     // 쓰던 댓글은 화면을 다시 그려도 남긴다
     if (!t.dataset || !t.dataset.sug || !dl) return;
     var q = t.value.trim().toUpperCase(), hit = [];
     if (q) {
@@ -539,5 +738,5 @@
     dl.innerHTML = hit.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('');
   }
 
-  KIP.requestView = { currentRequest: current, editNode: editNode, showEquipment: showEquipment, adoptNow: adopt, onInput: onInput, html: html, onChange: onChange, onClick: onClick, afterRender: afterRender, count: count, ui: ui, reset: reset, pickSheet: pickSheet, selected: selected, editMode: editMode, setEditMode: setEditMode };
+  KIP.requestView = { setMode: setMode, onHistoryChange: onHistoryChange, historyHtml: historyHtml, onHistoryClick: onHistoryClick, goEquipment: goEquipment, trailCount: trailCount, currentRequest: current, editNode: editNode, showEquipment: showEquipment, adoptNow: adopt, onInput: onInput, html: html, onChange: onChange, onClick: onClick, afterRender: afterRender, count: count, ui: ui, reset: reset, pickSheet: pickSheet, selected: selected, editMode: editMode, setEditMode: setEditMode };
 })(window.KIP = window.KIP || {});

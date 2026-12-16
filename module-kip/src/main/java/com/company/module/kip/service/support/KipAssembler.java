@@ -418,7 +418,7 @@ public final class KipAssembler {
     }
 
     public static void apply(KipChangeRequest e, KipChangeRequestItem r, String user) {
-        e.update(r.getRequestUid(), r.getTitle(), r.getStatus(), r.getAutoRatioYn(), r.getAutoAskedYn(), r.getConfirmedAt(), r.getConfirmedBy(), r.getVersionNo(), user);
+        e.update(r.getRequestUid(), r.getTitle(), r.getStatus(), r.getAutoRatioYn(), r.getAutoAskedYn(), r.getConfirmedAt(), r.getConfirmedBy(), r.getVersionNo(), e.getScenarioNo(), e.getSourceUid(), user);
     }
 
     public static KipRequestEquipment toKipRequestEquipment(KipRequestEquipmentItem r, Long requestId, String user) {
@@ -445,12 +445,13 @@ public final class KipAssembler {
                 .wasteCode(r.getWasteCode())
                 .noiseCode(r.getNoiseCode())
                 .airCode(r.getAirCode())
+                .waitingYn(KipYn.Y.equals(r.getWaitingYn()) ? KipYn.Y : KipYn.N)
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipRequestEquipment e, KipRequestEquipmentItem r, String user) {
-        e.update(r.getSeqNo(), r.getPermitNo(), r.getFacilityName(), r.getPermitName(), r.getItemNo(), r.getCapacity(), r.getCountText(), r.getInflowLimit(), r.getSheetName(), r.getPlaceFile(), r.getPlaceSheet(), r.getPlaceAfter(), r.getPlaceZone(), r.getBoxColor(), r.getExtraKind1(), r.getExtraKind2(), r.getWwCode(), r.getWasteCode(), r.getNoiseCode(), r.getAirCode(), ynOr(r.getWwYn(), KipYn.Y), user);
+        e.update(r.getSeqNo(), r.getPermitNo(), r.getFacilityName(), r.getPermitName(), r.getItemNo(), r.getCapacity(), r.getCountText(), r.getInflowLimit(), r.getSheetName(), r.getPlaceFile(), r.getPlaceSheet(), r.getPlaceAfter(), r.getPlaceZone(), r.getBoxColor(), r.getExtraKind1(), r.getExtraKind2(), r.getWwCode(), r.getWasteCode(), r.getNoiseCode(), r.getAirCode(), ynOr(r.getWwYn(), KipYn.Y), KipYn.Y.equals(r.getWaitingYn()) ? KipYn.Y : KipYn.N, user);
     }
 
     public static KipRequestPipe toKipRequestPipe(KipRequestPipeItem r, Long requestId, String user) {
@@ -472,12 +473,13 @@ public final class KipAssembler {
                 .boxTextSheet(r.getBoxTextSheet())
                 .boxTextItemNo(r.getBoxTextItemNo())
                 .boxTextPurpose(r.getBoxTextPurpose())
+                .waitingYn(KipYn.Y.equals(r.getWaitingYn()) ? KipYn.Y : KipYn.N)
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipRequestPipe e, KipRequestPipeItem r, String user) {
-        e.update(r.getSeqNo(), r.getPipeUid(), r.getFromPermitNo(), r.getToPermitNo(), r.getFromLabel(), r.getToLabel(), r.getMaterial(), r.getAmount(), r.getViaText(), r.getBoxEquipmentNo(), r.getBoxSide(), r.getBoxRow(), r.getBoxLane(), r.getBoxTextSheet(), r.getBoxTextItemNo(), r.getBoxTextPurpose(), user);
+        e.update(r.getSeqNo(), r.getPipeUid(), r.getFromPermitNo(), r.getToPermitNo(), r.getFromLabel(), r.getToLabel(), r.getMaterial(), r.getAmount(), r.getViaText(), r.getBoxEquipmentNo(), r.getBoxSide(), r.getBoxRow(), r.getBoxLane(), r.getBoxTextSheet(), r.getBoxTextItemNo(), r.getBoxTextPurpose(), KipYn.Y.equals(r.getWaitingYn()) ? KipYn.Y : KipYn.N, user);
     }
 
     public static KipRequestPipeReplace toKipRequestPipeReplace(KipRequestPipeReplaceItem r, Long requestPipeId, String user) {

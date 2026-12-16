@@ -94,8 +94,12 @@ public class KipRequestPipe extends KipBaseEntity {
     @Column(name = "BOX_TEXT_PURPOSE", length = 200)
     private String boxTextPurpose;
 
+    /** 배치 대기 여부 (Y: 엑셀로 올렸지만 아직 시트에 놓지 않음) */
+    @Column(name = "WAITING_YN", nullable = false, length = 1)
+    private String waitingYn;
+
     @Builder
-    private KipRequestPipe(Long requestId, Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String createdBy) {
+    private KipRequestPipe(Long requestId, Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String waitingYn, String createdBy) {
         this.requestId = requestId;
         this.seqNo = seqNo;
         this.pipeUid = pipeUid;
@@ -113,11 +117,12 @@ public class KipRequestPipe extends KipBaseEntity {
         this.boxTextSheet = boxTextSheet;
         this.boxTextItemNo = boxTextItemNo;
         this.boxTextPurpose = boxTextPurpose;
+        this.waitingYn = waitingYn;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String updatedBy) {
+    public void update(Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String waitingYn, String updatedBy) {
         this.seqNo = seqNo;
         this.pipeUid = pipeUid;
         this.fromPermitNo = fromPermitNo;
@@ -134,6 +139,7 @@ public class KipRequestPipe extends KipBaseEntity {
         this.boxTextSheet = boxTextSheet;
         this.boxTextItemNo = boxTextItemNo;
         this.boxTextPurpose = boxTextPurpose;
+        this.waitingYn = waitingYn;
         markUpdated(updatedBy);
     }
 

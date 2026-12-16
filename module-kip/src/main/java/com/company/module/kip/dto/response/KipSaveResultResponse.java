@@ -12,4 +12,6 @@ public class KipSaveResultResponse {
     private Long versionNo;
     private String status;
     private Long designVersion;
+    /** 시나리오 번호(임시저장한 시나리오일 때 서버가 매긴 값) */
+    private Integer scenarioNo;
 }

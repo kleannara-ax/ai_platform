@@ -26,6 +26,10 @@ public class KipChangeRequestSaveRequest extends KipChangeRequestItem {
     @Valid
     private List<KipRequestEquipmentSettingItem> equipmentSettings;
 
+    /** 시나리오에서 고른 설비 */
+    @Valid
+    private List<KipRequestScopeEquipmentItem> scopeEquipment;
+
     @Valid
     private List<KipRequestResultRowItem> resultRows;
 

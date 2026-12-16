@@ -114,8 +114,12 @@ public class KipRequestEquipment extends KipBaseEntity {
     @Column(name = "WW_YN", nullable = false, length = 1)
     private String wwYn;
 
+    /** 배치 대기 여부 (Y: 엑셀로 올렸지만 아직 시트에 놓지 않음) */
+    @Column(name = "WAITING_YN", nullable = false, length = 1)
+    private String waitingYn;
+
     @Builder
-    private KipRequestEquipment(Long requestId, Integer seqNo, String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String wwYn, String createdBy) {
+    private KipRequestEquipment(Long requestId, Integer seqNo, String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String wwYn, String waitingYn, String createdBy) {
         this.requestId = requestId;
         this.seqNo = seqNo;
         this.permitNo = permitNo;
@@ -138,11 +142,12 @@ public class KipRequestEquipment extends KipBaseEntity {
         this.noiseCode = noiseCode;
         this.airCode = airCode;
         this.wwYn = wwYn;
+        this.waitingYn = waitingYn;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(Integer seqNo, String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String wwYn, String updatedBy) {
+    public void update(Integer seqNo, String permitNo, String facilityName, String permitName, String itemNo, String capacity, String countText, BigDecimal inflowLimit, String sheetName, String placeFile, String placeSheet, String placeAfter, String placeZone, String boxColor, String extraKind1, String extraKind2, String wwCode, String wasteCode, String noiseCode, String airCode, String wwYn, String waitingYn, String updatedBy) {
         this.seqNo = seqNo;
         this.permitNo = permitNo;
         this.facilityName = facilityName;
@@ -164,6 +169,7 @@ public class KipRequestEquipment extends KipBaseEntity {
         this.noiseCode = noiseCode;
         this.airCode = airCode;
         this.wwYn = wwYn;
+        this.waitingYn = waitingYn;
         markUpdated(updatedBy);
     }
 

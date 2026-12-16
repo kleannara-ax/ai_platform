@@ -16,4 +16,7 @@ public interface KipChangeRequestRepository extends JpaRepository<KipChangeReque
     long countByStatusAndDeletedYn(String status, String deletedYn);
 
     long countByStatus(String status);
+
+    /** 가장 큰 시나리오 번호를 가진 요청(지운 것도 포함: 번호를 다시 쓰지 않는다) */
+    java.util.Optional<KipChangeRequest> findFirstByScenarioNoIsNotNullOrderByScenarioNoDesc();
 }

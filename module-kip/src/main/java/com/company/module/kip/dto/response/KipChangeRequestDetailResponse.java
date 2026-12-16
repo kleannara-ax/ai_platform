@@ -17,6 +17,8 @@ public class KipChangeRequestDetailResponse {
     private List<KipRequestPipeReplaceResponse> pipeReplaces;
     private List<KipRequestPipeSettingResponse> pipeSettings;
     private List<KipRequestEquipmentSettingResponse> equipmentSettings;
+    /** 시나리오에서 고른 설비 */
+    private List<KipRequestScopeEquipmentResponse> scopeEquipment;
     private List<KipRequestResultRowResponse> resultRows;
     private List<KipRequestResultCheckResponse> resultChecks;
 }

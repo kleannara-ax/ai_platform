@@ -462,3 +462,115 @@ button.se-pickbtn.on { background: var(--accent); border-color: var(--accent); c
 .fd-node path.strike { stroke: #b91c1c; stroke-width: 1.6; fill: none; }
 .fd-legend i.ex { width: 18px; height: 12px; border: 2px solid #16a34a; background: #f0fdf4; box-sizing: border-box; border-radius: 3px; }
 .fd-legend i.ln { height: 2px; }
+
+/* 시트 카드: 공정(시트)별 물질수지 현황. 참고 화면의 카드 디자인(사용자 요구 2026-12-10) */
+.pc-group { margin: 14px 0 22px; }
+.pc-file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.pc-file > b { font: 700 17px/1.2 Consolas, "Courier New", monospace; color: #1f2933; }
+.pc-file em { font-style: normal; }
+.pc-file em b { color: #1f2933; }
+.pc-file em b.over, .pc-sum b.over { color: #dc2626; }
+.pc-file em b.under { color: #2563eb; }
+.pc-name { background: #eef0f3; border: 1px solid #e2e5ea; border-radius: 5px; padding: 3px 8px; font-size: 12px; color: #4b5563; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-file .pc-name { max-width: 280px; }
+.pc-sum { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 6px 10px; margin-bottom: 8px; border-radius: 5px; background: #fdf1f1; font-size: 12px; color: #4b5563; }
+.pc-sum.good { background: #eaf6ee; }
+.pc-sum b { color: #1f2933; }
+.pc-sum i { font-style: normal; color: #b91c1c; }
+.pc-sum.good i { color: #15803d; }
+.pc-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.pc-card { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 10px 10px; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.pc-card.hit { box-shadow: 0 0 0 2px #f5c400; }
+.pc-card header b { display: block; font: 700 14.5px/1.2 Consolas, "Courier New", monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-card .pc-name { margin: 7px 0 9px; min-height: 25px; box-sizing: border-box; }
+.pc-bar { position: relative; height: 6px; background: #e9ecf0; border-radius: 3px; }
+.pc-bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #9ca3af; }
+.pc-card.ok .pc-bar .fill { background: #16a34a; }
+.pc-card.under .pc-bar .fill { background: #2563eb; }
+.pc-card.over .pc-bar .fill { background: #dc2626; }
+.pc-card.none .pc-bar .fill { display: none; }
+.pc-bar .base { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #111827; }
+.pc-stat { margin: 7px 0 0; font-size: 10.5px; color: var(--muted); line-height: 1.5; }
+.pc-stat b { color: #374151; }
+.pc-stat span { white-space: nowrap; margin-left: 3px; }
+.pc-nums { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; margin: 8px 0 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 11px; }
+.pc-nums dt { color: #374151; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-nums dd { margin: 0; text-align: right; font-weight: 700; white-space: nowrap; }
+.pc-nums dd.ok { color: #16a34a; }
+.pc-nums dd.over { color: #dc2626; }
+.pc-nums dd.under { color: #2563eb; }
+.pc-status { margin: 0 0 6px; padding: 5px 7px; border-radius: 5px; font-size: 10.5px; line-height: 1.45; background: #fdf1f1; color: #b91c1c; }
+.pc-card.pc-good .pc-status { background: #eaf6ee; color: #15803d; }
+.pc-more { margin-bottom: 6px; font-size: 11.5px; }
+.pc-more summary { list-style: none; cursor: pointer; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; background: #fff; font-weight: 700; color: #1f2933; }
+.pc-more summary::-webkit-details-marker { display: none; }
+.pc-more summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.pc-more summary small { font-weight: 400; color: #b91c1c; }
+.pc-more[open] summary { background: #f5f6f8; }
+.pc-issues { margin: 6px 0 0; padding: 0 0 0 13px; font-size: 10.5px; line-height: 1.5; color: #b91c1c; word-break: break-all; }
+.pc-issues a { color: #b91c1c; text-decoration: underline; cursor: pointer; }
+.pc-issues small { color: #9a3412; }
+.pc-card footer { display: flex; flex-wrap: wrap; gap: 5px; }
+.pc-card footer button { font-size: 11px; padding: 3px 8px; }
+.pill.pc-under { background: #dbeafe; color: #1d4ed8; }
+.pc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 2px; }
+.pc-dot.ok { background: #16a34a; } .pc-dot.under { background: #2563eb; } .pc-dot.over { background: #dc2626; }
+.pc-back a { cursor: pointer; color: var(--accent); font-size: 12.5px; }
+.pc-file em { white-space: nowrap; }
+.pc-viewbar { gap: 12px; margin-bottom: 8px; }
+.pc-viewbar a { cursor: pointer; color: var(--accent); font-size: 12.5px; }
+.se-wrap.pc-view { height: 72vh; }
+/* 설비 변경: 유입·유출 설비 상자(더블클릭하면 그 설비의 공정도로 이동), 설비 정보 창의 유량 입력, 시나리오 임시저장 줄 */
+.se-svg rect.se-refx { fill: transparent; stroke: none; cursor: pointer; }
+.se-svg rect.se-refx:hover { fill: rgba(29, 111, 216, .08); }
+/* 설비 정보 창의 들어오는·나가는 배관: 배관 한 개가 카드 한 장 */
+.se-pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.se-pcard { min-width: 0; border: 1px solid var(--line); border-left: 4px solid #2563eb; border-radius: 6px; background: #fff; padding: 6px 8px; font-size: 12px; }
+.se-pcard.out { border-left-color: #d97706; }
+.se-pcard.standby { background: #f8f9fb; }
+.se-pcard.gone { opacity: .6; }
+.se-pc-who { display: flex; gap: 6px; align-items: baseline; }
+.se-pc-who i { flex: none; font-style: normal; font-size: 10.5px; font-weight: 700; padding: 0 5px; border-radius: 8px; color: #1d4ed8; background: #dbeafe; }
+.se-pcard.out .se-pc-who i { color: #92400e; background: #fef3c7; }
+.se-pc-who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se-pc-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 5px; }
+.se-pc-mat { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.se-pc-amt { flex: none; text-align: right; }
+.se-pc-amt b { font-size: 14px; }
+.se-pc-amt s { color: var(--muted); }
+.se-pc-amt small { color: var(--muted); }
+.se-pc-edit { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+input.se-pamt { width: 84px; padding: 1px 4px; text-align: right; font-size: 12px; }
+input.se-pamt[data-fixed] { border-color: var(--accent); background: #f0f6ff; }
+.rq-scn { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+/* 시나리오 생성 · 시나리오 목록(이력) 검색과 댓글 (사용자 요구 2026-12-11) */
+.scn-top { margin: 10px 0; }
+.scn-near { margin: 10px 0 0; }
+.chip.bad { border-color: #f1b5b5; color: #b91c1c; }
+table.scn-pipes td { vertical-align: middle; }
+.scn-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 4px 0 8px; }
+.scn-tile { border: 1px solid var(--line); border-left: 4px solid #9ca3af; border-radius: 6px; background: #fff; padding: 8px 10px; }
+.scn-tile span { display: block; font-size: 11.5px; color: var(--muted); }
+.scn-tile b { display: block; font-size: 17px; margin: 2px 0; }
+.scn-tile small { font-size: 11px; color: var(--muted); }
+.scn-tile small i { font-style: normal; font-weight: 700; color: #374151; }
+.scn-tile.up { border-left-color: #dc2626; } .scn-tile.up small i { color: #dc2626; }
+.scn-tile.down { border-left-color: #2563eb; } .scn-tile.down small i { color: #2563eb; }
+.hist-find { gap: 10px; margin: 10px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #f8f9fb; }
+.hist-btns { white-space: nowrap; }
+.hist-btns button.on { background: #eef4ff; border-color: var(--accent); }
+tr.rq-cmt > td { background: #fafbfc; padding: 10px 14px; }
+.rq-cmt-item { padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.rq-cmt-item small { color: var(--muted); margin: 0 6px; }
+.rq-cmt-item p { margin: 3px 0 0; white-space: normal; word-break: break-word; }
+.rq-cmt-new { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.rq-cmt-new textarea { flex: 1; min-width: 0; font: inherit; padding: 5px 7px; border: 1px solid var(--line); border-radius: 5px; resize: vertical; }
+
+/* 설비 엑셀 올리기 · 배치 대기 목록 (사용자 요구 2026-12-16) */
+.se-up { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.se-up-list { max-height: 46vh; overflow: auto; padding-right: 4px; }
+.se-up-item { display: flex; align-items: flex-start; gap: 4px; margin: 5px 0; }
+.se-up-chip { flex: 1; min-width: 0; padding: 6px 8px; border: 1px dashed #5b3fc4; border-radius: 4px; background: rgba(250, 250, 191, .6); font-size: 12px; cursor: grab; touch-action: none; user-select: none; overflow-wrap: anywhere; }
+.se-up-chip small { display: block; margin-top: 2px; color: var(--muted); }
+.se-up-msgs { max-height: 30vh; overflow: auto; }

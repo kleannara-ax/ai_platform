@@ -49,11 +49,16 @@
 
     // 보여 줄 설비(사용자 요구 2026-12-02): 변경·추가 설비와 그 앞뒤로 달라진 배관이 닿는 설비만.
     // 더 보고 싶으면 '넓게'(depth 단계)나 설비 옆 펼침 단추로 연다.
-    var V = {}, seeds = result.nodes.map(function (n) { return n.id; }), picked = [];
-    Object.keys(info).forEach(function (id) { if ((info[id].isNew || info[id].removed || (tot[id] && tot[id].changed)) && seeds.indexOf(id) === -1) seeds.push(id); });
-    if (ui.pickNode && info[ui.pickNode]) seeds.push(ui.pickNode);
+    // 시나리오 생성(ui.scope, 사용자 요구 2026-12-11): 고른 설비만 그린다. ui.near 가 켜져 있으면 그 전단·후단 설비와 이번 변경으로 달라진 설비까지 그린다.
+    var V = {}, scoped = Array.isArray(ui.scope), seeds = scoped ? ui.scope.slice() : result.nodes.map(function (n) { return n.id; }), picked = [];
+    if (scoped && ui.near) {
+      ui.scope.forEach(function (id) { Object.keys(up[id] || {}).concat(Object.keys(down[id] || {})).forEach(function (m) { if (seeds.indexOf(m) === -1) seeds.push(m); }); });
+      result.nodes.forEach(function (n) { if (seeds.indexOf(n.id) === -1) seeds.push(n.id); });
+    }
+    if (!scoped || ui.near) Object.keys(info).forEach(function (id) { if ((info[id].isNew || info[id].removed || (tot[id] && tot[id].changed)) && seeds.indexOf(id) === -1) seeds.push(id); });
+    if (!scoped && ui.pickNode && info[ui.pickNode]) seeds.push(ui.pickNode);
     // 검색/수정으로 고른 설비는 직접 연결된 1차 전단·후단 설비까지 처음부터 보여 준다(사용자 요구 2026-12-02)
-    if (ui.pickNode && info[ui.pickNode]) Object.keys(up[ui.pickNode] || {}).concat(Object.keys(down[ui.pickNode] || {})).forEach(function (m) { if (seeds.indexOf(m) === -1) seeds.push(m); });
+    if (!scoped && ui.pickNode && info[ui.pickNode]) Object.keys(up[ui.pickNode] || {}).concat(Object.keys(down[ui.pickNode] || {})).forEach(function (m) { if (seeds.indexOf(m) === -1) seeds.push(m); });
     seeds.forEach(function (id) { if (info[id] && !V[id]) { V[id] = true; picked.push(id); } });
     var frontier = picked.slice();
     for (var d = 0; d < (ui.depth === undefined ? 1 : ui.depth); d++) {
@@ -386,7 +391,7 @@
       : '<span class="pill error">불균형 · 이번 변경으로 차이 ' + signed(diffNow - diffOld) + '</span>';
     var bad = m.ids.filter(function (id) { return m.nodes[id].unbalanced; });
     var allBad = result.nodes.filter(function (n) { return !n.removed && !n.exempt && Math.abs(n.gap) > SAME && !(n.loop && !n.isNew); });
-    var out = '<section class="block request"><h3>변경안 흐름도 <small>설비 ' + m.ids.length + '개 · 화살표 ' + m.edges.length + '개 · 달라진 배관 ' + result.all.filter(function (x) { return x.changed; }).length + '개</small> ' +
+    var out = '<section class="block request"><h3>' + (ui.title || '변경안 흐름도') + ' <small>설비 ' + m.ids.length + '개 · 화살표 ' + m.edges.length + '개 · 달라진 배관 ' + result.all.filter(function (x) { return x.changed; }).length + '개</small> ' +
       (allBad.length ? '<span class="pill error">수지 불일치 설비 ' + allBad.length + '</span>' : m.ids.length ? '<span class="pill ok">설비 수지 맞음</span>' : '') + '</h3><div class="rq-body">';
     if (!m.ids.length) {
       return out + '<p class="empty">설비나 배관을 추가하거나, 설비 정보 창의 "이 설비 중심 흐름도" 단추로 설비를 고르면 그 설비를 중심으로 흐름도가 나옵니다. 아래 ③의 설비 번호 칸에 번호를 넣어도 그 설비의 흐름도를 볼 수 있습니다.</p></div></section>';
@@ -396,7 +401,7 @@
       ' <span>하천 유입 <b>' + fmt(t.riverIn.now) + '</b> · 하천 방류 <b>' + fmt(t.riverOut.now) + '</b></span> ' +
       (Math.abs(t.riverIn.now - t.riverIn.old) > SAME || Math.abs(t.riverOut.now - t.riverOut.old) > SAME ? '<span class="pill error">하천 유입·방류량이 바뀜 · 확정 불가</span>' : '<span class="pill ok">하천 유입·방류 변동 없음</span>') +
       '<span class="spacer"></span><span>표시 범위 <button class="small" data-act="fd-depth" data-d="-1"' + (ui.depth > 0 ? '' : ' disabled') + '>− 좁게</button> ' +
-      '<b>' + (ui.depth ? '주변 ' + ui.depth + '단계까지' : '변경 설비와 앞뒤 설비만') + '</b> <button class="small" data-act="fd-depth" data-d="1"' + (ui.depth < 4 ? '' : ' disabled') + '>＋ 넓게</button>' +
+      '<b>' + (ui.depth ? '주변 ' + ui.depth + '단계까지' : ui.scope ? (ui.near ? '선택 설비와 전·후단 설비' : '선택 설비만') : '변경 설비와 앞뒤 설비만') + '</b> <button class="small" data-act="fd-depth" data-d="1"' + (ui.depth < 4 ? '' : ' disabled') + '>＋ 넓게</button>' +
       (Object.keys(ui.extra).length ? ' <button class="small" data-act="fd-reset">펼친 설비 접기</button>' : '') + '</span></div>' +
       '<div class="rq-row fd-legend"><span><i class="ln on"></i>유량이 배정된 배관</span><span><i class="ln off"></i>(필요시) · 미배정 배관</span><span><i class="dot"></i>수동 지정값</span><span><i class="ln new"></i>신규 배관</span><span><i class="ln chg"></i>수치가 바뀐 배관</span><span><i class="hl"></i>확정 설계와 달라진 설비</span>' +
       '<span><i class="sd more"></i>기존보다 많음(설비 위 빨간 글씨 = 증가량)</span><span><i class="sd less"></i>기존보다 적음</span><span><i class="ex"></i>물질수지 미계산 시설</span><span>설비 왼쪽 띠 = 입량, 오른쪽 띠 = 출량</span>' +

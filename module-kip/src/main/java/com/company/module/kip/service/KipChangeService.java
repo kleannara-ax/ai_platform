@@ -13,6 +13,10 @@ import com.company.module.kip.dto.request.KipDesignPipeSaveRequest;
 import com.company.module.kip.dto.request.KipDesignSaveRequest;
 import com.company.module.kip.dto.request.KipRequestPipeReplaceItem;
 import com.company.module.kip.dto.request.KipRequestPipeSaveRequest;
+import com.company.module.kip.dto.request.KipRequestScopeEquipmentItem;
+import com.company.module.kip.dto.response.KipRequestScopeEquipmentResponse;
+import com.company.module.kip.entity.KipRequestScopeEquipment;
+import com.company.module.kip.repository.KipRequestScopeEquipmentRepository;
 import com.company.module.kip.dto.response.KipChangeRequestDetailResponse;
 import com.company.module.kip.dto.response.KipChangeRequestResponse;
 import com.company.module.kip.dto.response.KipChangesResponse;
@@ -90,6 +94,8 @@ public class KipChangeService {
 
     public static final String DRAFT = "draft";
     public static final String CONFIRMED = "confirmed";
+    /** 임시저장한 시나리오: 저장한 뒤에는 고치지 않는 기록이다(불러오면 새 작업본이 만들어진다) */
+    public static final String SCENARIO = "scenario";
 
     private final KipChangeRequestRepository requestRepository;
     private final KipRequestEquipmentRepository equipmentRepository;
@@ -97,6 +103,7 @@ public class KipChangeService {
     private final KipRequestPipeReplaceRepository pipeReplaceRepository;
     private final KipRequestPipeSettingRepository pipeSettingRepository;
     private final KipRequestEquipmentSettingRepository equipmentSettingRepository;
+    private final KipRequestScopeEquipmentRepository scopeEquipmentRepository;
     private final KipRequestResultRowRepository resultRowRepository;
     private final KipRequestResultCheckRepository resultCheckRepository;
     private final KipDesignPipeAmountRepository designAmountRepository;
@@ -133,6 +140,7 @@ public class KipChangeService {
                     : by(pipeReplaceRepository.findByRequestPipeIdInAndDeletedYnOrderByPipeReplaceIdAsc(pipeIds, KipYn.N), KipRequestPipeReplace::getRequestPipeId);
             Map<Long, List<KipRequestPipeSetting>> pipeSettings = by(pipeSettingRepository.findByRequestIdInAndDeletedYnOrderByPipeSettingIdAsc(ids, KipYn.N), KipRequestPipeSetting::getRequestId);
             Map<Long, List<KipRequestEquipmentSetting>> equipmentSettings = by(equipmentSettingRepository.findByRequestIdInAndDeletedYnOrderByEquipmentSettingIdAsc(ids, KipYn.N), KipRequestEquipmentSetting::getRequestId);
+            Map<Long, List<KipRequestScopeEquipment>> scopeEquipment = by(scopeEquipmentRepository.findByRequestIdInAndDeletedYnOrderByScopeEquipmentIdAsc(ids, KipYn.N), KipRequestScopeEquipment::getRequestId);
             Map<Long, List<KipRequestResultRow>> resultRows = by(resultRowRepository.findByRequestIdInAndDeletedYnOrderByResultRowIdAsc(ids, KipYn.N), KipRequestResultRow::getRequestId);
             Map<Long, List<KipRequestResultCheck>> resultChecks = by(resultCheckRepository.findByRequestIdInAndDeletedYnOrderByResultCheckIdAsc(ids, KipYn.N), KipRequestResultCheck::getRequestId);
             for (KipChangeRequest r : requests) {
@@ -149,6 +157,7 @@ public class KipChangeService {
                         .pipeReplaces(myReplaces)
                         .pipeSettings(pipeSettings.getOrDefault(id, List.of()).stream().map(KipRequestPipeSettingResponse::from).toList())
                         .equipmentSettings(equipmentSettings.getOrDefault(id, List.of()).stream().map(KipRequestEquipmentSettingResponse::from).toList())
+                        .scopeEquipment(scopeEquipment.getOrDefault(id, List.of()).stream().map(KipRequestScopeEquipmentResponse::from).toList())
                         .resultRows(resultRows.getOrDefault(id, List.of()).stream().map(KipRequestResultRowResponse::from).toList())
                         .resultChecks(resultChecks.getOrDefault(id, List.of()).stream().map(KipRequestResultCheckResponse::from).toList())
                         .build());
@@ -190,12 +199,13 @@ public class KipChangeService {
 
     private KipSaveResultResponse result(KipChangeRequest r) {
         return KipSaveResultResponse.builder()
-                .requestUid(r.getRequestUid()).versionNo(r.getVersionNo()).status(r.getStatus()).designVersion(designVersion()).build();
+                .requestUid(r.getRequestUid()).versionNo(r.getVersionNo()).status(r.getStatus()).designVersion(designVersion()).scenarioNo(r.getScenarioNo()).build();
     }
 
     private KipChangeRequest upsert(String requestUid, KipChangeRequestSaveRequest request, boolean confirm, String user) {
         KipChangeRequest found = requestRepository.findFirstByRequestUidOrderByRequestIdDesc(requestUid).orElse(null);
-        String status = confirm ? CONFIRMED : DRAFT;
+        boolean scenario = !confirm && SCENARIO.equals(request.getStatus());
+        String status = confirm ? CONFIRMED : scenario ? SCENARIO : DRAFT;
         LocalDateTime confirmedAt = confirm ? LocalDateTime.now() : null;
         String confirmedBy = confirm ? user : null;
         KipChangeRequest entity;
@@ -203,7 +213,8 @@ public class KipChangeService {
             entity = requestRepository.save(KipChangeRequest.builder()
                     .requestUid(requestUid).title(request.getTitle()).status(status)
                     .autoRatioYn(request.getAutoRatioYn()).autoAskedYn(request.getAutoAskedYn())
-                    .confirmedAt(confirmedAt).confirmedBy(confirmedBy).versionNo(1L).createdBy(user).build());
+                    .confirmedAt(confirmedAt).confirmedBy(confirmedBy).versionNo(1L)
+                    .scenarioNo(scenario ? nextScenarioNo() : null).sourceUid(request.getSourceUid()).createdBy(user).build());
         } else {
             if (KipYn.Y.equals(found.getDeletedYn())) {
                 throw new EntityNotFoundException("다른 사람이 이 변경 요청을 삭제했습니다.");
@@ -211,15 +222,24 @@ public class KipChangeService {
             if (CONFIRMED.equals(found.getStatus())) {
                 throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 확정된 변경 요청입니다. 확정된 요청은 고칠 수 없습니다.");
             }
+            if (SCENARIO.equals(found.getStatus())) {
+                throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "임시저장한 시나리오는 고칠 수 없습니다. 불러와서 새 작업본으로 이어서 수정해 주세요.");
+            }
             if (!found.getVersionNo().equals(request.getVersionNo())) {
                 throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "다른 사람이 이 변경 요청을 먼저 고쳤습니다.");
             }
             found.update(requestUid, request.getTitle(), status, request.getAutoRatioYn(), request.getAutoAskedYn(),
-                    confirmedAt, confirmedBy, found.getVersionNo() + 1, user);
+                    confirmedAt, confirmedBy, found.getVersionNo() + 1, null, found.getSourceUid(), user);
             entity = found;
         }
         saveChildren(entity.getRequestId(), request, user);
         return entity;
+    }
+
+    /** 다음 시나리오 번호: 지금까지 쓴 가장 큰 번호 + 1 */
+    private int nextScenarioNo() {
+        return requestRepository.findFirstByScenarioNoIsNotNullOrderByScenarioNoDesc()
+                .map(r -> r.getScenarioNo() + 1).orElse(1);
     }
 
     private void saveChildren(Long requestId, KipChangeRequestSaveRequest request, String user) {
@@ -230,6 +250,10 @@ public class KipChangeService {
                 (e, r) -> KipAssembler.apply(e, r, user), r -> KipAssembler.toKipRequestPipeSetting(r, requestId, user), e -> e.delete(user), pipeSettingRepository);
         reconcile(equipmentSettingRepository.findByRequestIdInAndDeletedYnOrderByEquipmentSettingIdAsc(key, KipYn.N), orEmpty(request.getEquipmentSettings()),
                 (e, r) -> KipAssembler.apply(e, r, user), r -> KipAssembler.toKipRequestEquipmentSetting(r, requestId, user), e -> e.delete(user), equipmentSettingRepository);
+        reconcile(scopeEquipmentRepository.findByRequestIdInAndDeletedYnOrderByScopeEquipmentIdAsc(key, KipYn.N), orEmpty(request.getScopeEquipment()),
+                (KipRequestScopeEquipment e, KipRequestScopeEquipmentItem r) -> e.update(r.getSeqNo(), r.getPermitNo(), user),
+                r -> KipRequestScopeEquipment.builder().requestId(requestId).seqNo(r.getSeqNo()).permitNo(r.getPermitNo()).createdBy(user).build(),
+                e -> e.delete(user), scopeEquipmentRepository);
         reconcile(resultRowRepository.findByRequestIdInAndDeletedYnOrderByResultRowIdAsc(key, KipYn.N), orEmpty(request.getResultRows()),
                 (e, r) -> KipAssembler.apply(e, r, user), r -> KipAssembler.toKipRequestResultRow(r, requestId, user), e -> e.delete(user), resultRowRepository);
         reconcile(resultCheckRepository.findByRequestIdInAndDeletedYnOrderByResultCheckIdAsc(key, KipYn.N), orEmpty(request.getResultChecks()),
@@ -495,6 +519,7 @@ public class KipChangeService {
         equipmentRepository.softDeleteByRequestIdIn(key, now, user);
         pipeSettingRepository.softDeleteByRequestIdIn(key, now, user);
         equipmentSettingRepository.softDeleteByRequestIdIn(key, now, user);
+        scopeEquipmentRepository.softDeleteByRequestIdIn(key, now, user);
         resultRowRepository.softDeleteByRequestIdIn(key, now, user);
         resultCheckRepository.softDeleteByRequestIdIn(key, now, user);
         KipChangeRequest live = requestRepository.findById(found.getRequestId())

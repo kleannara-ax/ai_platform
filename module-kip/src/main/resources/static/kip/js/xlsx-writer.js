@@ -99,6 +99,12 @@
     });
   }
 
+  // 새 엑셀 파일 만들기. files: { 파일 이름: 내용(문자열) }
+  function create(files) {
+    var enc = new TextEncoder();
+    return writeZip({ list: Object.keys(files).map(function (n) { return { name: n, nameBytes: enc.encode(n), flags: 0x800, time: 0, date: 33, attr: 0 }; }) }, files);
+  }
+
   /* ================= XML 도우미 ================= */
 
   function parse(text, name) {
@@ -821,5 +827,5 @@
     }).catch(function (err) { window.alert('엑셀 파일을 만들지 못했습니다.\n\n' + (err && err.message ? err.message : err)); });
   }
 
-  KIP.xlsxWrite = { build: build, targetsFor: targetsFor, pickAndExport: pickAndExport, download: download };
+  KIP.xlsxWrite = { create: create, build: build, targetsFor: targetsFor, pickAndExport: pickAndExport, download: download };
 })(window.KIP = window.KIP || {});

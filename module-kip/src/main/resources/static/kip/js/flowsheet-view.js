@@ -9,11 +9,13 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var view = { file: 0, sheet: 0, tab: 'sheet', picked: false, onlyIssues: false, issueFilter: '' };   // picked: 시트 간 대조 탭에서 왼쪽 시트를 골랐는지
+  // tab: cards(시트 카드) · changes(설비 변경) · history(이력관리) · sheet(카드에서 들어가는 문구 상세)
+  var view = { file: 0, sheet: 0, tab: 'cards', picked: false, onlyIssues: false, issueFilter: '' };   // picked: 시트 간 대조 탭에서 왼쪽 시트를 골랐는지
   // 플랫폼 메뉴(시트 내용·시트 간 대조·변경 요청)에서 열면 주소의 tab 값에 맞는 탭으로 시작한다
   (function () {
     var t = new URLSearchParams(window.location.search || '').get('tab');
-    if (t === 'sheet' || t === 'check' || t === 'changes') view.tab = t;
+    // 예전 메뉴 주소(sheet · check)는 둘을 합친 시트 카드로 연다
+    view.tab = t === 'changes' || t === 'history' || t === 'scenario' ? t : 'cards';
   })();
   var cache = { data: null, master: null, result: null, masterKeys: null, names: null };
 
@@ -70,33 +72,50 @@
       if (!b) return;
       // 왼쪽 시트 목록은 지금 켜진 탭 안에서 움직인다(사용자 요구 2026-12-02): 시트 내용 / 그 시트의 대조 결과 / 그 시트의 설비 배치 화면
       view.file = Number(b.dataset.file); view.sheet = Number(b.dataset.sheet);
-      if (view.tab === 'check') view.picked = true;
-      else if (view.tab === 'changes') KIP.requestView.pickSheet(view.file, view.sheet);
+      if (view.tab === 'changes') KIP.requestView.pickSheet(view.file, view.sheet);
+      else if (view.tab === 'history') view.tab = 'cards';
+      if (view.tab === 'cards') view.jump = true;      // 그 시트의 카드가 보이게 옮긴다
       render();
     });
     $('sheetsTabs').addEventListener('click', function (e) {
       if (e.target.closest('[data-fold]')) { view.listOff = !view.listOff; render(); return; }
       var b = e.target.closest('[data-tab]');
       if (!b) return;
-      var wasChanges = view.tab === 'changes';
+      // 탭을 오가도 작업 중인 변경안은 그대로 둔다(시트 카드에서 수치를 보고 돌아와 이어서 고칠 수 있게)
       view.tab = b.dataset.tab;
-      // "신규"와 "수정"은 같은 변경 요청 화면이다. 둘 사이를 오갈 때는 보던 시트를 그대로 둔다
-      if (view.tab === 'changes') KIP.requestView.setEditMode(b.dataset.mode === 'edit');
-      if (!(wasChanges && view.tab === 'changes')) {
-        view.picked = false;      // 대조·변경 요청 탭은 시트를 고르기 전에는 비워 둔다
-        if (view.tab === 'changes') KIP.requestView.reset();
-      }
+      if (view.tab === 'history' && KIP.server && KIP.server.loadComments) KIP.server.loadComments();
       render();
     });
     $('sheetMain').addEventListener('change', function (e) {
       if (e.target.id === 'issueFilter') { view.issueFilter = e.target.value; renderMain(); return; }
-      if (view.tab === 'changes') KIP.requestView.onChange(e);
+      if (view.tab === 'changes' || view.tab === 'scenario') KIP.requestView.onChange(e);
+      else if (view.tab === 'history' && KIP.requestView.onHistoryChange(e)) renderMain();
     });
     $('sheetMain').addEventListener('input', function (e) {
-      if (view.tab === 'changes') KIP.requestView.onInput(e);
+      if (view.tab === 'changes' || view.tab === 'scenario' || view.tab === 'history') KIP.requestView.onInput(e);
     });
     $('sheetMain').addEventListener('click', function (e) {
-      if (view.tab === 'changes' && KIP.requestView.onClick(e)) return;
+      if ((view.tab === 'changes' || view.tab === 'scenario') && KIP.requestView.onClick(e)) return;
+      if (view.tab === 'history') {
+        var hr = KIP.requestView.onHistoryClick(e);
+        if (hr) { if (hr === 'changes' || hr === 'scenario') view.tab = hr; render(); return; }
+      }
+      var cf = e.target.closest('[data-card-filter]');
+      if (cf) { view.onlyIssues = !view.onlyIssues; render(); return; }
+      var tg = e.target.closest('[data-tab-go]');
+      if (tg) { view.tab = tg.dataset.tabGo; view.jump = true; render(); return; }
+      // 카드의 불일치 항목: 그 설비가 있는 공정도로 가서 바로 고친다
+      var cg = e.target.closest('[data-card-go]');
+      if (cg) { view.tab = 'changes'; KIP.requestView.showEquipment(cg.dataset.cardGo); render(); return; }
+      var dz = e.target.closest('[data-dz]');
+      if (dz) { view.zoom = Math.max(0.4, Math.min(1.4, Math.round(((view.zoom || 1) + Number(dz.dataset.dz)) * 10) / 10)); render(); return; }
+      var cs = e.target.closest('[data-card-sheet]');
+      if (cs) {
+        var cp = cs.dataset.cardSheet.split(':');
+        view.file = Number(cp[0]); view.sheet = Number(cp[1]); view.tab = cs.dataset.to === 'sheet' || cs.dataset.to === 'diagram' ? cs.dataset.to : 'changes';
+        if (view.tab === 'changes') KIP.requestView.pickSheet(view.file, view.sheet);
+        render(); return;
+      }
       var go = e.target.closest('[data-goto]');
       if (!go) return;
       var parts = go.dataset.goto.split(':');
@@ -165,17 +184,17 @@
     document.querySelector('.sheets-body').classList.toggle('list-off', !!view.listOff);
     $('sheetsTabs').innerHTML =
       '<button data-fold="list" class="fold-btn" title="왼쪽 공정·시트 목록을 ' + (view.listOff ? '폅니다' : '왼쪽 끝으로 접습니다') + '">' + (view.listOff ? '▸ 목록' : '◂ 목록') + '</button>' +
-      '<button data-tab="sheet" class="' + (view.tab === 'sheet' ? 'on' : '') + '">시트 내용</button>' +
-      '<button data-tab="check" class="' + (view.tab === 'check' ? 'on' : '') + '">시트 간 대조 <small>확인 필요 ' + n(issues) + '</small></button>' +
-      '<button data-tab="changes" data-mode="new" class="' + (view.tab === 'changes' && !KIP.requestView.editMode() ? 'on' : '') + '" title="변경 요청: 시트에 신규 설비·배관을 추가합니다">신규 <small>' + KIP.requestView.count() + '</small></button>' +
-      '<button data-tab="changes" data-mode="edit" class="' + (view.tab === 'changes' && KIP.requestView.editMode() ? 'on' : '') + '" title="변경 요청: 왼쪽에서 공정·시트를 고르고 설비를 한 번 누르면 설비 정보가 열려 고칠 수 있습니다">수정</button>';
+      '<button data-tab="cards" class="' + (view.tab === 'cards' || view.tab === 'sheet' || view.tab === 'diagram' ? 'on' : '') + '" title="공정(시트)별 물질수지 현황과 시트 간 유량 불일치">시트 카드 <small>확인 필요 ' + n(issues) + '</small></button>' +
+      '<button data-tab="changes" class="' + (view.tab === 'changes' ? 'on' : '') + '" title="신규 설비·배관 추가, 기존 설비 정보 수정, 배관 유량 변경을 한 화면에서 합니다">설비 변경 <small>' + KIP.requestView.count() + '</small></button>' +
+      '<button data-tab="scenario" class="' + (view.tab === 'scenario' ? 'on' : '') + '" title="설비를 골라 그 설비들 사이의 경로와 유량을 고치고 물질수지 변동을 확인합니다">시나리오 생성</button>' +
+      '<button data-tab="history" class="' + (view.tab === 'history' ? 'on' : '') + '" title="임시저장한 시나리오와 확정한 변경">이력관리</button>';
   }
 
   function renderList() {
     var d = data(), esc = KIP.util.esc, box = $('sheetList');
     if (!d) { box.innerHTML = ''; return; }
     var st = analysis().result.status;
-    var sel = view.tab === 'sheet' ? view : view.tab === 'check' ? (view.picked ? view : null) : KIP.requestView.selected();
+    var sel = view.tab === 'sheet' || view.tab === 'cards' || view.tab === 'diagram' ? view : view.tab === 'changes' ? KIP.requestView.selected() : null;
     box.innerHTML = d.files.map(function (f, fi) {
       var hiddenNote = f.hiddenSheets && f.hiddenSheets.length
         ? '<small title="' + esc(f.hiddenSheets.join(', ')) + '">숨김 시트 ' + f.hiddenSheets.length + '개 제외</small>' : '';
@@ -268,12 +287,18 @@
       return;
     }
     // 같은 화면을 다시 그릴 때(신규 설비 저장 등)는 보던 위치를 유지한다
-    var key = view.tab + ':' + view.file + ':' + view.sheet, keep = box.dataset.key === key ? box.scrollTop : 0;
+    var key = view.tab === 'cards' || view.tab === 'history' || view.tab === 'scenario' ? view.tab : view.tab + ':' + view.file + ':' + view.sheet, keep = box.dataset.key === key ? box.scrollTop : 0;
     rd = designOverlay();
-    box.innerHTML = view.tab === 'check' ? checkHtml(d) : view.tab === 'changes' ? KIP.requestView.html() : sheetHtml(d);
+    KIP.requestView.setMode(view.tab === 'scenario' ? 'scenario' : '');
+    box.innerHTML = view.tab === 'cards' ? cardsHtml(d) : view.tab === 'diagram' ? diagramHtml(d) : view.tab === 'history' ? KIP.requestView.historyHtml() : view.tab === 'changes' || view.tab === 'scenario' ? KIP.requestView.html() : sheetHtml(d);
     box.dataset.key = key;
     box.scrollTop = keep;
-    if (view.tab === 'changes') KIP.requestView.afterRender(box);
+    if (view.tab === 'cards' && view.jump) {
+      var cardEl = document.getElementById('pc-' + view.file + '-' + view.sheet);
+      if (cardEl) { box.scrollTop += cardEl.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; cardEl.classList.add('hit'); }
+    }
+    view.jump = false;
+    if (view.tab === 'changes' || view.tab === 'scenario') KIP.requestView.afterRender(box);
   }
 
   function sheetHtml(d) {
@@ -281,7 +306,7 @@
     var f = d.files[view.file] || d.files[0], s = f.sheets[view.sheet] || f.sheets[0];
     var fi = d.files.indexOf(f), si = f.sheets.indexOf(s);
     var newHere = changes().design.equipment.filter(function (e) { return e.sheetName === s.name; });
-    var html = '<h2>' + esc(s.name) + ' <small>' + esc(f.fileName) + '</small></h2>' +
+    var html = '<p class="pc-back"><a data-tab-go="cards">← 시트 카드로</a></p><h2>' + esc(s.name) + ' <small>' + esc(f.fileName) + '</small></h2>' +
       (newHere.length ? '<p class="msg info">확정된 신규 설비: ' + newHere.map(function (e) { return '<b>' + esc(e.id) + '</b> ' + esc(e.name); }).join(', ') + ' (변경 요청 탭에서 확인)</p>' : '') +
       '<p class="note">설비 블록 ' + s.blocks.length + '개 · 유량 문구 ' + s.flows.length + '개 · 화살표 ' + s.arrows + '개' +
       (s.hidden ? ' · <b>엑셀에서 숨겨진 시트</b>(시트 간 대조에서 제외)' : '') + '</p>';
@@ -344,6 +369,137 @@
         '<table>' + FLOW_HEAD + '<tbody>' + loose.map(function (fl) { return flowRow(fl, fi + ':' + si + ':' + fl.cell, a); }).join('') + '</tbody></table></section>';
     }
     return html;
+  }
+
+  /* ---------- 시트 카드 (사용자 요구 2026-12-10) ----------
+   * "시트 내용"과 "시트 간 대조"를 합친 화면. 시트 한 장이 카드 한 장이다.
+   *   총유입 = 그 시트 밖(다른 시트·외부)에서 시트 안 설비로 들어오는 배관의 합, 총유출 = 시트 안 설비에서 밖으로 나가는 배관의 합.
+   *   시트 안 설비끼리 오가는 배관은 넣지 않는다(시트 경계 기준, 사용자 결정). 수치는 확정 설계 기준이고, 작업 중인 변경안이 있으면 그 계산 결과를 쓴다.
+   *   Bar: 총유입을 기준(100%)으로 두고 총유출이 얼마나 찼는지 그린다. 일치 = 초록, 부족 = 파랑, 초과 = 빨강.
+   */
+  // 카드의 "공정도": 그 시트를 엑셀 배치 그대로 보기만 한다(사용자 요구 2026-12-10). 확정 설계 기준이고 여기서는 고치지 않는다
+  function diagramHtml(d) {
+    var esc = KIP.util.esc, f = d.files[view.file] || d.files[0], s = f.sheets[view.sheet] || f.sheets[0], k = d.files.indexOf(f) + ':' + f.sheets.indexOf(s);
+    var scene = KIP.sheetEditor.exportScene(f.fileName, s.name), z = view.zoom || 1;
+    return '<p class="pc-back"><a data-tab-go="cards">← 시트 카드로</a></p>' +
+      '<h2>' + esc(s.name) + ' <small>' + esc(f.fileName.replace(/\.xlsx$/i, '')) + ' · 공정도 보기</small></h2>' +
+      '<div class="rq-row pc-viewbar"><span class="note">확정 설계 기준의 공정도입니다. 이 화면에서는 보기만 합니다.</span><span class="spacer"></span>' +
+      '<a data-card-sheet="' + k + '" data-to="sheet">문구 상세</a><a data-card-sheet="' + k + '" data-to="changes">설비 변경에서 고치기</a>' +
+      '<span>크기 <button class="small" data-dz="-0.1">−</button> <b>' + Math.round(z * 100) + '%</b> <button class="small" data-dz="0.1">＋</button></span></div>' +
+      (scene ? '<div class="se-wrap pc-view"><div class="se-inner">' + KIP.sheetEditor.svgHtml(scene, z) + '</div></div>'
+        : '<p class="empty">이 시트의 배치를 아직 불러오지 못했거나 표준 양식이 아니어서 공정도를 그릴 수 없습니다. 잠시 뒤 다시 열어 보세요.</p>');
+  }
+
+  var CARD_TOL = 0.0051, BAR_MAX = 1.5;      // BAR_MAX: 막대 끝이 기준의 150%
+  var LINE_TIP = { '외부 유입': '이 시트 밖(다른 시트·외부)에서 들어온 양', '외부 유출': '이 시트 밖으로 나간 양', '공정 안 순환': '이 시트 안 설비끼리 오가는 양', '공정 차이': '외부 유입 − 외부 유출' };
+  function cardData(d) {
+    var p = KIP.app.state.project, b = KIP.redistribute.base(p), req = KIP.requestView.currentRequest(), draft = req && req.status === 'draft' ? req : null;
+    var result = draft ? KIP.redistribute.compute(b, draft) : null, idx = KIP.equipEdit.index(draft), byName = {}, cards = {}, files = {};
+    d.files.forEach(function (f, fi) { f.sheets.forEach(function (s, si) { if (byName[s.name] === undefined) byName[s.name] = fi + ':' + si; }); });
+    function sheetKey(id) { var e = id && idx[id]; return !e ? '' : e.fi >= 0 ? e.fi + ':' + e.si : (byName[e.sheet] || ''); }
+    function card(k) { return cards[k] = cards[k] || { 'in': 0, out: 0, loop: 0, nodes: {}, links: {} }; }
+    function node(k, id) { var c = card(k); return c.nodes[id] = c.nodes[id] || { 'in': 0, out: 0, links: {} }; }
+    var exempt = result ? result.exempt || {} : (p.changes.design.noBalance || {});
+    var list = result ? result.all.map(function (x) { return { p: x.p, amount: x.removed ? 0 : x.now }; }) : b.pipes.map(function (x) { return { p: x, amount: x.amount }; });
+    list.forEach(function (x) {
+      var v = x.amount === null || x.amount === undefined ? 0 : x.amount, pp = x.p, to = pp.to || (pp.toIds && pp.toIds[0]) || '';
+      var sf = sheetKey(pp.from), st = sheetKey(to);
+      // 엑셀 파일별 합계도 같은 기준: 그 파일 밖(다른 파일·외부)에서 들어오는 양과 밖으로 나가는 양
+      var ff = sf ? sf.split(':')[0] : '', ft = st ? st.split(':')[0] : '';
+      if (ff !== ft) {
+        if (ff) (files[ff] = files[ff] || { 'in': 0, out: 0, loop: 0 }).out += v;
+        if (ft) (files[ft] = files[ft] || { 'in': 0, out: 0, loop: 0 })['in'] += v;
+      } else if (ff) (files[ff] = files[ff] || { 'in': 0, out: 0, loop: 0 }).loop += v;      // 파일 안에서 도는 양
+      if (sf && sf === st) card(sf).loop += v;      // 시트 안 설비끼리 오가는 양
+      if (sf && sf !== st) card(sf).out += v;
+      if (st && st !== sf) card(st)['in'] += v;
+      if (sf) { var nf = node(sf, pp.from); nf.out += v; if (st && st !== sf) nf.links[st] = true; }
+      if (st) { var nt = node(st, to); nt['in'] += v; if (sf && sf !== st) nt.links[sf] = true; }
+    });
+    return { cards: cards, files: files, draft: draft, idx: idx, exempt: exempt };
+  }
+  function cardsHtml(d) {
+    var esc = KIP.util.esc, a = analysis(), data = cardData(d), r3 = function (v) { return Math.round(v * 1000) / 1000; };
+    var names = {}, total = { all: 0, ok: 0, under: 0, over: 0, cross: 0 }, body = '';
+    d.files.forEach(function (f, fi) { f.sheets.forEach(function (s, si) { names[fi + ':' + si] = s.name; }); });
+    d.files.forEach(function (f, fi) {
+      var part = '', fs = { sheets: 0, bad: 0, eq: 0 };
+      f.sheets.forEach(function (s, si) {
+        var k = fi + ':' + si, c = data.cards[k] || { 'in': 0, out: 0, loop: 0, nodes: {} }, tin = r3(c['in']), tout = r3(c.out), diff = r3(tout - tin);
+        var state = !tin && !tout ? 'none' : Math.abs(diff) <= CARD_TOL ? 'ok' : diff < 0 ? 'under' : 'over';
+        // 시트 간 대조: 이 시트의 문구 중 상대 시트와 수치가 다른 것(유량 불일치)과 그 밖의 확인 필요
+        var cross = [], other = 0;
+        s.flows.forEach(function (fl) {
+          var x = a.result.status[k + ':' + fl.cell];
+          if (!x || x.status === 'match') return;
+          if (x.status === 'amount') cross.push({ fl: fl, x: x }); else other++;
+        });
+        // 설비별 수지: 들어오는 양과 나가는 양이 모두 있는데 서로 다른 설비
+        var bad = Object.keys(c.nodes).filter(function (id) {
+          var nd = c.nodes[id];
+          return !data.exempt[id] && nd['in'] > 0 && nd.out > 0 && Math.abs(nd['in'] - nd.out) > CARD_TOL;
+        }).map(function (id) { var nd = c.nodes[id]; return { id: id, gap: r3(nd['in'] - nd.out), links: Object.keys(nd.links) }; })
+          .sort(function (x, y) { return Math.abs(y.gap) - Math.abs(x.gap); });
+        total.all++; if (state === 'ok' || state === 'none') total.ok++; else total[state]++; if (cross.length) total.cross++;
+        fs.sheets++; fs.eq += s.blocks.length; if (state === 'under' || state === 'over' || cross.length || bad.length) fs.bad++;
+        if (view.onlyIssues && (state === 'ok' || state === 'none') && !cross.length && !bad.length) return;
+        var ratio = tin > 0 ? tout / tin : tout > 0 ? BAR_MAX : 1, pct = tin > 0 ? Math.round(ratio * 1000) / 10 : null;
+        var fill = Math.max(state === 'none' ? 0 : 1.5, Math.min(ratio, BAR_MAX) / BAR_MAX * 100);
+        var pill = state === 'ok' ? '<span class="pill ok">일치</span>' : state === 'under' ? '<span class="pill pc-under">부족</span>' : state === 'over' ? '<span class="pill error">초과</span>' : '<span class="pill">유량 없음</span>';
+        var issues = '';
+        if (state === 'under' || state === 'over') issues += '<li>' + (state === 'over' ? '초과' : '부족') + ' 유량 <b>' + fmtAmount(Math.abs(diff)) + '</b> 톤/일 — 시트로 들어오는 양 ' + fmtAmount(tin) + ', 나가는 양 ' + fmtAmount(tout) + '</li>';
+        bad.slice(0, 4).forEach(function (n) {
+          var e = data.idx[n.id] || {};
+          issues += '<li><a data-card-go="' + esc(n.id) + '" title="이 설비가 있는 공정도로 가서 고칩니다"><b>' + esc(n.id) + '</b> ' + esc(e.name || a.names[n.id] || '') + '</a> — 유입이 유출보다 ' + (n.gap > 0 ? fmtAmount(n.gap) + ' 많음' : fmtAmount(-n.gap) + ' 적음') +
+            (n.links.length ? ' <small>· 연결 공정: ' + esc(n.links.slice(0, 3).map(function (x) { return names[x] || ''; }).filter(Boolean).join(', ')) + (n.links.length > 3 ? ' 외' : '') + '</small>' : '') + '</li>';
+        });
+        if (bad.length > 4) issues += '<li>설비 수지 불일치 외 ' + (bad.length - 4) + '건</li>';
+        cross.slice(0, 4).forEach(function (q) {
+          var fl = q.fl, o = q.x.others[0];
+          issues += '<li>시트 간 유량 불일치: ' + (fl.owner ? '<a data-card-go="' + esc(fl.owner) + '" title="이 설비가 있는 공정도로 가서 고칩니다"><b>' + esc(fl.owner) + '</b></a> ' : '') +
+            '<span class="cellref">' + esc(fl.cell) + '</span> ' + esc(fl.text) + (o ? ' ↔ ' + esc(o.sheet) + ' <span class="cellref">' + esc(o.cell) + '</span> ' + esc(o.text) : '') + '</li>';
+        });
+        if (cross.length > 4) issues += '<li>시트 간 유량 불일치 외 ' + (cross.length - 4) + '건</li>';
+        // 카드 디자인(사용자 요구 2026-12-10, 참고 화면대로): 번호 · 이름 칸 · 막대 · 설비 집계 · 유량 네 줄 · 상태 줄 · 단추
+        var issueCount = (state === 'under' || state === 'over' ? 1 : 0) + bad.length + cross.length;
+        var nm = String(s.name).match(/^(.*?)\s*\((.+)\)\s*$/), code = nm ? nm[1] : s.name, label = nm ? nm[2] : '';
+        var both = 0, gapSum = 0;
+        Object.keys(c.nodes).forEach(function (id) { var nd = c.nodes[id]; if (nd['in'] > 0 && nd.out > 0) both++; });
+        bad.forEach(function (n) { gapSum += Math.abs(n.gap); });
+        var okCount = Math.max(0, both - bad.length), d2 = r3(tin - tout);
+        var good = state !== 'under' && state !== 'over' && !bad.length && !cross.length;
+        var statusText = good ? (state === 'none' ? '외부 출입 유량 없음' : '외부 출입 맞음') + ' · 시트 간 유량 일치' + (other ? ' · 그 밖의 확인 ' + other + '건' : '')
+          : [state === 'under' ? '유출 부족 ' + fmtAmount(Math.abs(diff)) : state === 'over' ? '유출 초과 ' + fmtAmount(Math.abs(diff)) : '',
+            bad.length ? '설비 수지 불일치 ' + bad.length + '곳' : '', cross.length ? '시트 간 유량 불일치 ' + cross.length + '건' : '', other ? '그 밖의 확인 ' + other + '건' : ''].filter(Boolean).join(' · ');
+        function line(t, v, cls) { return '<dt title="' + LINE_TIP[t] + '">' + t + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</dd>'; }
+        part += '<article class="pc-card ' + state + (good ? ' pc-good' : ' pc-bad') + '" id="pc-' + fi + '-' + si + '">' +
+          '<header><b title="' + esc(s.name) + '">' + esc(code) + '</b></header>' +
+          '<div class="pc-name" title="' + esc(label || s.name) + '">' + esc(label || ' ') + '</div>' +
+          '<div class="pc-bar" title="기준 100% = 외부에서 들어온 양 ' + fmtAmount(tin) + ' 톤/일 · 외부로 나간 양 ' + fmtAmount(tout) + ' 톤/일' + (pct === null ? '' : ' (' + pct + '%)') + '"><i class="fill" style="width:' + fill.toFixed(2) + '%"></i><i class="base" style="left:' + (100 / BAR_MAX).toFixed(2) + '%"></i></div>' +
+          '<p class="pc-stat">설비 <b>' + s.blocks.length + '</b> <span>일치 <b>' + okCount + '</b></span> <span>불일치 <b>' + bad.length + '</b></span> <span>시트 간 <b>' + cross.length + '</b></span></p>' +
+          '<p class="pc-stat">차이 합계(절대값) <b>' + fmtAmount(r3(gapSum)) + '</b></p>' +
+          '<dl class="pc-nums">' + line('외부 유입', fmtAmount(tin)) + line('외부 유출', fmtAmount(tout)) + line('공정 안 순환', fmtAmount(r3(c.loop || 0))) +
+          line('공정 차이', (d2 > 0 ? '+' : '') + fmtAmount(d2), state === 'over' ? 'over' : state === 'under' ? 'under' : 'ok') + '</dl>' +
+          '<p class="pc-status">' + esc(statusText) + '</p>' +
+          (issues ? '<details class="pc-more"><summary>불일치 자세히 <small>' + issueCount + '건</small></summary><ul class="pc-issues">' + issues + '</ul></details>' : '') +
+          '<footer><button class="small" data-card-sheet="' + k + '" data-to="sheet">설비 목록</button><button class="small" data-card-sheet="' + k + '" data-to="diagram">공정도</button></footer></article>';
+      });
+      var ft2 = data.files[fi] || { 'in': 0, out: 0, loop: 0 }, fin = r3(ft2['in']), fout = r3(ft2.out), fd2 = r3(fin - fout), fok = Math.abs(fd2) <= CARD_TOL;
+      var fname = f.fileName.replace(/\.xlsx$/i, ''), fm = fname.match(/^(\S+)\s+(.*)$/);
+      if (part) body += '<section class="pc-group"><div class="pc-file"><b>' + esc(fm ? fm[1] : fname) + '</b>' + (fm ? '<span class="pc-name" title="' + esc(fm[2]) + '">' + esc(fm[2]) + '</span>' : '') +
+        '<em>시트 ' + fs.sheets + ' · 설비 ' + fs.eq + ' · 불일치 시트 <b class="' + (fs.bad ? 'over' : '') + '">' + fs.bad + '</b> · 차이 합계 <b class="' + (fok ? '' : fd2 > 0 ? 'under' : 'over') + '">' + (fd2 > 0 ? '+' : '') + fmtAmount(fd2) + '</b></em></div>' +
+        '<div class="pc-sum' + (fok && !fs.bad ? ' good' : '') + '" title="이 엑셀 파일 밖(다른 파일·외부)에서 들어오는 양과 밖으로 나가는 양입니다. 파일 안 시트끼리 오가는 양은 순환으로 따로 셉니다">' +
+        '<span>파일 외부 유입 <b>' + fmtAmount(fin) + '</b></span><span>외부 유출 <b>' + fmtAmount(fout) + '</b></span><span>파일 안 순환 <b>' + fmtAmount(r3(ft2.loop || 0)) + '</b></span><span>공정 차이 <b>' + (fd2 > 0 ? '+' : '') + fmtAmount(fd2) + '</b></span>' +
+        '<i>' + (fok ? '외부 출입 맞음' : fd2 > 0 ? '외부 유출이 유입보다 ' + fmtAmount(fd2) + ' 적음' : '외부 유출이 유입보다 ' + fmtAmount(-fd2) + ' 많음') + (fs.bad ? ' · 불일치가 있는 시트 ' + fs.bad + '장' : ' · 모든 시트 일치') + ' · 톤/일</i></div>' +
+        '<div class="pc-grid">' + part + '</div></section>';
+    });
+    return '<h2>시트 카드 <small>공정(시트)별 물질수지 현황과 시트 간 유량 불일치</small></h2>' +
+      '<p class="note">카드 한 장이 엑셀 시트 한 장입니다. <b>총유입</b>은 그 시트 밖(다른 시트·외부)에서 들어오는 양, <b>총유출</b>은 밖으로 나가는 양의 합이고, 시트 안 설비끼리 오가는 양은 넣지 않습니다. ' +
+      '막대는 총유입을 기준(100%)으로 총유출이 얼마나 되는지 보여 줍니다. 수치는 확정 설계 기준이며 (필요시) 배관은 0으로 셉니다.</p>' +
+      (data.draft ? '<p class="msg info">작업 중인 변경안 <b>' + esc(data.draft.title || '(제목 없음)') + '</b>의 계산 결과를 반영한 수치입니다. 설비 변경 화면에서 유량을 고치면 여기 수치도 바뀝니다.</p>' : '') +
+      '<p class="sums">전체 <b>' + total.all + '</b>장 — <span class="pc-dot ok"></span>일치 <b>' + total.ok + '</b> · <span class="pc-dot under"></span>부족 <b>' + total.under + '</b> · <span class="pc-dot over"></span>초과 <b>' + total.over + '</b> · 시트 간 유량 불일치가 있는 시트 <b>' + total.cross + '</b>' +
+      ' &nbsp; <label class="chk"><input type="checkbox" data-card-filter="1"' + (view.onlyIssues ? ' checked' : '') + '> 불일치가 있는 카드만</label></p>' +
+      (body || '<p class="empty">해당하는 카드가 없습니다.</p>');
   }
 
   function checkHtml(d) {

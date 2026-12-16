@@ -9,7 +9,7 @@
 - 화면: `/kip/index.html` (정적 HTML/JS, 플랫폼 SPA 안에서 iframe 으로 로드)
 - API: `/kip-api/**`
 - 패키지: `com.company.module.kip`
-- DB: 플랫폼과 같은 DB(`platform_db`)의 `kip_*` 테이블 29개
+- DB: 플랫폼과 같은 DB(`platform_db`)의 `kip_*` 테이블 31개
 
 엑셀 해석과 물질수지 계산은 화면(브라우저)이 한다. 서버는 저장·조회·동시 수정 확인만 맡는다.
 
@@ -51,14 +51,16 @@
 | `kip_sheet_ref_box` | 13 | 시트 유입원·유출처 상자 자리 |
 | `kip_master_import` | 12 | 설비 마스터 엑셀 불러오기 기록 |
 | `kip_master_equipment` | 48 | 설비 마스터 |
-| `kip_change_request` | 16 | 변경 요청 |
-| `kip_request_equipment` | 30 | 변경 요청의 신규 설비 |
-| `kip_request_pipe` | 25 | 변경 요청의 신규 배관 |
+| `kip_change_request` | 18 | 변경 요청(작업 중 · 임시저장한 시나리오 · 확정) |
+| `kip_request_equipment` | 31 | 변경 요청의 신규 설비 |
+| `kip_request_pipe` | 26 | 변경 요청의 신규 배관 |
 | `kip_request_pipe_replace` | 12 | 신규 배관이 대체하는 기존 배관 |
 | `kip_request_pipe_setting` | 12 | 변경 요청의 기존 배관 설정 |
 | `kip_request_equipment_setting` | 22 | 변경 요청의 기존 설비 설정 |
 | `kip_request_result_row` | 16 | 변경 요청 확정 결과(배관) |
 | `kip_request_result_check` | 11 | 변경 요청 확정 결과(확인 항목) |
+| `kip_request_scope_equipment` | 11 | 시나리오에서 고른 설비 |
+| `kip_request_comment` | 10 | 시나리오·확정 이력의 댓글 |
 | `kip_design_pipe_amount` | 12 | 확정 설계의 배관 유량 |
 | `kip_design_pipe` | 24 | 확정 설계의 신규 배관 |
 | `kip_design_equipment` | 29 | 확정 설계의 신규 설비 |
@@ -266,12 +268,14 @@
 | 변경 요청 | kip_change_request | REQUEST_ID | BIGINT | N | 변경 요청 ID | (PK) |
 |  |  | REQUEST_UID | VARCHAR(40) | N | 화면에서 만든 고유 번호 | 화면에서 만든 고유 번호 |
 |  |  | TITLE | VARCHAR(200) | N | 제목 | 제목 |
-|  |  | STATUS | VARCHAR(20) | N | 상태(draft/confirmed) | 상태(draft/confirmed) |
+|  |  | STATUS | VARCHAR(20) | N | 상태(draft/scenario/confirmed) | 상태(draft/scenario/confirmed) |
 |  |  | AUTO_RATIO_YN | CHAR(1) | N | 비율별 분배 사용 여부 | 비율별 분배 사용 여부 |
 |  |  | AUTO_ASKED_YN | CHAR(1) | N | 비율별 분배 동의 여부 | 비율별 분배 동의 여부 |
 |  |  | CONFIRMED_AT | DATETIME | Y | 확정 일시 | 확정 일시 |
 |  |  | CONFIRMED_BY | VARCHAR(50) | Y | 확정한 사용자 로그인 ID | 확정한 사용자 로그인 ID |
 |  |  | VERSION_NO | BIGINT | N | 저장 횟수(동시 수정 덮어쓰기 방지) | 저장 횟수(동시 수정 덮어쓰기 방지) |
+|  |  | SCENARIO_NO | INT | Y | 시나리오 번호(임시저장한 시나리오에만) | 시나리오 번호(서버가 1부터 차례로 매긴다) |
+|  |  | SOURCE_UID | VARCHAR(40) | Y | 어느 요청에서 나왔는지(REQUEST_UID) | 임시저장이면 작업하던 요청, 불러온 작업본이면 불러온 시나리오 |
 | 변경 요청의 신규 설비 | kip_request_equipment | REQUEST_EQUIPMENT_ID | BIGINT | N | 신규 설비 ID | (PK) |
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
@@ -295,6 +299,7 @@
 |  |  | NOISE_CODE | VARCHAR(30) | Y | 소음진동 번호 | 소음진동 번호 |
 |  |  | AIR_CODE | VARCHAR(30) | Y | 대기 번호 | 대기 번호 |
 |  |  | WW_YN | CHAR(1) | N | 폐수 배출 여부 | Y: 폐수 칸을 그린다, N: 폐수를 배출하지 않는 설비. 기본 Y |
+|  |  | WAITING_YN | CHAR(1) | N | 배치 대기 여부 | 배치 대기 여부 (Y: 엑셀로 올렸지만 아직 시트에 놓지 않음) |
 | 변경 요청의 신규 배관 | kip_request_pipe | REQUEST_PIPE_ID | BIGINT | N | 신규 배관 ID | (PK) |
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
@@ -313,6 +318,7 @@
 |  |  | BOX_TEXT_SHEET | VARCHAR(100) | Y | 상자 글자 시트명 | 상자 글자 시트명 |
 |  |  | BOX_TEXT_ITEM_NO | VARCHAR(100) | Y | 상자 글자 인허가 번호 | 상자 글자 인허가 번호 |
 |  |  | BOX_TEXT_PURPOSE | VARCHAR(200) | Y | 상자 글자 설비 목적 | 상자 글자 설비 목적 |
+|  |  | WAITING_YN | CHAR(1) | N | 배치 대기 여부 | 배치 대기 여부 (Y: 엑셀로 올렸지만 아직 시트에 놓지 않음) |
 | 신규 배관이 대체하는 기존 배관 | kip_request_pipe_replace | PIPE_REPLACE_ID | BIGINT | N | 대체 ID | (PK) |
 |  |  | REQUEST_PIPE_ID | BIGINT | N | 신규 배관 ID | (부모 ID) |
 |  |  | TARGET_PIPE_KEY | VARCHAR(150) | N | 기존 배관 열쇠 | 기존 배관 열쇠 |
@@ -351,6 +357,13 @@
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
 |  |  | CHECK_TEXT | VARCHAR(1000) | N | 확인 항목 글자 | 확인 항목 글자 |
+| 시나리오에서 고른 설비 | kip_request_scope_equipment | SCOPE_EQUIPMENT_ID | BIGINT | N | 선택 설비 ID | (PK) |
+|  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
+|  |  | SEQ_NO | INT | N | 순서 | 순서 |
+|  |  | PERMIT_NO | VARCHAR(30) | N | 설비 번호 | 설비 번호 |
+| 시나리오·확정 이력의 댓글 | kip_request_comment | COMMENT_ID | BIGINT | N | 댓글 ID | (PK) |
+|  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
+|  |  | COMMENT_TEXT | VARCHAR(1000) | N | 댓글 내용 | 댓글 내용 |
 | 확정 설계의 배관 유량 | kip_design_pipe_amount | DESIGN_AMOUNT_ID | BIGINT | N | 확정 유량 ID | (PK) |
 |  |  | PIPE_KEY | VARCHAR(150) | N | 배관 열쇠 | 배관 열쇠 |
 |  |  | AMOUNT | DECIMAL(18,6) | Y | 확정 유량 | 확정 유량 |
@@ -463,7 +476,7 @@ core 에 권한 코드(`hasAuthority`) 체계가 아직 쓰이지 않아 다른 
 
 | 순서 | 파일 | 설명 |
 |---|---|---|
-| 1 | `01_schema.sql` | `kip_*` 테이블 29개. 여러 번 실행해도 된다. 나중에 더한 컬럼도 이 파일 끝에 있어, 예전 판을 실행한 DB 는 이 파일을 다시 실행하면 빠진 컬럼만 채워진다 |
+| 1 | `01_schema.sql` | `kip_*` 테이블 31개. 여러 번 실행해도 된다. 나중에 더한 컬럼도 이 파일 끝에 있어, 예전 판을 실행한 DB 는 이 파일을 다시 실행하면 빠진 컬럼만 채워진다 |
 | 2 | `02_seed_data.sql` | 넣는 데이터 없음(안내만 있다). 실행하지 않아도 된다 |
 | 3 | `03_menu.sql` | 플랫폼 메뉴 4개(그룹 1 + 세부 3)와 관리자 노출. 여러 번 실행해도 된다 |
 
@@ -572,5 +585,5 @@ implementation project(':module-kip')
 | 32 | 금지 식별자 없음 (table_name, column_name, attr_value, data_json, field1, tb_table) | 통과 |  |
 
 - 실제 생성된 CREATE TABLE: 위 "생성 테이블 목록"의 29개
-- 총 업무 테이블 수: 29
+- 총 업무 테이블 수: 31
 - 4-1 매핑표와 DDL 컬럼 일치 여부: 일치 (같은 정의에서 생성)

@@ -34,7 +34,7 @@ public class KipChangeRequest extends KipBaseEntity {
     @Column(name = "TITLE", nullable = false, length = 200)
     private String title;
 
-    /** 상태(draft/confirmed) */
+    /** 상태(draft/scenario/confirmed) */
     @Column(name = "STATUS", nullable = false, length = 20)
     private String status;
 
@@ -57,9 +57,15 @@ public class KipChangeRequest extends KipBaseEntity {
     /** 저장 횟수(동시 수정 덮어쓰기 방지) */
     @Column(name = "VERSION_NO", nullable = false)
     private Long versionNo;
+    /** 시나리오 번호(임시저장한 시나리오에만 있다. 1부터 차례로 매긴다) */
+    @Column(name = "SCENARIO_NO")
+    private Integer scenarioNo;
+    /** 어느 요청에서 나왔는지(임시저장이면 작업하던 요청, 불러온 작업본이면 불러온 시나리오의 고유 번호) */
+    @Column(name = "SOURCE_UID", length = 40)
+    private String sourceUid;
 
     @Builder
-    private KipChangeRequest(String requestUid, String title, String status, String autoRatioYn, String autoAskedYn, LocalDateTime confirmedAt, String confirmedBy, Long versionNo, String createdBy) {
+    private KipChangeRequest(String requestUid, String title, String status, String autoRatioYn, String autoAskedYn, LocalDateTime confirmedAt, String confirmedBy, Long versionNo, Integer scenarioNo, String sourceUid, String createdBy) {
         this.requestUid = requestUid;
         this.title = title;
         this.status = status;
@@ -68,11 +74,13 @@ public class KipChangeRequest extends KipBaseEntity {
         this.confirmedAt = confirmedAt;
         this.confirmedBy = confirmedBy;
         this.versionNo = versionNo;
+        this.scenarioNo = scenarioNo;
+        this.sourceUid = sourceUid;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(String requestUid, String title, String status, String autoRatioYn, String autoAskedYn, LocalDateTime confirmedAt, String confirmedBy, Long versionNo, String updatedBy) {
+    public void update(String requestUid, String title, String status, String autoRatioYn, String autoAskedYn, LocalDateTime confirmedAt, String confirmedBy, Long versionNo, Integer scenarioNo, String sourceUid, String updatedBy) {
         this.requestUid = requestUid;
         this.title = title;
         this.status = status;
@@ -81,6 +89,8 @@ public class KipChangeRequest extends KipBaseEntity {
         this.confirmedAt = confirmedAt;
         this.confirmedBy = confirmedBy;
         this.versionNo = versionNo;
+        this.scenarioNo = scenarioNo;
+        this.sourceUid = sourceUid;
         markUpdated(updatedBy);
     }
 

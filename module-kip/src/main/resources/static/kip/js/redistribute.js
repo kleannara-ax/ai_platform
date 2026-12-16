@@ -244,6 +244,8 @@
    *   amountOf: { 배관 키: 변경안 유량 }, valid
    * }
    */
+  // 순환하면 안 되는 배출 물질: 물질명으로 가린다
+  var EMISSION = /폐수|폐기물|소음|진동|대기/;
   function compute(b, req) {
     var fmt = KIP.changes.fmt;
     var res = { rows: [], nodes: [], issues: [], totals: null, amountOf: {}, valid: false };
@@ -524,8 +526,21 @@
           if (lone.length) why = ' 유입이 달라진 물질("' + lone.map(function (x) { return m[x]; }).join('", "') + '")과 같은 물질의 유출 배관이 없어 자동으로 나누지 않았습니다.';
           if (n.isNew) why = ' 신규 설비는 전단 공급량 합계와 후단 수취량 합계(별도 유입·배출·손실 포함)가 같아야 합니다.';
         }
-        issue('error', '수지 불일치: ' + label(id) + ' 유입 ' + fmt(row.inNow) + ' / 유출 ' + fmt(row.outNow) + ' — 이번 변경으로 유입이 ' + fmt(Math.abs(row.gap)) + ' 톤/일 ' + (row.gap > 0 ? '남습니다(배출 경로 필요).' : '부족합니다(공급 경로 필요).') + why,
+        issue('error', (cc.loop[id] ? '수지 불일치: ' : '비순환 물질수지 불일치: ') + label(id) + ' 유입 ' + fmt(row.inNow) + ' / 유출 ' + fmt(row.outNow) + ' — 이번 변경으로 유입이 ' + fmt(Math.abs(row.gap)) + ' 톤/일 ' + (row.gap > 0 ? '남습니다(배출 경로 필요).' : '부족합니다(공급 경로 필요).') + why,
           { node: id, amount: row.gap, loop: !!stopped[id] });
+      }
+      // 배출 물질(폐수·폐기물·소음진동 등)은 순환하면 안 되는 비순환 물질수지다(사용자 결정 2026-12-10).
+      // 순환 구간에 속한 설비라도 이번 변경으로 그 물질의 유입·유출이 달라졌으면 달라진 양이 서로 같아야 확정할 수 있다.
+      // 그 물질이 들어오기만 하거나 나가기만 하는 설비(발생원·처리시설)는 비교할 짝이 없어 검사하지 않는다.
+      if (!row.exempt) {
+        var emIn = 0, emOut = 0, hasEmIn = false, hasEmOut = false;
+        (ins[id] || []).forEach(function (s) { if (EMISSION.test(s.p.material || '')) { hasEmIn = true; emIn += val(s.now) - val(s.old); } });
+        (outs[id] || []).forEach(function (s) { if (EMISSION.test(s.p.material || '')) { hasEmOut = true; emOut += val(s.now) - val(s.old); } });
+        row.emGap = hasEmIn && hasEmOut ? round(emIn - emOut) : 0;
+        if (Math.abs(row.emGap) > SAME && (row.loopOk || Math.abs(row.gap) <= SAME)) {
+          issue('error', '비순환 물질수지 불일치(폐수·폐기물 등 배출 물질): ' + label(id) + ' — 이번 변경으로 배출 물질 유입이 ' + fmt(round(emIn)) + ', 유출이 ' + fmt(round(emOut)) + ' 톤/일 달라져 ' + fmt(Math.abs(row.emGap)) + ' 톤/일이 맞지 않습니다. 배출 물질은 순환 구간이어도 유입·유출 변화가 같아야 합니다.',
+            { node: id, amount: row.emGap, emission: true });
+        }
       }
       if (n.isNew && n.limit !== null && n.limit !== undefined && row.inNow - n.limit > SAME) {
         issue('error', '용량 초과: ' + label(id) + ' 유입 ' + fmt(row.inNow) + ' 이 유입 한도 ' + fmt(n.limit) + ' 를 ' + fmt(round(row.inNow - n.limit)) + ' 넘습니다.', { node: id, amount: round(row.inNow - n.limit) });

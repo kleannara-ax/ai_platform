@@ -86,7 +86,7 @@
     var now = new Date().toISOString();
     return {
       uid: uid(), title: title || '', status: 'draft', createdAt: now, updatedAt: now, confirmedAt: '',
-      autoRatio: false, autoAsked: false, addEquipment: [], removeEquipment: [], addPipes: [], removePipes: [], fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null
+      autoRatio: false, autoAsked: false, addEquipment: [], removeEquipment: [], addPipes: [], removePipes: [], fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null, scenarioNo: null, sourceUid: '', scope: [], waitEquipment: [], waitPipes: []
     };
   }
   function createPipe() { return { uid: uid(), from: '', to: '', fromLabel: '', toLabel: '', material: '', amount: null, replaces: [], box: null, via: '' }; }
@@ -95,22 +95,29 @@
   function validateRequest(r) {
     var q = createRequest(str(r.title));
     q.uid = str(r.uid) || q.uid;
-    q.status = r.status === 'confirmed' ? 'confirmed' : 'draft';
+    // scenario: 임시저장한 시나리오(사용자 요구 2026-12-10). 저장한 뒤에는 고치지 않는 기록이고, 불러오면 새 작업본(draft)이 만들어진다
+    q.status = r.status === 'confirmed' ? 'confirmed' : r.status === 'scenario' ? 'scenario' : 'draft';
+    q.scenarioNo = num(r.scenarioNo); q.sourceUid = str(r.sourceUid);
     q.createdAt = str(r.createdAt) || q.createdAt; q.updatedAt = str(r.updatedAt) || q.updatedAt; q.confirmedAt = str(r.confirmedAt);
     // 비율별 분배는 기본으로 쓰지 않는다(회의 결정 2026-12-02). 사용자가 확인창에서 동의한 요청(autoAsked)과 이미 확정된 요청만 켜진 상태를 유지한다.
     q.autoAsked = r.autoAsked === true;
     q.autoRatio = r.autoRatio === true && (q.autoAsked || q.status === 'confirmed');
-    q.addEquipment = (Array.isArray(r.addEquipment) ? r.addEquipment : []).map(function (e) {
+    function equipmentOf(e) {
       return { id: str(e.id), name: str(e.name), permitName: str(e.permitName), itemNo: str(e.itemNo) || '????', capacity: str(e.capacity), count: str(e.count), limit: num(e.limit), sheetName: str(e.sheetName), place: placeOf(e.place), color: str(e.color), extras: extrasOf(e), codes: codesOf(e), ww: e.ww !== false };
-    });
+    }
+    q.addEquipment = (Array.isArray(r.addEquipment) ? r.addEquipment : []).map(equipmentOf);
+    // 엑셀로 올렸지만 아직 시트에 놓지 않은 설비와 배관(사용자 요구 2026-12-16). 계산에는 넣지 않는다 (equip-upload.js)
+    q.waitEquipment = (Array.isArray(r.waitEquipment) ? r.waitEquipment : []).map(equipmentOf);
     q.removeEquipment = (Array.isArray(r.removeEquipment) ? r.removeEquipment : []).map(str);
-    q.addPipes = (Array.isArray(r.addPipes) ? r.addPipes : []).map(function (p) {
+    function requestPipeOf(p) {
       return {
         uid: str(p.uid) || uid(), from: str(p.from), to: str(p.to), fromLabel: str(p.fromLabel), toLabel: str(p.toLabel),
         material: str(p.material), amount: num(p.amount), box: boxOf(p.box), via: str(p.via),
         replaces: (Array.isArray(p.replaces) ? p.replaces : []).map(function (x) { return { pipe: str(x.pipe), amount: num(x.amount), toStandby: !!x.toStandby }; })
       };
-    });
+    }
+    q.addPipes = (Array.isArray(r.addPipes) ? r.addPipes : []).map(requestPipeOf);
+    q.waitPipes = (Array.isArray(r.waitPipes) ? r.waitPipes : []).map(requestPipeOf);
     q.removePipes = (Array.isArray(r.removePipes) ? r.removePipes : []).map(str);
     // 배관 제거는 쓰지 않는다(사용자 결정 2026-12-02: 배관은 (필요시)로만 바꾼다). 이미 확정된 요청의 기록만 남긴다.
     // 설비 제거(removeEquipment)는 "설비 폐쇄"로 다시 쓴다(사용자 요구 2026-12-10).
@@ -119,6 +126,8 @@
     q.fixed = numMap(r.fixed); q.standby = boolMap(r.standby); q.editEquipment = editMap(r.editEquipment);
     Object.keys(r.keep || {}).forEach(function (id) { var k = r.keep[id] || {}; if (k['in'] || k.out) q.keep[id] = { 'in': !!k['in'], out: !!k.out }; });
     q.summary = r.summary && typeof r.summary === 'object' ? r.summary : null;
+    // 시나리오 생성에서 고른 설비(사용자 요구 2026-12-11)
+    (Array.isArray(r.scope) ? r.scope : []).forEach(function (id) { id = str(id); if (id && q.scope.indexOf(id) === -1) q.scope.push(id); });
     return q;
   }
 
@@ -160,7 +169,7 @@
   function fmt(v) { return v === null || v === undefined ? '' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: 6 }); }
 
   KIP.changes = {
-    empty: empty, validate: validate, createRequest: createRequest, createPipe: createPipe, createEquipment: createEquipment,
+    empty: empty, validate: validate, clone: function (r) { return validateRequest(JSON.parse(JSON.stringify(r))); }, uid: uid, createRequest: createRequest, createPipe: createPipe, createEquipment: createEquipment,
     fmt: fmt, ID_FORMAT: ID_FORMAT, capacityText: capacityText, EXTRA_KINDS: EXTRA_KINDS
   };
   // 설비 용량: 단위는 ㎥ 고정. 숫자만 남기고 ㎥를 붙인다. 비어 있으면 빈 값.

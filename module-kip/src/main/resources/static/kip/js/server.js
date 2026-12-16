@@ -364,20 +364,25 @@
     var requests = (d.requests || []).map(function (x) {
       var r = x.request, replacesByPipe = groupBy(x.pipeReplaces, 'requestPipeId');
       uidById[r.requestId] = r.requestUid;
+      // 배치 대기(엑셀로 올린 뒤 아직 놓지 않은 것)는 따로 모은다
+      function rowsOf(list, waiting) { return (list || []).filter(function (y) { return isY(y.waitingYn) === waiting; }).sort(function (a, b) { return a.seqNo - b.seqNo; }); }
+      function requestPipe(p) {
+        var o = pipeFromServer(p);
+        o.uid = p.pipeUid;
+        o.replaces = (replacesByPipe[p.requestPipeId] || []).map(function (y) { return { pipe: y.targetPipeKey, amount: numOrNull(y.amount), toStandby: isY(y.toStandbyYn) }; });
+        return o;
+      }
       meta[r.requestUid] = { versionNo: r.versionNo, createdBy: r.createdBy || '', updatedBy: r.updatedBy || r.createdBy || '', confirmedBy: r.confirmedBy || '' };
       var q = {
-        uid: r.requestUid, title: r.title || '', status: r.status === 'confirmed' ? 'confirmed' : 'draft',
+        uid: r.requestUid, title: r.title || '', status: r.status === 'confirmed' ? 'confirmed' : r.status === 'scenario' ? 'scenario' : 'draft',
+        scenarioNo: r.scenarioNo === undefined ? null : r.scenarioNo, sourceUid: r.sourceUid || '',
         createdAt: r.createdAt || '', updatedAt: r.updatedAt || r.createdAt || '', confirmedAt: r.confirmedAt || '',
         autoRatio: isY(r.autoRatioYn), autoAsked: isY(r.autoAskedYn),
-        addEquipment: (x.equipment || []).slice().sort(function (a, b) { return a.seqNo - b.seqNo; }).map(equipmentFromServer),
+        addEquipment: rowsOf(x.equipment, false).map(equipmentFromServer), waitEquipment: rowsOf(x.equipment, true).map(equipmentFromServer),
         removeEquipment: [], removePipes: [],
-        addPipes: (x.pipes || []).slice().sort(function (a, b) { return a.seqNo - b.seqNo; }).map(function (p) {
-          var o = pipeFromServer(p);
-          o.uid = p.pipeUid;
-          o.replaces = (replacesByPipe[p.requestPipeId] || []).map(function (y) { return { pipe: y.targetPipeKey, amount: numOrNull(y.amount), toStandby: isY(y.toStandbyYn) }; });
-          return o;
-        }),
-        fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null
+        addPipes: rowsOf(x.pipes, false).map(requestPipe), waitPipes: rowsOf(x.pipes, true).map(requestPipe),
+        fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null,
+        scope: (x.scopeEquipment || []).slice().sort(function (a, b) { return a.seqNo - b.seqNo; }).map(function (y) { return y.permitNo; })
       };
       (x.pipeSettings || []).forEach(function (s) {
         if (s.fixedAmount !== undefined && s.fixedAmount !== null) q.fixed[s.pipeKey] = Number(s.fixedAmount);
@@ -460,11 +465,11 @@
     (r.removeEquipment || []).forEach(function (k) { eqKeys[k] = true; });
     var s = r.summary || null;
     return {
-      requestUid: r.uid, title: cut(r.title, 200), status: r.status, autoRatioYn: yn(r.autoRatio), autoAskedYn: yn(r.autoAsked),
-      equipment: (r.addEquipment || []).map(function (e, i) { var o = equipmentBody(e); o.seqNo = i + 1; return o; }),
-      pipes: (r.addPipes || []).map(function (p, i) {
+      requestUid: r.uid, title: cut(r.title, 200), status: r.status, scenarioNo: r.scenarioNo === undefined ? null : r.scenarioNo, sourceUid: orNull(r.sourceUid), autoRatioYn: yn(r.autoRatio), autoAskedYn: yn(r.autoAsked),
+      equipment: (r.addEquipment || []).concat(r.waitEquipment || []).map(function (e, i) { var o = equipmentBody(e); o.seqNo = i + 1; o.waitingYn = yn(i >= (r.addEquipment || []).length); return o; }),
+      pipes: (r.addPipes || []).concat(r.waitPipes || []).map(function (p, i) {
         var o = pipeBody(p);
-        o.seqNo = i + 1; o.pipeUid = p.uid;
+        o.seqNo = i + 1; o.pipeUid = p.uid; o.waitingYn = yn(i >= (r.addPipes || []).length);
         o.replaces = (p.replaces || []).filter(function (x) { return x.pipe; }).map(function (x) { return { targetPipeKey: x.pipe, amount: numOrNull(x.amount), toStandbyYn: yn(x.toStandby) }; });
         return o;
       }),
@@ -480,6 +485,7 @@
           noBalanceYn: (r.noBalance || {})[k] === true ? 'Y' : (r.noBalance || {})[k] === false ? 'C' : 'N', closeYn: yn((r.removeEquipment || []).indexOf(k) !== -1)
         });
       }),
+      scopeEquipment: (r.scope || []).map(function (id, i) { return { seqNo: i + 1, permitNo: cut(id, 30) }; }),
       resultRows: s ? (s.rows || []).map(function (w, i) {
         return { seqNo: i + 1, pipeKey: w.key, pipeName: cut(w.name, 500), oldAmount: numOrNull(w.old), newAmount: numOrNull(w.now), diffAmount: numOrNull(w.diff), ruleText: orNull(cut(w.rules, 500)) };
       }) : [],
@@ -581,7 +587,15 @@
       work = (job.kind === 'confirm'
         ? call('POST', '/changes/requests/' + encodeURIComponent(job.uid) + '/confirm', { request: body, designVersion: known.design, design: designBody(changes().design) })
         : call('PUT', '/changes/requests/' + encodeURIComponent(job.uid), body)
-      ).then(function (res) { versions[job.uid] = res.versionNo; snap[job.uid] = job.text; known.design = res.designVersion; });
+      ).then(function (res) {
+        versions[job.uid] = res.versionNo; snap[job.uid] = job.text; known.design = res.designVersion;
+        // 시나리오 번호는 서버가 매긴다(여러 사람이 동시에 저장해도 겹치지 않게). 받은 번호로 맞춘다
+        var rq = changes().requests.filter(function (x) { return x.uid === job.uid; })[0];
+        if (rq && rq.status === 'scenario' && res.scenarioNo !== undefined && res.scenarioNo !== null && rq.scenarioNo !== res.scenarioNo) {
+          rq.scenarioNo = res.scenarioNo; snap[job.uid] = JSON.stringify(requestBody(rq)); KIP.app.render();
+        }
+        if (KIP.server.meta && !KIP.server.meta[job.uid]) KIP.server.meta[job.uid] = { versionNo: res.versionNo, createdBy: me.loginId || '', updatedBy: me.loginId || '', confirmedBy: '' };
+      });
     }
     work.then(function () {
       busy = false; failed = false;
@@ -650,11 +664,29 @@
       // 배치는 화면을 먼저 띄운 뒤 받는다
       loadLayouts(fs).then(function () { info(''); KIP.app.render(); }).catch(function (e) { info('시트 배치 불러오기 실패: ' + e.message, true); });
       pollTimer = setInterval(poll, POLL_MS);
+      loadComments();
       return project;
     }).catch(function (e) { loading = false; throw e; });
   }
 
+  /* ---------- 이력 댓글 (사용자 요구 2026-12-11) ---------- */
+
+  // 댓글 전체를 받아 요청 uid 별로 묶어 둔다. 실패해도 화면은 그대로 둔다
+  function loadComments() {
+    return call('GET', '/changes/comments').then(function (list) {
+      var by = {};
+      (list || []).forEach(function (c) { (by[c.requestUid] = by[c.requestUid] || []).push(c); });
+      KIP.server.comments = by;
+      KIP.app.render();
+    }).catch(function () { /* 다음에 다시 받는다 */ });
+  }
+  function addComment(uid, text) {
+    return call('POST', '/changes/requests/' + encodeURIComponent(uid) + '/comments', { commentText: text }).then(loadComments);
+  }
+  function deleteComment(id) { return call('DELETE', '/changes/comments/' + encodeURIComponent(id)).then(loadComments); }
+
   KIP.server = {
+    loadComments: loadComments, addComment: addComment, deleteComment: deleteComment, comments: {},
     start: start, afterCommit: afterCommit, importMaster: importMaster, importFlowsheets: importFlowsheets, fetchOriginal: fetchOriginal,
     me: me, meta: {}
   };

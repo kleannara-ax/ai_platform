@@ -4,7 +4,10 @@ import com.company.core.common.response.ApiResponse;
 import com.company.module.kip.dto.request.KipChangeRequestSaveRequest;
 import com.company.module.kip.dto.request.KipConfirmRequest;
 import com.company.module.kip.dto.request.KipConfirmedDeleteRequest;
+import com.company.module.kip.dto.request.KipRequestCommentCreateRequest;
 import com.company.module.kip.dto.response.KipChangesResponse;
+import com.company.module.kip.dto.response.KipRequestCommentResponse;
+import com.company.module.kip.service.KipCommentService;
 import com.company.module.kip.dto.response.KipSaveResultResponse;
 import com.company.module.kip.service.KipChangeService;
 import com.company.module.kip.service.support.KipWriteGuard;
@@ -22,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /** 변경 요청과 확정 설계 */
 @RestController
 @RequestMapping("/kip-api/changes")
@@ -30,6 +35,7 @@ public class KipChangeController {
 
     private final KipChangeService changeService;
     private final KipWriteGuard writeGuard;
+    private final KipCommentService commentService;
 
     /** 변경 요청 전체와 확정 설계 */
     @GetMapping
@@ -71,5 +77,29 @@ public class KipChangeController {
     public ResponseEntity<ApiResponse<KipSaveResultResponse>> deleteDraft(@PathVariable String requestUid, Authentication authentication) {
         String user = authentication.getName();
         return ResponseEntity.ok(ApiResponse.success(writeGuard.run(() -> changeService.deleteDraft(requestUid, user))));
+    }
+
+    /** 시나리오·확정 이력의 댓글 전체 */
+    @GetMapping("/comments")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<List<KipRequestCommentResponse>>> getComments() {
+        return ResponseEntity.ok(ApiResponse.success(commentService.getComments()));
+    }
+
+    /** 이력에 댓글 등록 */
+    @PostMapping("/requests/{requestUid}/comments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    public ResponseEntity<ApiResponse<KipRequestCommentResponse>> addComment(
+            @PathVariable String requestUid, @Valid @RequestBody KipRequestCommentCreateRequest request, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(commentService.addComment(requestUid, request, authentication.getName())));
+    }
+
+    /** 댓글 삭제: 쓴 사람 본인이나 관리자 */
+    @DeleteMapping("/comments/{commentId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER')")
+    public ResponseEntity<ApiResponse<Void>> deleteComment(@PathVariable Long commentId, Authentication authentication) {
+        boolean admin = authentication.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        commentService.deleteComment(commentId, authentication.getName(), admin);
+        return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

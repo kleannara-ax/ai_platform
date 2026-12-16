@@ -19,6 +19,8 @@ public class KipChangeRequestResponse {
     private String autoAskedYn;
     private LocalDateTime confirmedAt;
     private String confirmedBy;
+    private Integer scenarioNo;
+    private String sourceUid;
     private Long versionNo;
     private LocalDateTime createdAt;
     private String createdBy;
@@ -35,6 +37,8 @@ public class KipChangeRequestResponse {
                 .autoAskedYn(e.getAutoAskedYn())
                 .confirmedAt(e.getConfirmedAt())
                 .confirmedBy(e.getConfirmedBy())
+                .scenarioNo(e.getScenarioNo())
+                .sourceUid(e.getSourceUid())
                 .versionNo(e.getVersionNo())
                 .createdAt(e.getCreatedAt())
                 .createdBy(e.getCreatedBy())
