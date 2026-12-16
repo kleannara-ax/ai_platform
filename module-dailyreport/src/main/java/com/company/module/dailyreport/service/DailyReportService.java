@@ -606,12 +606,35 @@ public class DailyReportService {
             }
         }
 
-        // 등장하는 모든 userId(담당자 + 작성자 + 수정자)의 이름을 일괄 조회
+        // ★★ 2026-12 추가 — "저장 이력 없음" 개선: 현재 리포트의 행이 이어받기
+        // 상태(createdBy == null)인 경우, 그 내용을 실제로 마지막까지 사람이
+        // 직접 저장한 과거 조상 행(탐색은 아래 findSavedAncestorInfo 참고)을
+        // 미리 찾아 category별로 캐싱한다. 조상 행의 작성자 ID도 이름 조회
+        // 대상에 포함해야 하므로, 아래 allUserIds 수집보다 먼저 조회한다.
+        DailyReport reportForAncestorLookup = remarks.isEmpty() ? null : remarks.get(0).getDailyReport();
+        LocalDate currentReportDate = reportForAncestorLookup != null
+                ? reportForAncestorLookup.getReportDate()
+                : reportRepository.findById(reportId).map(DailyReport::getReportDate).orElse(null);
+        Map<String, DailyReportRemark> ancestorByCategory = new LinkedHashMap<>();
+
+        // 등장하는 모든 userId(담당자 + 작성자 + 수정자 + 조상 작성자)의 이름을 일괄 조회
         Set<Long> allUserIds = new LinkedHashSet<>();
         categoryToUserIds.values().forEach(allUserIds::addAll);
         for (DailyReportRemark r : remarks) {
             if (r.getCreatedBy() != null) allUserIds.add(r.getCreatedBy());
             if (r.getUpdatedBy() != null) allUserIds.add(r.getUpdatedBy());
+        }
+        if (currentReportDate != null) {
+            for (DailyReportRemark r : remarks) {
+                if (r.getCreatedBy() == null) {
+                    findSavedAncestor(tableCode, r.getCategory(), currentReportDate)
+                            .ifPresent(ancestor -> {
+                                ancestorByCategory.put(r.getCategory(), ancestor);
+                                if (ancestor.getCreatedBy() != null) allUserIds.add(ancestor.getCreatedBy());
+                                if (ancestor.getUpdatedBy() != null) allUserIds.add(ancestor.getUpdatedBy());
+                            });
+                }
+            }
         }
         Map<Long, String> userNameMap = resolveUserNames(allUserIds);
 
@@ -654,6 +677,18 @@ public class DailyReportService {
             if (existing != null) {
                 Long lastEditorId = existing.getUpdatedBy() != null ? existing.getUpdatedBy() : existing.getCreatedBy();
                 LocalDateTime savedAt = existing.getUpdatedAt() != null ? existing.getUpdatedAt() : existing.getCreatedAt();
+                // ★★ 2026-12 추가 — "저장 이력 없음" 개선: 이 행 자체가 아직 사람이
+                // 직접 저장한 적 없는 이어받기 상태(createdBy == null)라면, 위에서
+                // 미리 찾아둔 조상 행(이 내용을 실제로 마지막까지 저장한 사람/시각)을
+                // 대신 사용한다. 조상도 없으면(레거시 데이터 등) 그대로 "저장 이력
+                // 없음"을 유지한다(기존 동작 보존).
+                if (lastEditorId == null) {
+                    DailyReportRemark ancestor = ancestorByCategory.get(category);
+                    if (ancestor != null) {
+                        lastEditorId = ancestor.getUpdatedBy() != null ? ancestor.getUpdatedBy() : ancestor.getCreatedBy();
+                        savedAt = ancestor.getUpdatedAt() != null ? ancestor.getUpdatedAt() : ancestor.getCreatedAt();
+                    }
+                }
                 builder.remarkId(existing.getRemarkId())
                         .content(pureContent)
                         .sortOrder(existing.getSortOrder())
@@ -670,6 +705,19 @@ public class DailyReportService {
         }
 
         return result;
+    }
+
+    /**
+     * ★★ 2026-12 추가 — "저장 이력 없음" 개선: 주어진 tableCode+category 조합에
+     * 대해, beforeDate보다 과거 날짜 중 CREATED_BY가 실제로 채워진(=사람이 직접
+     * 저장한) 가장 최근 조상 remark 행을 찾는다. 레포지토리 메서드는 Pageable로
+     * LIMIT 1을 적용한 List를 반환하므로, 여기서 Optional로 감싸 호출부를
+     * 단순화한다. 조상이 없으면(레거시 데이터, 최초 생성 등) Optional.empty().
+     */
+    private Optional<DailyReportRemark> findSavedAncestor(String tableCode, String category, LocalDate beforeDate) {
+        List<DailyReportRemark> results = remarkRepository.findLastDirectlySavedAncestor(
+                tableCode, category, beforeDate, PageRequest.of(0, 1));
+        return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
     }
 
     /**
