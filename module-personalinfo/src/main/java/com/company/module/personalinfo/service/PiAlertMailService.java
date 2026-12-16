@@ -19,6 +19,9 @@ import com.company.module.personalinfo.repository.PiAlertLogRepository;
 import com.company.module.personalinfo.repository.PiContractFileRepository;
 import com.company.module.personalinfo.repository.PiContractRepository;
 import com.company.module.personalinfo.repository.PiInspectionRepository;
+import jakarta.mail.Address;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -102,6 +105,7 @@ public class PiAlertMailService {
     private final String regularAdminRecipients;
 
     private final String mailFrom;
+    private final String mailFromName;
     private final String defaultRecipients;
     private final String baseUrl;
     private final String subjectPrefix;
@@ -124,6 +128,7 @@ public class PiAlertMailService {
                               @Value("${personalinfo.regular-inspection.month:5}") int regularInspectionMonth,
                               @Value("${personalinfo.regular-inspection.admin-recipients:}") String regularAdminRecipients,
                               @Value("${personalinfo.alert.mail-from:${spring.mail.username:}}") String mailFrom,
+                              @Value("${personalinfo.alert.mail-from-name:깨끗한나라 관리자}") String mailFromName,
                               @Value("${personalinfo.alert.default-recipients:}") String defaultRecipients,
                               @Value("${personalinfo.alert.base-url:}") String baseUrl,
                               @Value("${personalinfo.alert.subject-prefix:[개인정보 위수탁]}") String subjectPrefix) {
@@ -148,6 +153,7 @@ public class PiAlertMailService {
         this.newTx = new TransactionTemplate(transactionManager);
         this.newTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.mailFrom = mailFrom;
+        this.mailFromName = mailFromName;
         this.defaultRecipients = defaultRecipients;
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
         this.subjectPrefix = subjectPrefix;
@@ -730,22 +736,11 @@ public class PiAlertMailService {
             error = "메일 서버 미설정 (spring.mail.host)";
         } else {
             try {
-                MimeMessage message = sender.createMimeMessage();
-                MimeMessageHelper helper = new MimeMessageHelper(message, !attachments.isEmpty(), StandardCharsets.UTF_8.name());
-                helper.setEncodeFilenames(true);
-                if (StringUtils.hasText(mailFrom)) {
-                    helper.setFrom(mailFrom);
-                }
-                helper.setTo(recipients.toArray(String[]::new));
-                helper.setSubject(subject);
-                helper.setText(html, true);
-                for (PiFileStorage.DownloadFile f : attachments) {
-                    helper.addAttachment(f.fileName(), new ByteArrayResource(f.data()), f.contentType());
-                }
-                sender.send(message);
-                result = AlertSendStatus.SENT;
+                SendOutcome o = sendEach(sender, recipients, subject, html, attachments);
+                result = o.status();
+                error = o.error();
             } catch (Exception e) {
-                log.warn("[personalinfo] 알림 메일 발송 실패 alertId={}", alertId, e);
+                log.warn("[personalinfo] 알림 메일 발송 실패 alertId={}: {}", alertId, e.toString());
                 result = AlertSendStatus.FAILED;
                 error = e.getClass().getSimpleName() + ": " + e.getMessage();
             }
@@ -754,7 +749,9 @@ public class PiAlertMailService {
         final String err = error;
         newTx.executeWithoutResult(status -> alertLogRepository.findById(alertId).ifPresent(row -> {
             row.recordFormVersions(attachments.isEmpty() ? null : formVersions);
-            if (r == AlertSendStatus.SENT) {
+            if (r == AlertSendStatus.SENT && err != null) {
+                row.markSentPartially(err);
+            } else if (r == AlertSendStatus.SENT) {
                 row.markSent();
             } else if (r == AlertSendStatus.FAILED) {
                 row.markFailed(err);
@@ -763,6 +760,70 @@ public class PiAlertMailService {
             }
         }));
         return result;
+    }
+
+    /** 수신자별 발송 결과: 모두 성공 SENT(error null) / 일부 실패 SENT(error=실패 목록) / 모두 실패 FAILED */
+    private record SendOutcome(AlertSendStatus status, String error) {
+    }
+
+    /**
+     * 수신자 한 명당 메일 한 통으로 보낸다 (사내 메일 서버는 받는 사람 중 휴면 계정이 하나라도 있으면 메일 전체를 거부함).
+     * 헤더의 받는 사람(To)에는 전체 수신자를 표시하고, 실제 전달 대상(RCPT TO)은 그 한 명만 지정한다.
+     * 한 명이 실패해도 나머지는 계속 보낸다. 보내는 사람은 표시 이름(personalinfo.alert.mail-from-name)과 함께 넣는다.
+     */
+    private SendOutcome sendEach(JavaMailSender sender, Set<String> recipients, String subject, String html,
+                                 List<PiFileStorage.DownloadFile> attachments) throws MessagingException {
+        MimeMessage base = sender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(base, !attachments.isEmpty(), StandardCharsets.UTF_8.name());
+        helper.setEncodeFilenames(true);   // 한글 파일명 (RFC 2047)
+        if (StringUtils.hasText(mailFrom)) {
+            try {
+                helper.setFrom(mailFrom.trim(), StringUtils.hasText(mailFromName) ? mailFromName.trim() : null);
+            } catch (java.io.UnsupportedEncodingException e) {
+                helper.setFrom(mailFrom.trim());
+            }
+        }
+        helper.setTo(recipients.toArray(String[]::new));
+        helper.setSubject(subject);
+        helper.setText(html, true);
+        for (PiFileStorage.DownloadFile f : attachments) {
+            helper.addAttachment(f.fileName(), new ByteArrayResource(f.data()), f.contentType());
+        }
+        base.saveChanges();
+
+        int sent = 0;
+        List<String> failures = new ArrayList<>();
+        for (String to : recipients) {
+            try {
+                sender.send(new OneRecipientMessage(base, new InternetAddress(to)));
+                sent++;
+            } catch (Exception e) {
+                String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceAll("\\s+", " ");
+                failures.add(to + " (" + (reason.length() > 200 ? reason.substring(0, 200) : reason) + ")");
+                log.warn("[personalinfo] 메일 발송 실패 수신자={}: {}", to, e.toString());
+            }
+        }
+        if (failures.isEmpty()) {
+            return new SendOutcome(AlertSendStatus.SENT, null);
+        }
+        String detail = "발송 실패 " + failures.size() + "/" + recipients.size() + "명: " + String.join(", ", failures);
+        return new SendOutcome(sent > 0 ? AlertSendStatus.SENT : AlertSendStatus.FAILED, detail);
+    }
+
+    /** 헤더(To)는 그대로 두고 실제 전달 대상만 한 명으로 바꾼 메일 (JavaMailSender 는 getAllRecipients() 를 RCPT TO 로 쓴다) */
+    private static final class OneRecipientMessage extends MimeMessage {
+        private final Address[] envelope;
+
+        OneRecipientMessage(MimeMessage source, Address to) throws MessagingException {
+            super(source);
+            this.envelope = new Address[]{to};
+            removeHeader("Message-ID");   // 수신자별로 새 Message-ID (발송 시 다시 만들어짐)
+        }
+
+        @Override
+        public Address[] getAllRecipients() {
+            return envelope;
+        }
     }
 
     private static StringBuilder mailHead(String title) {
@@ -849,23 +910,13 @@ public class PiAlertMailService {
                 // 계약만료시 점검 양식 3종(체크리스트·확약서·파기 확인서)을 계약 정보로 채워 첨부
                 List<PiFileStorage.DownloadFile> attachments = expiryForms.mailAttachments(c);
                 formVersions = attachments.isEmpty() ? null : expiryForms.versionSummary();
-                MimeMessage message = sender.createMimeMessage();
-                MimeMessageHelper helper = new MimeMessageHelper(message, !attachments.isEmpty(), StandardCharsets.UTF_8.name());
-                helper.setEncodeFilenames(true);   // 한글 파일명 (RFC 2047)
-                if (StringUtils.hasText(mailFrom)) {
-                    helper.setFrom(mailFrom);
-                }
-                helper.setTo(recipients.toArray(String[]::new));
-                helper.setSubject(subjectOf(c, stage));
-                helper.setText(bodyOf(c, stage, today, manual == null ? null : manual.getMessage(),
-                        attachments.stream().map(PiFileStorage.DownloadFile::fileName).toList(), expiryStatus(c)), true);
-                for (PiFileStorage.DownloadFile f : attachments) {
-                    helper.addAttachment(f.fileName(), new ByteArrayResource(f.data()), f.contentType());
-                }
-                sender.send(message);
-                result = AlertSendStatus.SENT;
+                String html = bodyOf(c, stage, today, manual == null ? null : manual.getMessage(),
+                        attachments.stream().map(PiFileStorage.DownloadFile::fileName).toList(), expiryStatus(c));
+                SendOutcome o = sendEach(sender, recipients, subjectOf(c, stage), html, attachments);
+                result = o.status();
+                error = o.error();
             } catch (Exception e) {
-                log.warn("[personalinfo] 만료 알림 메일 발송 실패 contractId={} stage={}", c.getContractId(), stage, e);
+                log.warn("[personalinfo] 만료 알림 메일 발송 실패 contractId={} stage={}: {}", c.getContractId(), stage, e.toString());
                 result = AlertSendStatus.FAILED;
                 error = e.getClass().getSimpleName() + ": " + e.getMessage();
             }
@@ -876,7 +927,9 @@ public class PiAlertMailService {
         final String finalVersions = formVersions;
         newTx.executeWithoutResult(status -> alertLogRepository.findById(alertId).ifPresent(row -> {
             row.recordFormVersions(finalVersions);
-            if (finalResult == AlertSendStatus.SENT) {
+            if (finalResult == AlertSendStatus.SENT && finalError != null) {
+                row.markSentPartially(finalError);
+            } else if (finalResult == AlertSendStatus.SENT) {
                 row.markSent();
             } else if (finalResult == AlertSendStatus.FAILED) {
                 row.markFailed(finalError);

@@ -122,6 +122,13 @@ public class PiAlertLog extends PiBaseEntity {
         this.errorMessage = null;
     }
 
+    /** 일부 수신자만 발송 실패: 발송됨으로 두고 실패 주소·사유를 남긴다 */
+    public void markSentPartially(String failures) {
+        markSent();
+        this.errorMessage = failures == null ? null
+                : (failures.length() > 1000 ? failures.substring(0, 1000) : failures);
+    }
+
     public void markFailed(String errorMessage) {
         this.sendStatus = AlertSendStatus.FAILED;
         this.errorMessage = errorMessage == null ? null
