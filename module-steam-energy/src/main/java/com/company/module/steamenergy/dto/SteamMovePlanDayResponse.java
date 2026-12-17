@@ -38,6 +38,7 @@ public class SteamMovePlanDayResponse {
     private BigDecimal planCombo;
     private BigDecimal planFluid;
     private BigDecimal planLng;
+    private BigDecimal planDemand;
     private String note;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -71,6 +72,7 @@ public class SteamMovePlanDayResponse {
                 .planCombo(e.getPlanCombo())
                 .planFluid(e.getPlanFluid())
                 .planLng(e.getPlanLng())
+                .planDemand(e.getPlanDemand())
                 .note(e.getNote())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())

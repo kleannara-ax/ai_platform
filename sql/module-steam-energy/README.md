@@ -329,6 +329,7 @@ API 는 `/steam-energy-api/**`, 응답은 core `ApiResponse<T>`.
 | | | STEAM | DECIMAL(18,6) | Y | 스팀량(톤) | TM-3~5 스팀량 |
 | | | PRODUCTION_KG | DECIMAL(18,6) | Y | 생산량(kg) | 생산량 |
 | | | PRODUCTION_TYPE | VARCHAR(50) | Y | 생산지종 | PM-2·PM-3 생산지종 |
+| | | BASIS_WEIGHT | VARCHAR(50) | Y | 평량(g/㎡) | PM-2·PM-3 평량 — 2026-12-17 추가, 화면에서만 입력 (엑셀 가져오기 · 내보내기에는 아직 없음, 가져오기를 해도 지워지지 않음) |
 | | | RUNTIME_HOURS | DECIMAL(12,4) | Y | 가동시간(hr) | 호기별 가동시간 |
 | | | DISPERSER_RUNTIME_HOURS | DECIMAL(12,4) | Y | 디스퍼져 가동시간(hr) | PM-3 디스퍼져 가동시간 |
 | | | VENT_RUNTIME_HOURS | DECIMAL(12,4) | Y | Ventilation 가동시간(hr) | PM-3 Ventilation 가동시간 |
@@ -1785,6 +1786,8 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | LNG 보일러 | `스팀량 × 스팀 톤당 LNG 사용량 × LNG 단가`. 20톤(#2)을 다 채운 뒤 50톤(#3) |
 | 버너 LNG (공정, 2026-12-08) | 제지3 · 화장지3~5 의 `생산량(톤) × 버너 LNG 사용량 원단위(N㎥/제품톤)` = 월 사용량. 원단위는 직접 입력값, 없으면 전년 같은 달(연료비 배분비율 › 버너 LNG 사용량 원단위), 그것도 없으면 2년 전 같은 달. 제지2 는 버너 LNG 가 없다. 날짜별로는 스팀과 같이 하루 예상량을 고정하고 그 날 가동시간(24 − 설비 운휴)만큼 넣는다. 실적 반영일 안에서 LNG 연료 사용 비용 화면의 버너 실적이 있는 날은 실적을 쓴다. `비용 = 사용량 × LNG 단가` (LNG 보일러와 같은 단가 한 칸). 사용비용 원단위(천원/제품톤) = 원단위 × 단가 ÷ 1,000 은 참고로만 보여 준다. 보일러 배분과는 무관하다 (①-2 표, 일별 계획 표의 'LNG' 버튼, 예상 비용 · 월별 요약의 버너 LNG · 연료비 합계 줄) |
 
+**일별 계획 표에서 수치 직접 입력** (2026-12-17): 계획일의 필요 스팀량 칸과 보일러 T/D 칸을 더블클릭하거나, 칸을 고르고 Enter 를 누르면 그 칸에 스팀량(톤)을 직접 넣는다 — Enter 저장, Esc 취소, 지우면 자동(계산 · 배분)으로 돌아간다. 필요 스팀량은 `PLAN_DEMAND`, 보일러는 `PLAN_*` 에 저장한다. 보일러 칸을 한 번만 누르면 지금처럼 자체 운휴(24시간)가 되는데, 더블클릭과 가리려고 0.28초 뒤에 바뀐다. 직접 넣은 필요 스팀량은 연료비 요약의 당월 값에도 그대로 들어간다.
+
 확인: `node module-steam-energy/src/test/js/move-plan-calc.test.js` (연료비 요약 계산은 `move-summary-calc.test.js`) — 사람이 세운 11월 계획서(스팀생산실적(11월) 시트)와 같은 조건으로 월 합계 · 소각로 운영비가 맞는지 본다.
 
 ### 매핑표 (화면 입력항목 ↔ 컬럼)
@@ -1819,6 +1822,8 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | | | `DOWN_PM2` `DOWN_PM3` `DOWN_TM3` `DOWN_TM4` `DOWN_TM5` | DECIMAL(6,2) | 생산설비 운휴시간 (0~24) |
 | | | `STOP_WASTE1` `STOP_WASTE2` `STOP_COMBO` `STOP_FLUID` `STOP_LNG` | DECIMAL(6,2) | 보일러 정비 운휴시간 (0~24) |
 | | | `IDLE_WASTE1` `IDLE_WASTE2` `IDLE_COMBO` `IDLE_FLUID` `IDLE_LNG` | DECIMAL(6,2) | 보일러 자체 운휴시간 (0~24) — 2026-11-25 추가. 그 전에 만든 표에 남은 `STOP_LNG20` `STOP_LNG50` `IDLE_LNG20` `IDLE_LNG50` 은 쓰지 않는다 (값이 들어간 적 없음, 지우지 않음), `01_schema.sql` 의 `ALTER TABLE … ADD COLUMN IF NOT EXISTS` 로 이미 만든 표에도 붙는다 |
+| | | `PLAN_WASTE1` `PLAN_WASTE2` `PLAN_COMBO` `PLAN_FLUID` `PLAN_LNG` | DECIMAL(10,2) | 보일러별 계획 스팀량(톤/일) 직접 입력 — 비우면 자동 배분 (2026-12-03 추가) |
+| | | `PLAN_DEMAND` | DECIMAL(10,2) | 그 날 필요 스팀량(톤/일) 직접 입력 — 계획일에만 쓰고, 비우면 생산계획 × 원단위 (2026-12-17 추가) |
 | | | `NOTE` | VARCHAR(500) | 비고 |
 
 ### API
@@ -2017,7 +2022,7 @@ DROP TABLE IF EXISTS steam_equipment;
 | `steam_equipment` | 14 | [module-steam-energy] 스팀 설비 마스터 |
 | `steam_price` | 17 | [module-steam-energy] 시설별 계약·구매 단가 (연/월별) |
 | `steam_daily_usage` | 15 | [module-steam-energy] 일일 스팀 사용 실적 |
-| `steam_unit_daily_usage` | 20 | [module-steam-energy] 원단위 일지 — 호기별 일일 스팀 사용·생산 실적 |
+| `steam_unit_daily_usage` | 21 | [module-steam-energy] 원단위 일지 — 호기별 일일 스팀 사용·생산 실적 |
 | `steam_unit_daily_common` | 12 | [module-steam-energy] 원단위 일지 — 일자별 공통 계측값 |
 | `steam_lng_daily_usage` | 26 | [module-steam-energy] 일별 LNG 연료 사용량 |
 | `steam_fuel_daily_usage` | 19 | [module-steam-energy] 유동상·폐합성소각로·복합보일러·외부보일러 일일 스팀 구매량 |
@@ -2062,6 +2067,6 @@ DROP TABLE IF EXISTS steam_equipment;
 | `steam_move_plan_month` | 21 | [module-steam-energy] 이동계획 월 기준값 |
 | `steam_move_plan_machine` | 16 | [module-steam-energy] 이동계획 호기별 생산계획 |
 | `steam_move_plan_boiler` | 16 | [module-steam-energy] 이동계획 보일러별 기준값 |
-| `steam_move_plan_day` | 30 | [module-steam-energy] 이동계획 일자별 운휴 |
+| `steam_move_plan_day` | 31 | [module-steam-energy] 이동계획 일자별 운휴 |
 
 4-1 매핑표와 DDL 컬럼 일치: 매핑표의 컬럼 행과 `01_schema.sql` 의 DDL 은 같은 명세에서 만들었고(전환 절마다 표 수 · 값 컬럼 수 기재), 이관 SQL 을 로컬 DB 에 적용해 옛 셀의 건수 · 합계와 대조했다.

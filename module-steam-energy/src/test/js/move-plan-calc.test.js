@@ -204,6 +204,15 @@ test("실적일의 운휴시간 — 도급내역에 적힌 값이 있으면 그 
   assert.equal(r.days[0].status.WASTE2, "off");
 });
 
+test("그 날 필요 스팀량을 직접 넣으면 그 값으로 배분하고, 다른 날은 계산값 그대로", () => {
+  const r = flatMonth(2000, { days: { 5: { planDemand: 800 } } });
+  assert.equal(r.days[4].demand, 800);
+  assert.equal(r.days[4].demandFixed, 800);
+  near(r.days[4].total, 800, 0.01, "5일 배분 합계");
+  near(r.days[5].demand, 2000, 0.01, "6일은 계산값");
+  assert.equal(r.days[5].demandFixed, null);
+});
+
 test("모든 보일러를 최대로 돌려도 모자라면 부족량으로 남긴다", () => {
   const r = flatMonth(4500);   // 384 + 1704 + 432 + 480 + 1200 = 4200
   assert.equal(Math.round(r.days[0].shortage), 300);

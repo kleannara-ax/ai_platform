@@ -36,7 +36,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const API = window.SteamEnergyApi;
   if (!API) { console.error("steam-energy-api.js 가 로드되지 않았습니다."); return; }
-  const UNIT_ROW_FIELDS = ["mainSteam", "coaterSteam", "ventilationSteam", "steam", "productionKg", "productionType",
+  const UNIT_ROW_FIELDS = ["mainSteam", "coaterSteam", "ventilationSteam", "steam", "productionKg", "productionType", "basisWeight",
     "runtimeHours", "disperserRuntimeHours", "ventRuntimeHours", "note"];
   const COMMON_ROW_FIELDS = ["disperserTotal", "tocSteam", "pica121Vent"];
   const LNG_ROW_FIELDS = ["boiler20t1", "boiler20t2", "boiler50t", "boiler60t", "boilerCombined", "boilerNewIncinerator", "boilerUnitPrice",

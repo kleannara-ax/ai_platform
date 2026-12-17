@@ -104,6 +104,9 @@ public class SteamMovePlanDay {
     @Column(name = "PLAN_LNG", precision = 10, scale = 2)
     private BigDecimal planLng;
 
+    @Column(name = "PLAN_DEMAND", precision = 10, scale = 2)
+    private BigDecimal planDemand;
+
     @Column(name = "NOTE", length = 500)
     private String note;
 
@@ -142,7 +145,7 @@ public class SteamMovePlanDay {
     }
 
     /** 행 전체 값 갱신. null 은 빈 값으로 저장한다. */
-    public void update(BigDecimal downPm2, BigDecimal downPm3, BigDecimal downTm3, BigDecimal downTm4, BigDecimal downTm5, BigDecimal stopWaste1, BigDecimal stopWaste2, BigDecimal stopCombo, BigDecimal stopFluid, BigDecimal stopLng, BigDecimal idleWaste1, BigDecimal idleWaste2, BigDecimal idleCombo, BigDecimal idleFluid, BigDecimal idleLng, BigDecimal planWaste1, BigDecimal planWaste2, BigDecimal planCombo, BigDecimal planFluid, BigDecimal planLng, String note, Long updatedBy) {
+    public void update(BigDecimal downPm2, BigDecimal downPm3, BigDecimal downTm3, BigDecimal downTm4, BigDecimal downTm5, BigDecimal stopWaste1, BigDecimal stopWaste2, BigDecimal stopCombo, BigDecimal stopFluid, BigDecimal stopLng, BigDecimal idleWaste1, BigDecimal idleWaste2, BigDecimal idleCombo, BigDecimal idleFluid, BigDecimal idleLng, BigDecimal planWaste1, BigDecimal planWaste2, BigDecimal planCombo, BigDecimal planFluid, BigDecimal planLng, BigDecimal planDemand, String note, Long updatedBy) {
         this.downPm2 = downPm2;
         this.downPm3 = downPm3;
         this.downTm3 = downTm3;
@@ -163,13 +166,14 @@ public class SteamMovePlanDay {
         this.planCombo = planCombo;
         this.planFluid = planFluid;
         this.planLng = planLng;
+        this.planDemand = planDemand;
         this.note = note;
         this.updatedBy = updatedBy;
     }
 
     /** 값만 비운다 — 일괄 저장에서 목록에 없는 행. */
     public void clearValues(Long updatedBy) {
-        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
+        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
     }
 
     public void delete(Long deletedBy) {

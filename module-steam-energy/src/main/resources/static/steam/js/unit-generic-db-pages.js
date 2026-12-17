@@ -41,7 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
     usage_m_pm3b: { 1: ["PM-3", "disperserRuntimeHours"], 4: ["PM-3", "ventRuntimeHours"] },
     usage_m_tm: { 1: ["TM-3", "runtimeHours"], 4: ["TM-4", "runtimeHours"], 7: ["TM-5", "runtimeHours"] },
   };
-  const UNIT_ROW_FIELDS = ["mainSteam", "coaterSteam", "ventilationSteam", "steam", "productionKg", "productionType",
+  const UNIT_ROW_FIELDS = ["mainSteam", "coaterSteam", "ventilationSteam", "steam", "productionKg", "productionType", "basisWeight",
     "runtimeHours", "disperserRuntimeHours", "ventRuntimeHours", "note"];
   function usageFieldOf(tableName, colIndex) { return (USAGE_FIELDS[tableName] || {})[Number(colIndex)] || null; }
   function unitKey(month, day, machineNo) { return `${isoOf(month, day)}|${machineNo}`; }

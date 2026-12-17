@@ -23,7 +23,7 @@
 
   /** 일별 계획 표에 보이는 보일러 — 폐합성 1호기는 쓰지 않아 숨긴다 (계산·보일러 기준값·비용 표에는 남는다) */
   const SHOWN_BOILERS = BOILERS.filter((b) => b.code !== "WASTE1");
-  const DAY_FIELDS = MACHINES.map((m) => m.down).concat(BOILERS.map((b) => b.stop), BOILERS.map((b) => b.idle), BOILERS.map((b) => b.plan));
+  const DAY_FIELDS = MACHINES.map((m) => m.down).concat(BOILERS.map((b) => b.stop), BOILERS.map((b) => b.idle), BOILERS.map((b) => b.plan), ["planDemand"]);
   const MONTH_FIELDS = ["actualUntilDay", "waste2BillCapTon", "comboGuaranteeTon", "comboBscPrice", "comboAscPrice",
     "fluidBillTonHour", "fluidImprovementCost", "lngM3PerTon", "lngUnitPrice", "note"];
 
@@ -151,6 +151,40 @@
     return saved !== null && saved > 0;
   }
 
+  // ───────────────────────── 일별 표: 수치 직접 입력 ─────────────────────────
+  const BOILER_IDLE_FIELDS = new Set(BOILERS.map((b) => b.idle));
+  const CLICK_WAIT = 280;      // 한 번 누름을 운휴로 바꾸기 전에 더블클릭을 기다리는 시간(ms)
+  let pendingClick = null;
+  let lastToggle = null;
+
+  /** 그 날 · 그 보일러(자체 운휴 필드) 칸의 수치를 고친다 — 운휴 시간 칸이면 시간을, 아니면 스팀량 입력을 연다 */
+  function editCell(day, idleField, td) {
+    let cell = td && td.isConnected ? td : null;
+    if (!cell) {
+      const el = $("mpDayTable").querySelector(`[data-day="${day}"][data-field="${idleField}"]`);
+      cell = el ? el.closest("td") : null;
+    }
+    if (!cell) return;
+    const hours = cell.querySelector("input.mp-hours");
+    if (hours) { hours.focus(); hours.select(); return; }   // 자체 운휴 칸 — 시간을 고친다
+    if (cell.dataset.edit) openEditor(cell);
+  }
+
+  /** 칸 안에 입력칸을 연다 — 처음 값은 지금 보이는 값, 지우면 자동(계산 · 배분)으로 돌아간다 */
+  function openEditor(td) {
+    if (!td || !td.dataset.edit || td.querySelector("input")) return;
+    const orig = td.dataset.editValue || "";
+    const label = td.dataset.editLabel || "";
+    td.className = "mp-plan-cell is-editing";
+    td.removeAttribute("tabindex");
+    td.innerHTML = `<input type="text" inputmode="decimal" class="mp-plan-input mp-inline-edit" data-day="${td.dataset.day}"`
+      + ` data-field="${td.dataset.edit}" data-orig="${esc(orig)}" value="${esc(orig)}" aria-label="${esc(label)}"`
+      + ` title="${esc(label)}(톤) — Enter 저장, Esc 취소, 지우면 자동" />`;
+    const input = td.querySelector("input");
+    input.focus();
+    input.select();
+  }
+
   async function persist(call) {
     try {
       await call();
@@ -181,7 +215,7 @@
     renderCost();
     if (keepKey) {
       const input = document.querySelector(`[data-focus-key="${keepKey}"]`);
-      if (input) { input.focus(); if (typeof input.select === "function") input.select(); }
+      if (input) { input.focus(); if (input instanceof HTMLInputElement) input.select(); }
     }
   }
 
@@ -476,8 +510,17 @@
         `<td class="mp-kind">${x.isActual ? "실적" : x.noPlan ? "계획 없음" : "계획"}</td>`];
       MACHINES.forEach((m) => cells.push(hoursCell(x.day, m.down, row[m.down], "down", `${m.label} 운휴시간`)));
       const cmp = compareMode && x.isActual && x.plan;
-      cells.push(cmp ? compareCell(x.demand, x.plan.demand, "mp-demand", "필요 스팀량")
-        : `<td class="computed mp-num mp-demand">${x.noPlan ? "" : fmt0(x.demand)}</td>`);
+      if (cmp) cells.push(compareCell(x.demand, x.plan.demand, "mp-demand", "필요 스팀량"));
+      else if (x.isActual) cells.push(`<td class="computed mp-num mp-demand" title="실적일 — 보일러 생산실적 합계">${fmt0(x.demand)}</td>`);
+      else {
+        // 계획일 필요 스팀량 — 더블클릭 · Enter 로 직접 고친다 (비우면 생산계획 × 원단위)
+        const fixedDemand = x.demandFixed !== null && x.demandFixed !== undefined;
+        const title = fixedDemand ? `직접 넣은 필요 스팀량 ${fmt0(x.demand)}톤 (계산값 ${fmt0(x.demandModel)}톤) — 더블클릭 · Enter 로 고치고, 지우면 계산값`
+          : "생산계획 × 원단위로 계산한 필요 스팀량 — 더블클릭 · Enter 로 직접 고칩니다";
+        cells.push(`<td class="computed mp-num mp-demand mp-edit-pick${fixedDemand ? " mp-cell-fixed" : ""}" tabindex="0" data-day="${x.day}" data-focus-key="${x.day}-planDemand"`
+          + ` data-edit="planDemand" data-edit-value="${x.noPlan ? "" : plain(x.demand, 1)}" data-edit-label="${x.day}일 필요 스팀량"`
+          + ` title="${esc(title)}">${x.noPlan ? "" : fmt0(x.demand)}</td>`);
+      }
       SHOWN_BOILERS.forEach((b) => {
         cells.push(hoursCell(x.day, b.stop, row[b.stop], "maint", `${b.label} 정비 운휴시간`));
         const status = x.status[b.code];
@@ -523,7 +566,13 @@
         if (status !== "maint" && !x.noPlan) {
           cls += " mp-idle-pick";
           title = (title ? title + " · " : "") + "누르면 자체 운휴(24시간)";
-          cells.push(`<td class="${cls}" data-day="${x.day}" data-field="${b.idle}" title="${esc(title)}">${text}</td>`);
+          // 계획일 돌릴 수 있는 칸은 더블클릭 · Enter 로 스팀량(톤)을 직접 고친다 (비우면 자동 배분)
+          let edit = "";
+          if (!x.isActual && x.runHours[b.code] > 0) {
+            title += " · 더블클릭 · Enter 로 스팀량 직접 입력";
+            edit = ` tabindex="0" data-focus-key="${x.day}-${b.plan}" data-edit="${b.plan}" data-edit-value="${plain(value, 1)}" data-edit-label="${x.day}일 ${esc(b.label)} 스팀량"`;
+          }
+          cells.push(`<td class="${cls}" data-day="${x.day}" data-field="${b.idle}"${edit} title="${esc(title)}">${text}</td>`);
         } else {
           cells.push(`<td class="${cls}" title="${esc(title)}">${text}</td>`);
         }
@@ -807,6 +856,20 @@
       const t = dragTarget(event.target);
       if (!t) return;
       event.preventDefault();
+      // 두 번째 누름 = 더블클릭: 운휴로 바꾸지 않고 그 칸의 수치를 직접 고친다
+      if (event.detail >= 2 && BOILER_IDLE_FIELDS.has(t.field)) {
+        if (pendingClick) { clearTimeout(pendingClick.timer); pendingClick = null; }
+        // 첫 누름이 이미 운휴로 바꿨으면(느린 더블클릭) 되돌린다
+        if (lastToggle && lastToggle.day === t.day && lastToggle.field === t.field && Date.now() - lastToggle.at < 800) {
+          const undo = lastToggle;
+          lastToggle = null;
+          saveDay(undo.day, undo.field, undo.before, null);
+          setTimeout(() => editCell(t.day, t.field), 0);
+          return;
+        }
+        editCell(t.day, t.field, t.td);
+        return;
+      }
       // 다른 칸에 치던 시간이 있으면 먼저 저장한다 (표를 다시 그리면 치던 값이 사라지므로).
       const active = document.activeElement;
       if (active instanceof HTMLInputElement && active.classList.contains("mp-hours")) active.blur();
@@ -828,7 +891,13 @@
       const lo = Math.min(d.from, d.to);
       const hi = Math.max(d.from, d.to);
       if (lo === hi) {
-        saveDay(lo, d.field, d.on ? 24 : offValue(lo, d.field), d.on ? `${lo}-${d.field}` : null);
+        const toggle = () => {
+          lastToggle = { day: lo, field: d.field, before: num(((current.yd.days.get(iso(current.year, current.month, lo)) || {})[d.field])), at: Date.now() };
+          saveDay(lo, d.field, d.on ? 24 : offValue(lo, d.field), d.on ? `${lo}-${d.field}` : null);
+        };
+        // 보일러 칸은 더블클릭(스팀량 직접 입력)과 가리려고 잠깐 기다렸다가 운휴로 바꾼다
+        if (BOILER_IDLE_FIELDS.has(d.field)) pendingClick = { day: lo, field: d.field, timer: setTimeout(() => { pendingClick = null; toggle(); }, CLICK_WAIT) };
+        else toggle();
         return;
       }
       const updates = [];
@@ -836,6 +905,34 @@
         if (cellOf(day, d.field)) updates.push({ day, field: d.field, hours: d.on ? 24 : offValue(day, d.field) });
       }
       saveDays(updates);
+    });
+    // 더블클릭 (필요 스팀량 칸 — 누르기 동작이 없는 칸)
+    dayTable.addEventListener("dblclick", (event) => {
+      const td = event.target instanceof Element ? event.target.closest("td.mp-edit-pick") : null;
+      if (td && !td.classList.contains("mp-idle-pick")) openEditor(td);
+    });
+    // Enter: 고를 수 있는 칸에서 수치 입력을 연다
+    dayTable.addEventListener("keydown", (event) => {
+      const td = event.target;
+      if (event.key !== "Enter" || !(td instanceof HTMLTableCellElement) || !td.dataset.edit) return;
+      event.preventDefault();
+      openEditor(td);
+    });
+    // 입력을 마치면(Enter · 다른 곳 누름) 저장, Esc 는 취소
+    dayTable.addEventListener("focusout", (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLInputElement) || !el.classList.contains("mp-inline-edit")) return;
+      const key = `${el.dataset.day}-${el.dataset.field}`;   // 저장 뒤 그 칸으로 포커스를 돌려 Enter 로 이어 고칠 수 있게
+      const back = el.dataset.leave === "Y" ? key : null;
+      if (el.dataset.cancel === "Y" || el.value.trim() === el.dataset.orig) { refresh(back); return; }
+      const tons = Api.num(el.value);
+      saveDay(Number(el.dataset.day), el.dataset.field, tons === null ? null : Math.max(0, tons), back);
+    });
+    dayTable.addEventListener("keydown", (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLInputElement) || !el.classList.contains("mp-inline-edit")) return;
+      if (event.key === "Enter") { event.preventDefault(); el.dataset.leave = "Y"; el.blur(); }
+      if (event.key === "Escape") { event.preventDefault(); el.dataset.leave = "Y"; el.dataset.cancel = "Y"; el.blur(); }
     });
     if (window.ResizeObserver) new ResizeObserver(fitDayWrap).observe($("mpDayTable").parentElement);
     $("mpDayTable").addEventListener("keydown", (event) => {

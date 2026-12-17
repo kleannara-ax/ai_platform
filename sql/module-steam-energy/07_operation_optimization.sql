@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS steam_move_plan_day (
     PLAN_COMBO               DECIMAL(10,2) NULL COMMENT '복합보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
     PLAN_FLUID               DECIMAL(10,2) NULL COMMENT '유동상 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
     PLAN_LNG                 DECIMAL(10,2) NULL COMMENT 'LNG 보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
+    PLAN_DEMAND              DECIMAL(10,2) NULL COMMENT '그 날 필요 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 생산계획 × 원단위로 계산',
     NOTE                     VARCHAR(500)  NULL COMMENT '비고',
     CREATED_AT               DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY               BIGINT        NULL COMMENT '생성자 사용자 ID',
@@ -157,6 +158,9 @@ ALTER TABLE steam_move_plan_day
     ADD COLUMN IF NOT EXISTS PLAN_COMBO DECIMAL(10,2) NULL COMMENT '복합보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_WASTE2,
     ADD COLUMN IF NOT EXISTS PLAN_FLUID DECIMAL(10,2) NULL COMMENT '유동상 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_COMBO,
     ADD COLUMN IF NOT EXISTS PLAN_LNG DECIMAL(10,2) NULL COMMENT 'LNG 보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_FLUID;
+-- 2026-12-17 날짜별 필요 스팀량(톤/일) 직접 입력 컬럼 추가 (재실행 안전)
+ALTER TABLE steam_move_plan_day
+    ADD COLUMN IF NOT EXISTS PLAN_DEMAND DECIMAL(10,2) NULL COMMENT '그 날 필요 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 생산계획 × 원단위로 계산' AFTER PLAN_LNG;
 
 -- ────────────────────────────────────────────────
 -- 메뉴: 스팀에너지관리 › 운영 최적화(그룹, 정렬 7 — 그룹 6개 뒤) › 최적화 · 연료비 요약

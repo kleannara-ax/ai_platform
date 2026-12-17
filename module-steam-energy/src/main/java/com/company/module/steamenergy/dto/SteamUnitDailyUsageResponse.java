@@ -27,6 +27,7 @@ public class SteamUnitDailyUsageResponse {
     private BigDecimal steam;
     private BigDecimal productionKg;
     private String productionType;
+    private String basisWeight;
     private BigDecimal runtimeHours;
     private BigDecimal disperserRuntimeHours;
     private BigDecimal ventRuntimeHours;
@@ -51,6 +52,7 @@ public class SteamUnitDailyUsageResponse {
                 .steam(e.getSteam())
                 .productionKg(e.getProductionKg())
                 .productionType(e.getProductionType())
+                .basisWeight(e.getBasisWeight())
                 .runtimeHours(e.getRuntimeHours())
                 .disperserRuntimeHours(e.getDisperserRuntimeHours())
                 .ventRuntimeHours(e.getVentRuntimeHours())

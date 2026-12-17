@@ -80,6 +80,10 @@ public class SteamMovePlanDaySaveRequest {
     @DecimalMin(value = "0", message = "planLng 은(는) 0 이상이어야 합니다.")
     @DecimalMax(value = "99999", message = "planLng 은(는) 99999 이하여야 합니다.")
     private BigDecimal planLng;
+    /** 그 날 필요 스팀량(톤/일) 직접 입력 — 비우면 생산계획에서 계산한 값 */
+    @DecimalMin(value = "0", message = "planDemand 은(는) 0 이상이어야 합니다.")
+    @DecimalMax(value = "99999", message = "planDemand 은(는) 99999 이하여야 합니다.")
+    private BigDecimal planDemand;
     @Size(max = 500)
     private String note;
 }

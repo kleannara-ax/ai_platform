@@ -33,6 +33,21 @@ public class SteamUnitDailyUsageSaveRequest {
     @Size(max = 50)
     private String productionType;
 
+    /** 평량 (g/㎡) — PM-2/PM-3. 화면에서 보낸 요청에만 들어 있다 (엑셀 가져오기는 보내지 않아 기존 값이 남는다). */
+    @Size(max = 50)
+    @Setter(lombok.AccessLevel.NONE)
+    private String basisWeight;
+
+    /** 요청에 basisWeight 가 있었는지 — 없으면(엑셀 가져오기) 저장된 평량을 그대로 둔다. */
+    @Setter(lombok.AccessLevel.NONE)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean basisWeightGiven;
+
+    public void setBasisWeight(String basisWeight) {
+        this.basisWeight = basisWeight;
+        this.basisWeightGiven = true;
+    }
+
     private BigDecimal runtimeHours;
     private BigDecimal disperserRuntimeHours;
     private BigDecimal ventRuntimeHours;

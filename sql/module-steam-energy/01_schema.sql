@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS steam_unit_daily_usage (
     STEAM                   DECIMAL(18,6) NULL                    COMMENT '스팀량(톤) — TM-3/TM-4/TM-5',
     PRODUCTION_KG           DECIMAL(18,6) NULL                    COMMENT '생산량(kg)',
     PRODUCTION_TYPE         VARCHAR(50)   NULL                    COMMENT '생산지종 (SC/ACB/KB 등) — PM-2/PM-3',
+    BASIS_WEIGHT            VARCHAR(50)   NULL                    COMMENT '평량(g/㎡) — PM-2/PM-3. 화면에서만 입력 (엑셀 가져오기 · 내보내기에는 아직 없음)',
     RUNTIME_HOURS           DECIMAL(12,4) NULL                    COMMENT '가동시간(hr)',
     DISPERSER_RUNTIME_HOURS DECIMAL(12,4) NULL                    COMMENT '디스퍼져 가동시간(hr) — PM-3',
     VENT_RUNTIME_HOURS      DECIMAL(12,4) NULL                    COMMENT 'Ventilation 가동시간(hr) — PM-3',
@@ -129,6 +130,9 @@ CREATE TABLE IF NOT EXISTS steam_unit_daily_usage (
 CREATE INDEX IF NOT EXISTS IDX_STEAM_UNIT_DAILY_USAGE_DATE       ON steam_unit_daily_usage (USAGE_DATE);
 CREATE INDEX IF NOT EXISTS IDX_STEAM_UNIT_DAILY_USAGE_MACHINE    ON steam_unit_daily_usage (MACHINE_CODE);
 CREATE INDEX IF NOT EXISTS IDX_STEAM_UNIT_DAILY_USAGE_DELETED_YN ON steam_unit_daily_usage (DELETED_YN);
+-- 2026-12-17 평량 컬럼 추가 — 위 CREATE 전에 만든 표에도 붙인다 (재실행 안전)
+ALTER TABLE steam_unit_daily_usage
+    ADD COLUMN IF NOT EXISTS BASIS_WEIGHT VARCHAR(50) NULL COMMENT '평량(g/㎡) — PM-2/PM-3. 화면에서만 입력 (엑셀 가져오기 · 내보내기에는 아직 없음)' AFTER PRODUCTION_TYPE;
 
 -- ────────────────────────────────────────────────
 -- 5) 원단위 일지 — 호기에 속하지 않는 일자별 공통 계측값 (2026-11 추가)
@@ -1802,6 +1806,7 @@ CREATE TABLE IF NOT EXISTS steam_move_plan_day (
     PLAN_COMBO               DECIMAL(10,2) NULL COMMENT '복합보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
     PLAN_FLUID               DECIMAL(10,2) NULL COMMENT '유동상 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
     PLAN_LNG                 DECIMAL(10,2) NULL COMMENT 'LNG 보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분',
+    PLAN_DEMAND              DECIMAL(10,2) NULL COMMENT '그 날 필요 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 생산계획 × 원단위로 계산',
     NOTE                     VARCHAR(500)  NULL COMMENT '비고',
     CREATED_AT               DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY               BIGINT        NULL COMMENT '생성자 사용자 ID',
@@ -1832,3 +1837,6 @@ ALTER TABLE steam_move_plan_day
     ADD COLUMN IF NOT EXISTS PLAN_COMBO DECIMAL(10,2) NULL COMMENT '복합보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_WASTE2,
     ADD COLUMN IF NOT EXISTS PLAN_FLUID DECIMAL(10,2) NULL COMMENT '유동상 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_COMBO,
     ADD COLUMN IF NOT EXISTS PLAN_LNG DECIMAL(10,2) NULL COMMENT 'LNG 보일러 계획 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 자동 배분' AFTER PLAN_FLUID;
+-- 2026-12-17 날짜별 필요 스팀량(톤/일) 직접 입력 컬럼 추가 (재실행 안전)
+ALTER TABLE steam_move_plan_day
+    ADD COLUMN IF NOT EXISTS PLAN_DEMAND DECIMAL(10,2) NULL COMMENT '그 날 필요 스팀량(톤/일) — 일별 계획 표에서 직접 넣은 값. 비우면 생산계획 × 원단위로 계산' AFTER PLAN_LNG;

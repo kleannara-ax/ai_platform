@@ -261,6 +261,8 @@
       const manualIdle = {};   // 일별 표에서 고른 자체 운휴시간
       const runHours = {};     // 정비·자체 운휴를 뺀, 배분에 쓰는 시간
       let demand;
+      // 직접 넣은 그 날 필요 스팀량(톤/일) — 계획일에만 쓴다 (실적일은 실적 합계)
+      const demandFixed = !actual && num(row.planDemand) !== null && num(row.planDemand) >= 0 ? num(row.planDemand) : null;
       let shortage = 0;
       let surplus = 0;          // 직접 넣은 계획값 합이 필요량보다 많은 양
       let ext = 0;
@@ -292,7 +294,7 @@
         ext = Math.max(0, num(a.EXT) || 0);
         demand = actualTotals[d];
       } else {
-        demand = modelDemand[d];
+        demand = demandFixed !== null ? demandFixed : modelDemand[d];
         const planned = allocate(demand, runHours, fixed);
         Object.assign(alloc, planned.alloc);
         shortage = planned.shortage;
@@ -327,7 +329,7 @@
         idleHours[b.code] = idle;
       }
       // 생산계획이 없는 달의 남은 날은 계획을 세우지 않은 날이다 — 배분도 운휴 고정비도 계산하지 않는다.
-      const noPlan = !actual && demandTarget === null;
+      const noPlan = !actual && demandTarget === null && demandFixed === null;
       if (noPlan) {
         for (const b of boilers) {
           idleHours[b.code] = 0;
@@ -339,7 +341,7 @@
       const scaled = {};
       for (const m of machines) scaled[m.code] = machineDemand[d][m.code];
       days.push({
-        day: d, isActual: actual, noPlan, demandModel: modelDemand[d], demand, machineDemand: scaled,
+        day: d, isActual: actual, noPlan, demandModel: modelDemand[d], demandFixed, demand, machineDemand: scaled,
         alloc, ext, total, shortage, surplus, fixed: actual ? {} : fixed, status, idleHours, idleRecorded, availHours, manualIdle, autoIdle, runHours, fluidRunHours, plan,
         lng: alloc.LNG,
         waste2BillTon: waste2Cap !== null ? Math.min(alloc.WASTE2, waste2Cap) : alloc.WASTE2,

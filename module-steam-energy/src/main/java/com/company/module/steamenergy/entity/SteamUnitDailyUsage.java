@@ -58,6 +58,9 @@ public class SteamUnitDailyUsage {
     @Column(name = "PRODUCTION_TYPE", length = 50)
     private String productionType;
 
+    @Column(name = "BASIS_WEIGHT", length = 50)
+    private String basisWeight;
+
     @Column(name = "RUNTIME_HOURS", precision = 12, scale = 4)
     private BigDecimal runtimeHours;
 
@@ -121,6 +124,12 @@ public class SteamUnitDailyUsage {
         this.disperserRuntimeHours = disperserRuntimeHours;
         this.ventRuntimeHours = ventRuntimeHours;
         this.note = note;
+        this.updatedBy = updatedBy;
+    }
+
+    /** 평량 — 화면에서만 넣는다. 엑셀 가져오기 · {@link #update} · {@link #clearValues} 는 건드리지 않는다 (아직 엑셀에 없는 항목). */
+    public void changeBasisWeight(String basisWeight, Long updatedBy) {
+        this.basisWeight = basisWeight;
         this.updatedBy = updatedBy;
     }
 
