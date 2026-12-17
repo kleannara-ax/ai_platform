@@ -22,6 +22,9 @@ const speckle = (g, s, r, n, colors, min = 0.6, max = 2.2) => { for (let i = 0; 
 const grid = (g, s, n, color, w = 2) => { g.strokeStyle = color; g.lineWidth = w; for (let i = 0; i <= n; i++) { const p = (s * i) / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, s); g.moveTo(0, p); g.lineTo(s, p); g.stroke(); } };
 
 const T = {
+  solar: () => tex(256, 1, (g, s) => { g.fillStyle = '#c3c8cc'; g.fillRect(0, 0, s, s); g.fillStyle = '#1b2742'; g.fillRect(5, 5, s - 10, s - 10); g.strokeStyle = 'rgba(150,165,190,.55)'; g.lineWidth = 1.5; for (let i = 1; i < 6; i++) { const p = 5 + ((s - 10) * i) / 6; g.beginPath(); g.moveTo(p, 5); g.lineTo(p, s - 5); g.stroke(); } for (let i = 1; i < 10; i++) { const p = 5 + ((s - 10) * i) / 10; g.beginPath(); g.moveTo(5, p); g.lineTo(s - 5, p); g.stroke(); } }),
+  sign: (text, sub) => tex(256, 1, (g, s) => { g.fillStyle = '#4a4f9c'; g.fillRect(0, 0, s, s); g.strokeStyle = '#d9dcf2'; g.lineWidth = 5; g.strokeRect(8, 8, s - 16, s - 16); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.scale(1, 1.9); g.font = `bold ${sub ? 44 : 52}px "Malgun Gothic", sans-serif`; g.fillText(text, s / 2, s / 3.8 + (sub ? 12 : 0), s - 36); if (sub) { g.font = '24px "Malgun Gothic", sans-serif'; g.fillText(sub, s / 2, 34, s - 40); } g.restore(); }),
+  sandwich: () => tex(256, 2.0, (g, s) => { g.fillStyle = '#e4e0d0'; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(120,116,100,.55)'; g.fillRect(0, 0, 2, s); g.fillRect(s / 2, 0, 2, s); }),
   terrazzo: () => tex(512, 1.2, (g, s, r) => { g.fillStyle = '#c9c1af'; g.fillRect(0, 0, s, s); speckle(g, s, r, 5200, ['#8d8574', '#e9e4d6', '#a79d88', '#6f6a5e', '#d8cfba', '#b9a98c']); grid(g, s, 2, 'rgba(90,84,72,.55)', 2); }),
   tileWhite: () => tex(256, 0.8, (g, s, r) => { g.fillStyle = '#f1f1ee'; g.fillRect(0, 0, s, s); speckle(g, s, r, 260, ['#e6e6e2', '#f8f8f6'], 2, 7); grid(g, s, 1, 'rgba(150,150,146,.8)', 3); }),
   tileGray: () => tex(256, 0.6, (g, s, r) => { g.fillStyle = '#9b9c9d'; g.fillRect(0, 0, s, s); speckle(g, s, r, 900, ['#8a8b8c', '#aeb0b1', '#7c7d7f'], 0.8, 2.4); grid(g, s, 1, 'rgba(70,70,72,.7)', 3); }),
@@ -71,7 +74,7 @@ export function makeMaterials(envMap) {
     dark: S({ color: 0x1d1f23, roughness: 0.6 }),
     ceil: B({ map: T.ceil(), color: 0xe9e9e6 }),
     ceilPlain: B({ color: 0xececea }),
-    roof: S({ map: T.concrete(), color: 0x9aa39a, roughness: 1 }),
+    roof: S({ map: T.concrete(), color: 0xb4b4b0, roughness: 1 }),
     base: S({ color: 0x1b1c1f, roughness: 0.6 }),
     // 유리 · 틀
     glass: B({ color: 0xcfe8f0, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
@@ -109,6 +112,16 @@ export function makeMaterials(envMap) {
     paintB: S({ color: 0xb5532f, roughness: 0.8 }),
     trunk: S({ color: 0x5b4634, roughness: 1 }),
     far: S({ color: 0xcfd3d6, roughness: 1 }),
+    solar: S({ map: T.solar() }),
+    sandwich: S({ map: T.sandwich() }),
+    signDining: B({ map: T.sign('구내식당', '복지관') }),
+    signHall: B({ map: T.sign('복지관') }),
+    truss: S({ color: 0x9a6a52 }),
+    trussLight: S({ color: 0xe2d7c4 }),
+    cabinetGray: S({ color: 0x8e9196 }),
+    partition: S({ color: 0x9aa1a9 }),
+    navy: S({ color: 0x232a3d }),
+    bottle: S({ color: 0x7fb4e6, transparent: true, opacity: 0.75 }),
     farBlue: S({ color: 0x4f86c6, roughness: 1 }),
     // 빛나는 것
     glow: B({ color: 0xfffbf0 }),

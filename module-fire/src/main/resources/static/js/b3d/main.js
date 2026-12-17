@@ -8,9 +8,9 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261214e';
-import { buildBokji } from './bokji.js?v=20261214e';
-import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261214e';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261217a';
+import { buildBokji } from './bokji.js?v=20261217a';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261217a';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
