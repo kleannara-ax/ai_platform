@@ -426,6 +426,32 @@ public class CellService {
             recomputeSafetyIncidentTotalIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
             recomputeSafetyTrendTotalsIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
 
+            // ★★★ 2026-12 버그 수정 — 표5/6 "'26년 12월" 같은 과거월 롤링 헤더가
+            // 이미 만들어져 있는 미래 일보(예: 1/1)에 전파되지 않는 문제.
+            //
+            // [버그였던 이유] propagateRollingHeadersForward(..., cell.getColIndex())는
+            // "저장된 셀의 colIndex가 ROLLING_LIVE_COL_BY_TABLE에 등록된 라이브
+            // 컬럼과 같을 때만" 동작한다. 표1/표2/표4는 "사람이 직접 저장하는
+            // 컬럼 자신"이 곧 롤링에 쓰이는 라이브 컬럼이라 이 조건이 항상
+            // 성립했지만, 표5/6은 사람이 저장하는 컬럼(14=기계/15=전기/16=생산)과
+            // 롤링 헤더가 참조하는 라이브 컬럼(17=소계, ROLLING_LIVE_COL_BY_TABLE
+            // 참고)이 서로 다르다 — 소계는 사람이 저장하지 않고 바로 위
+            // recomputeSafetyIncidentTotalIfNeeded()가 자동 계산만 하므로, 위 줄의
+            // cell.getColIndex()(14/15/16)는 라이브 컬럼(17)과 절대 같아질 수 없어
+            // propagateRollingHeadersForward가 매번 조건 불일치로 즉시 return되어
+            // 한 번도 실행되지 않았다. 그 결과 과거월(예: 당월-1="12월") 소계
+            // 기반 헤더값이 이미 생성되어 있는 미래 일보에는 영원히 반영되지 않았다.
+            //
+            // [수정] 소계가 방금 재계산된 표5/6에 한해, "소계(17) 컬럼이 방금
+            // 바뀐 것"으로 간주하고 그 컬럼 번호로 한 번 더 명시적으로 호출한다.
+            // propagateRollingHeadersForward 내부는 멱등적(변경분만 반영)이므로
+            // 안전하게 추가 호출할 수 있다.
+            if (SAFETY_INCIDENT_AUTOSUM_TABLE_CODES.contains(table.getTableCode())
+                    && SAFETY_INCIDENT_INPUT_COLS.contains(cell.getColIndex())) {
+                propagateRollingHeadersForward(report.getReportDate(), table.getTableCode(),
+                        SAFETY_INCIDENT_SUBTOTAL_COL);
+            }
+
             savedCells.add(CellResponse.from(cell));
         }
 

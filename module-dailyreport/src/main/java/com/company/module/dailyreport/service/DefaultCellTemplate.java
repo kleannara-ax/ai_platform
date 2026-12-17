@@ -813,6 +813,9 @@ public final class DefaultCellTemplate {
      *     1) 2026년 1~7월 하드코딩 폴백맵(fallbackMap)에 있는 달 → 그 값 사용
      *     2) 그 외(2026-08 이후, 2027년 이후 전체) → DB 실측 조회,
      *        값이 없으면 0으로 간주
+     * - ★ 2026-12 추가: 계산된 평균이 0이면(= 1~12월 전부 데이터가 없거나
+     *   전부 0인 경우) 다른 표의 빈 값 표기 규칙과 동일하게 "0" 대신 "-"를
+     *   반환한다.
      */
     private static String safetyYearlyAverage(HistoricalValueLookup lookup, String tableCode,
                                                int rowIndex, int liveColIndex, int targetYear,
@@ -828,6 +831,9 @@ public final class DefaultCellTemplate {
                 raw = lookup.find(tableCode, rowIndex, liveColIndex, ym);
             }
             sum += parseNumberOrZero(raw);
+        }
+        if (sum == 0) {
+            return "-";
         }
         return formatOneDecimal(sum / 12.0);
     }
