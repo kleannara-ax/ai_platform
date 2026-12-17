@@ -41,6 +41,13 @@ const T = {
   asphalt: () => tex(256, 2.0, (g, s, r) => { g.fillStyle = '#5c5e61'; g.fillRect(0, 0, s, s); speckle(g, s, r, 4200, ['#55575a', '#66686b', '#4e5053', '#707275'], 0.5, 1.5); }),
   concrete: () => tex(256, 2.0, (g, s, r) => { g.fillStyle = '#b9b9b5'; g.fillRect(0, 0, s, s); speckle(g, s, r, 2600, ['#b0b0ac', '#c3c3bf', '#a8a8a4'], 0.6, 2.2); }),
   panel: () => tex(256, 1.2, (g, s) => { g.fillStyle = '#6a6d73'; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(40,42,46,.8)'; g.fillRect(0, 0, 2, s); g.fillRect(s / 2, 0, 2, s); }),
+  facade: () => tex(256, 2.2, (g, s) => { g.fillStyle = '#6b7683'; g.fillRect(0, 0, s, s); ['#1d2a42', '#24344f', '#1a2539', '#2a3b58'].forEach((c, i) => { g.fillStyle = c; g.fillRect((i % 2) * s / 2 + 3, ((i / 2) | 0) * s / 2 + 3, s / 2 - 6, s / 2 - 6); }); }),
+  soffit: () => tex(128, 0.6, (g, s) => { g.fillStyle = '#d3d7d6'; g.fillRect(0, 0, s, s); g.fillStyle = 'rgba(96,104,106,.75)'; for (let i = 0; i < 4; i++) g.fillRect((s * i) / 4, 0, 2, s); }),
+  basket: () => tex(256, 0.8, (g, s, r) => { g.fillStyle = '#5d5a52'; g.fillRect(0, 0, s, s); const h = s / 2, q = s / 4; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let n = 0; n < 2; n++) { const v = r() * 22; g.fillStyle = `rgb(${206 + v},${202 + v},${188 + v})`; if ((i + j) % 2) g.fillRect(i * h + 2, j * h + n * q + 2, h - 4, q - 4); else g.fillRect(i * h + n * q + 2, j * h + 2, q - 4, h - 4); } }),
+  slab: () => tex(256, 0.8, (g, s, r) => { g.fillStyle = '#5f6062'; g.fillRect(0, 0, s, s); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const v = 138 + r() * 22; g.fillStyle = `rgb(${v},${v},${v - 3})`; g.fillRect((i * s) / 2 + 2, (j * s) / 2 + 2, s / 2 - 4, s / 2 - 4); } speckle(g, s, r, 700, ['rgba(90,90,90,.35)', 'rgba(190,190,188,.35)'], 0.5, 1.6); }),
+  grating: () => tex(64, 0.16, (g, s) => { g.fillStyle = '#2a2c2f'; g.fillRect(0, 0, s, s); g.fillStyle = '#9aa0a5'; for (let i = 0; i < 4; i++) g.fillRect((i * s) / 4, 0, 5, s); g.fillRect(0, 0, s, 5); }),
+  metal: () => tex(256, 4.0, (g, s) => { g.fillStyle = '#b9c0c7'; g.fillRect(0, 0, s, s); for (let i = 0; i < 8; i++) { g.fillStyle = 'rgba(126,134,143,.7)'; g.fillRect(0, (i * s) / 8, s, 2); g.fillStyle = 'rgba(216,221,226,.6)'; g.fillRect(0, (i * s) / 8 + 2, s, 3); } g.fillStyle = 'rgba(120,128,137,.8)'; g.fillRect(0, 0, 3, s); }),
+  rubber: () => tex(128, 0.5, (g, s) => { g.fillStyle = '#7d858e'; g.fillRect(0, 0, s, s); g.fillStyle = '#89919a'; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) g.fillRect((i * s) / 6 + 5, (j * s) / 6 + 5, s / 6 - 10, s / 6 - 10); g.fillStyle = 'rgba(55,60,66,.8)'; g.fillRect(0, 0, s, 2); g.fillRect(0, 0, 2, s); }),
   product: () => tex(256, 1.0, (g, s, r) => { g.fillStyle = '#e9e4da'; g.fillRect(0, 0, s, s); const cols = ['#d9534f', '#f0ad4e', '#5bc0de', '#5cb85c', '#ffffff', '#b07cc6', '#f7e26b', '#3a7bd5', '#ef7fa8']; for (let j = 0; j < 4; j++) { g.fillStyle = '#b89a6c'; g.fillRect(0, (j * s) / 4, s, 6); for (let i = 0; i < 9; i++) { g.fillStyle = cols[(r() * cols.length) | 0]; const w = s / 9 - 4, h = s / 4 - 16 - r() * 14; g.fillRect((i * s) / 9 + 2, ((j + 1) * s) / 4 - h, w, h); } } }),
 };
 
@@ -112,6 +119,23 @@ export function makeMaterials(envMap) {
     paintB: S({ color: 0xb5532f, roughness: 0.8 }),
     trunk: S({ color: 0x5b4634, roughness: 1 }),
     far: S({ color: 0xcfd3d6, roughness: 1 }),
+    facade: S({ map: T.facade() }),
+    lawn: S({ map: T.hedge(), color: 0xe0c79a }),
+    redPanel: S({ color: 0x8e2b25 }),
+    tint: B({ color: 0x2b3c58, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
+    soffit: B({ map: T.soffit() }),
+    basket: S({ map: T.basket() }),
+    slab: S({ map: T.slab() }),
+    grating: S({ map: T.grating() }),
+    metal: S({ map: T.metal() }),
+    rubber: S({ map: T.rubber() }),
+    pipe: S({ color: 0x7c868e }),
+    blind: B({ color: 0xe4e6dc }),
+    doorLite: S({ color: 0xdfe1e1 }),
+    wallDark: S({ color: 0x77797b }),
+    yellow: S({ color: 0xe2b21f }),
+    poleGreen: S({ color: 0x6cc24a }),
+    farRoof: S({ color: 0x2f67a8 }),
     solar: S({ map: T.solar() }),
     sandwich: S({ map: T.sandwich() }),
     signDining: B({ map: T.sign('구내식당', '복지관') }),
@@ -148,6 +172,23 @@ export class Builder {
     this.ramps = [];              // { x0, x1, z0, z1, axis, a, b, ya, yb }
     this.labels = [];             // { text, x, y, z, level }
     this.level = 'site'; this.part = 'body'; this.Y = 0; this.H = 3.7;
+    this.zf = null; this._loc = false;
+  }
+  /**
+   * 깊이(Z) 늘리기. 코드에 적은 Z 를 실제 Z 로 옮기는 함수를 걸어 두면 벽·바닥·천장은 그만큼 늘어나고,
+   * 문은 폭을, near() 안에서 만든 가구는 크기를 그대로 지킨다(자리만 옮긴다).
+   */
+  setDepthMap(fn) { this.zf = fn; return this; }
+  _z(z) { return this.zf ? this.zf(z) : z; }
+  _zs(pts) { return this.zf ? pts.map(([x, z]) => [x, this.zf(z)]) : pts; }
+  /** fn 안에서는 실제 좌표를 그대로 쓴다 */
+  raw(fn) { const f = this.zf; this.zf = null; try { fn(); } finally { this.zf = f; } return this; }
+  /** fn 안에서는 크기를 지킨 채 z 가 옮겨 간 만큼만 함께 옮긴다 (z = 기준 자리, 벽에 붙는 것은 벽 자리) */
+  near(z, fn) {
+    if (!this.zf || this._loc) { fn(); return this; }
+    const f = this.zf, s = f(z) - z; this.zf = (v) => v + s; this._loc = true;
+    try { fn(); } finally { this.zf = f; this._loc = false; }
+    return this;
   }
   setLevel(level, y = 0, part = 'body') { this.level = level; this.Y = y; this.part = part; return this; }
   setPart(part) { this.part = part; return this; }
@@ -160,10 +201,12 @@ export class Builder {
 
   /** 축에 나란한 상자 (층 기준 높이) */
   box(mat, x0, y0, z0, x1, y1, z1) {
-    return this.obox(mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), 0);
+    z0 = this._z(z0); z1 = this._z(z1);
+    return this._obox(mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), 0);
   }
   /** 중심·크기·Y축 회전 상자. 로컬 X 축이 (cos ry, 0, -sin ry) 를 향한다 */
-  obox(mat, cx, cy, cz, sx, sy, sz, ry = 0) {
+  obox(mat, cx, cy, cz, sx, sy, sz, ry = 0) { return this._obox(mat, cx, cy, this._z(cz), sx, sy, sz, ry); }
+  _obox(mat, cx, cy, cz, sx, sy, sz, ry = 0) {
     if (sx <= 0 || sy <= 0 || sz <= 0) return this;
     const b = this._b(mat), c = Math.cos(ry), s = Math.sin(ry), Y = this.Y;
     const hx = sx / 2, hy = sy / 2, hz = sz / 2;
@@ -176,7 +219,7 @@ export class Builder {
       for (const p of [p0, p1, p2, p0, p2, p3]) { b.pos.push(p[0], p[1], p[2]); b.nor.push(nn[0], nn[1], nn[2]); const t = uvOf(p); b.uv.push(t[0], t[1]); }
     };
     face([-hx, hy, -hz], [0, 0, sz], [sx, 0, 0], [0, 1, 0], 'y');
-    face([-hx, -hy, -hz], [sx, 0, 0], [0, 0, sz], [0, -1, 0], 'y');
+    if (Math.abs(cy - hy) > 0.004) face([-hx, -hy, -hz], [sx, 0, 0], [0, 0, sz], [0, -1, 0], 'y');   // 바닥에 놓인 것의 밑면은 보이지 않으니 만들지 않는다
     face([hx, -hy, hz], [0, 0, -sz], [0, sy, 0], [1, 0, 0]);
     face([-hx, -hy, -hz], [0, 0, sz], [0, sy, 0], [-1, 0, 0]);
     face([-hx, -hy, hz], [sx, 0, 0], [0, sy, 0], [0, 0, 1]);
@@ -196,22 +239,30 @@ export class Builder {
     return this;
   }
   cyl(mat, cx, y0, cz, r, h, seg = 16, rTop = r) {
-    return this.geo(mat, new THREE.CylinderGeometry(rTop, r, h, seg), new THREE.Matrix4().makeTranslation(cx, y0 + h / 2, cz), [2 * Math.PI * r, h]);
+    return this.geo(mat, new THREE.CylinderGeometry(rTop, r, h, seg), new THREE.Matrix4().makeTranslation(cx, y0 + h / 2, this._z(cz)), [2 * Math.PI * r, h]);
   }
   ball(mat, cx, cy, cz, r, sy = 1) {
-    return this.geo(mat, new THREE.SphereGeometry(r, 12, 8), new THREE.Matrix4().makeTranslation(cx, cy, cz).multiply(new THREE.Matrix4().makeScale(1, sy, 1)), [4, 2]);
+    return this.geo(mat, new THREE.SphereGeometry(r, 12, 8), new THREE.Matrix4().makeTranslation(cx, cy, this._z(cz)).multiply(new THREE.Matrix4().makeScale(1, sy, 1)), [4, 2]);
   }
   /** 두 점을 잇는 막대 (난간·손잡이) */
   beam(mat, ax, ay, az, bx, by, bz, w = 0.05, h = w) {
-    const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz), d = b.clone().sub(a), len = d.length();
+    const a = new THREE.Vector3(ax, ay, this._z(az)), b = new THREE.Vector3(bx, by, this._z(bz)), d = b.clone().sub(a), len = d.length();
     if (len < 1e-4) return this;
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize());
     const m = new THREE.Matrix4().compose(a.add(b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1));
     return this.geo(mat, new THREE.BoxGeometry(w, h, len), m);
   }
+  /** 두 점을 잇는 둥근 관 */
+  pipe(mat, ax, ay, az, bx, by, bz, r = 0.08, seg = 10) {
+    const a = new THREE.Vector3(ax, ay, this._z(az)), b = new THREE.Vector3(bx, by, this._z(bz)), d = b.clone().sub(a), len = d.length();
+    if (len < 1e-4) return this;
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    return this.geo(mat, new THREE.CylinderGeometry(r, r, len + r, seg), new THREE.Matrix4().compose(a.add(b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)));
+  }
   /** 평평한 다각형 (up: 위를 보는 바닥 / 아래를 보는 천장) */
   poly(mat, pts, y, { holes = [], up = true } = {}) {
     const b = this._b(mat);
+    pts = this._zs(pts); holes = holes.map((h) => this._zs(h));
     let contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
     if (!THREE.ShapeUtils.isClockWise(contour)) contour = contour.reverse();
     const hs = holes.map((h) => { let c = h.map(([x, z]) => new THREE.Vector2(x, z)); if (THREE.ShapeUtils.isClockWise(c)) c = c.reverse(); return c; });
@@ -228,17 +279,18 @@ export class Builder {
   /** 걸을 수 있는 바닥 */
   floor(mat, pts, y = 0, { holes = [], walk = true, thick = 0.3 } = {}) {
     if (mat) this.poly(mat, pts, y, { holes, up: true });
-    if (walk) this.surfaces.push({ pts, holes, y: this.Y + y, thick });
+    if (walk) this.surfaces.push({ pts: this._zs(pts), holes: holes.map((h) => this._zs(h)), y: this.Y + y, thick });
     return this;
   }
   ceiling(mat, pts, y, { holes = [] } = {}) {
     const part = this.part; this.part = 'ceil';
-    this.ceilings.push({ pts, holes, y: this.Y + y });
+    this.ceilings.push({ pts: this._zs(pts), holes: holes.map((h) => this._zs(h)), y: this.Y + y });
     this.poly(mat, pts, y, { holes, up: false });
     this.part = part; return this;
   }
   /** a→b 로 선 세로 벽. 아랫변 y0, 윗변은 a 에서 ya · b 에서 yb (경사 가능). 계단 옆 난간벽용 */
   slopeWall(mat, ax, az, bx, bz, y0, ya, yb, t = 0.25, y0b = y0) {
+    az = this._z(az); bz = this._z(bz);
     const b = this._b(mat), Y = this.Y, dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, h = t / 2;
     const P = (s, y, side) => [s ? bx + nx * h * side : ax + nx * h * side, Y + y, s ? bz + nz * h * side : az + nz * h * side];
     const quad = (p, q, r2, s2, n, uv) => { for (const [v, k] of [[p, 0], [r2, 2], [q, 1], [p, 0], [s2, 3], [r2, 2]]) { b.pos.push(...v); b.nor.push(...n); b.uv.push(...uv[k]); } };
@@ -252,8 +304,8 @@ export class Builder {
     quad(P(1, y0b, 1), P(1, yb, 1), P(1, yb, -1), P(1, y0b, -1), [dx / L, 0, dz / L], [[0, y0b], [0, yb], [t, yb], [t, y0b]]);
     return this;
   }
-  collide(ax, az, bx, bz, y0, y1, r = 0.1) { this.colliders.push({ ax, az, bx, bz, r, y0: this.Y + y0, y1: this.Y + y1 }); return this; }
-  label(text, x, z, y = 2.35) { this.labels.push({ text, x, y: this.Y + y, z, level: this.level }); return this; }
+  collide(ax, az, bx, bz, y0, y1, r = 0.1) { this.colliders.push({ ax, az: this._z(az), bx, bz: this._z(bz), r, y0: this.Y + y0, y1: this.Y + y1 }); return this; }
+  label(text, x, z, y = 2.35) { this.labels.push({ text, x, y: this.Y + y, z: this._z(z), level: this.level }); return this; }
 
   // ── 벽 ──
   /**
@@ -263,6 +315,17 @@ export class Builder {
    *   fill: 'glass' | 'frost' (창)   door: 'wood' | 'brown' | 'brown2' | 'steel' | 'glass' | 'glass2' | 'slide'
    */
   wall(axis, c, a0, a1, o = {}) {
+    if (!this.zf) return this._wall(axis, c, a0, a1, o);
+    const m = this._span(axis, c, a0, a1, o);
+    return this.raw(() => this._wall(axis, ...m));
+  }
+  /** 벽의 자리·열린 곳을 실제 Z 로 옮긴다. 문은 가운데만 옮기고 폭은 지킨다 */
+  _span(axis, c, a0, a1, o) {
+    if (axis === 'x') return [this._z(c), a0, a1, o];
+    const open = (o.open || []).map((p) => { if (p.door || (!p.fill && p.b - p.a < 2.2)) { const m = this._z((p.a + p.b) / 2), h = (p.b - p.a) / 2; return { ...p, a: m - h, b: m + h }; } return { ...p, a: this._z(p.a), b: this._z(p.b) }; });
+    return [c, this._z(a0), this._z(a1), { ...o, open }];
+  }
+  _wall(axis, c, a0, a1, o = {}) {
     if (a1 < a0) [a0, a1] = [a1, a0];
     const y0 = o.y0 ?? 0, h = o.h ?? this.H, y1 = y0 + h, t = o.t ?? (o.out ? 0.3 : 0.16);
     const mat = o.mat ?? 'wall';
@@ -305,13 +368,15 @@ export class Builder {
     const w = op.b - op.a, mid = (op.a + op.b) / 2, fr = op.frame ?? (op.door && op.door.startsWith('glass') ? 'steel' : 'frameDark');
     if (op.fill) {
       // 창: 유리 + 틀 + 살
-      this._slab(axis, c, op.a, op.b, op.sill, op.top, 0.02, op.fill === 'frost' ? 'frost' : 'glass');
+      this._slab(axis, c, op.a, op.b, op.sill, op.top, 0.02, op.fill);
       const ft = 0.07, fw = 0.05;
       this._slab(axis, c, op.a, op.b, op.sill, op.sill + fw, ft, fr); this._slab(axis, c, op.a, op.b, op.top - fw, op.top, ft, fr);
       const cols = op.cols ?? Math.max(1, Math.round(w / 1.3));
       for (let i = 0; i <= cols; i++) { const s = op.a + (w * i) / cols; this._slab(axis, c, s - fw / 2, s + fw / 2, op.sill, op.top, ft, fr); }
       const rows = op.rows ?? 1;
       for (let j = 1; j < rows; j++) { const y = op.sill + ((op.top - op.sill) * j) / rows; this._slab(axis, c, op.a, op.b, y - fw / 2, y + fw / 2, ft, fr); }
+      for (const y of op.bars || []) this._slab(axis, c, op.a, op.b, y - fw / 2, y + fw / 2, ft, fr);
+      if (op.trim) this._slab(axis, c, op.a - 0.08, op.b + 0.08, op.top, op.top + 0.12, t + 0.1, 'white');
       if (op.sill > 0.2) this._slab(axis, c, op.a - 0.03, op.b + 0.03, op.sill - 0.04, op.sill, t + 0.08, 'white');
       return;
     }
@@ -335,6 +400,9 @@ export class Builder {
         this.obox('steel', cx, 0.06, cz, L, 0.12, 0.04, ry); this.obox('steel', cx, H2 - 0.04, cz, L, 0.08, 0.04, ry);
         this.obox('steel', hx + ex * 0.02, H2 / 2, hz + ez * 0.02, 0.04, H2, 0.04, ry); this.obox('steel', hx + ex * (L - 0.02), H2 / 2, hz + ez * (L - 0.02), 0.04, H2, 0.04, ry);
         this.obox('steel', hx + ex * (L - 0.1), 1.05, hz + ez * (L - 0.1), 0.04, 0.5, 0.09, ry);
+      } else if (kind === 'lite') {   // 세로로 긴 유리창이 난 철문
+        for (const [f0, f1, ya, yb, m, tk] of [[0, 0.3, 0, H2, 'doorLite', 0.045], [0.72, 1, 0, H2, 'doorLite', 0.045], [0.3, 0.72, 0, 0.35, 'doorLite', 0.045], [0.3, 0.72, 1.85, H2, 'doorLite', 0.045], [0.3, 0.72, 0.35, 1.85, 'tint', 0.01]]) { const f = ((f0 + f1) / 2) * L; this.obox(m, hx + ex * f, (ya + yb) / 2, hz + ez * f, (f1 - f0) * L, yb - ya, tk, ry); }
+        this.obox('steel', hx + ex * (L - 0.09), 1.0, hz + ez * (L - 0.09), 0.13, 0.03, 0.1, ry);
       } else {
         this.obox(leafMat, cx, H2 / 2, cz, L, H2, 0.045, ry);
         this.obox('steel', hx + ex * (L - 0.09), 1.0, hz + ez * (L - 0.09), 0.13, 0.03, 0.1, ry);
@@ -349,6 +417,7 @@ export class Builder {
    * 유리벽 (틀 + 유리). o: { y0, h, every(세로 살 간격), rows:[가로 살 높이…], frame, band:[y, h](불투명 띠), open:[{a,b,top,door}] , ft }
    */
   glassWall(axis, c, a0, a1, o = {}) {
+    if (this.zf) { const m = this._span(axis, c, a0, a1, o); return this.raw(() => this.glassWall(axis, ...m)); }
     if (a1 < a0) [a0, a1] = [a1, a0];
     const y0 = o.y0 ?? 0, h = o.h ?? this.H, y1 = y0 + h, fr = o.frame ?? 'frameDark', ft = o.ft ?? 0.08, fw = o.fw ?? 0.05;
     const opens = (o.open || []).map((p) => ({ top: 2.3, ...p })).sort((p, q) => p.a - q.a);
@@ -378,6 +447,7 @@ export class Builder {
 
   /** 유리 난간 (스테인리스 손잡이 두 줄 + 유리 + 검은 턱) */
   railing(axis, c, a0, a1, { h = 1.1, glass = true, y0 = 0 } = {}) {
+    if (this.zf) { const m = this._span(axis, c, a0, a1, {}); return this.raw(() => this.railing(axis, m[0], m[1], m[2], { h, glass, y0 })); }
     if (a1 < a0) [a0, a1] = [a1, a0];
     this._slab(axis, c, a0, a1, y0, y0 + 0.12, 0.12, 'base');
     this._slab(axis, c, a0, a1, y0 + h - 0.05, y0 + h, 0.07, 'steel');
@@ -395,6 +465,7 @@ export class Builder {
    * rail: { x, side } 난간을 세울 변
    */
   flight({ x0, x1, z0, z1, ya, yb, n, mat = 'stair', rails = [], solid = false, axis = 'z' }) {
+    if (this.zf) { const o = { x0, x1, z0: this._z(z0), z1: this._z(z1), ya, yb, n, mat, rails: axis === 'x' ? rails.map((z) => this._z(z)) : rails, solid, axis }; return this.raw(() => this.flight(o)); }
     if (axis === 'x') {
       // X 방향: x0 에서 x1 쪽으로 가며 ya → yb 로 오른다. z0~z1 이 폭. rails 는 손잡이를 세울 z 값
       const dx = (x1 - x0) / n, r = (yb - ya) / n, sgn = Math.sign(dx), zl = Math.min(z0, z1), zh = Math.max(z0, z1);
@@ -428,12 +499,20 @@ export class Builder {
     return this;
   }
 
+  /** 비탈길 (Z 방향). z0 에서 ya, z1 에서 yb 높이. 옆면은 yBase 까지 */
+  ramp(mat, x0, x1, z0, z1, ya, yb, yBase) {
+    this.slopeWall(mat, (x0 + x1) / 2, z0, (x0 + x1) / 2, z1, yBase, ya, yb, x1 - x0);
+    const a = this._z(z0), b = this._z(z1);
+    this.ramps.push({ x0, x1, z0: Math.min(a, b), z1: Math.max(a, b), a, b, ya: this.Y + ya, yb: this.Y + yb });
+    return this;
+  }
+
   /**
    * 모은 조각을 실제 메시로 만든다 → { groups: Map(level → { body, ceil }) }
    * 큰 묶음은 바닥 평면에서 cell m 칸으로 나눈다 — 층 하나가 통째로 한 덩어리면 카메라 뒤쪽까지 늘 그리게 되므로,
    * 칸으로 나눠 두면 three 가 시야 밖 칸을 알아서 건너뛴다(보이는 화면은 똑같다).
    */
-  build({ cell = 12, minSplit = 1500 } = {}) {
+  build({ cell = 18, minSplit = 3000 } = {}) {
     const groups = new Map();
     const add = (level, part, mat, pos, nor, uv) => {
       const g = new THREE.BufferGeometry();

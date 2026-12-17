@@ -8,9 +8,9 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261217a';
-import { buildBokji } from './bokji.js?v=20261217a';
-import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261217a';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261217b';
+import { buildBokji } from './bokji.js?v=20261217b';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261217b';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -329,7 +329,7 @@ function planOverlay(order) {
   if (!p || !f || !lv) { state.overlays.set(order, null); return null; }
   const nx = 128, ny = 80, pos = [], uv = [], idx = [];
   for (let k = 0; k <= ny; k++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = k / ny, w = f(u * p.w, v * p.h); pos.push(w[0], lv.y + 0.08, w[1]); uv.push(u, 1 - v); }
-  const far = (a, c) => Math.hypot(pos[a * 3] - pos[c * 3], pos[a * 3 + 2] - pos[c * 3 + 2]) > 2.2;   // 구간 경계에서 늘어진 칸은 뺀다
+  const far = (a, c) => Math.hypot(pos[a * 3] - pos[c * 3], pos[a * 3 + 2] - pos[c * 3 + 2]) > 3.0;   // 구간 경계에서 늘어진 칸은 뺀다
   for (let k = 0; k < ny; k++) for (let i = 0; i < nx; i++) { const a = k * (nx + 1) + i, c = a + 1, d = a + nx + 1, e = d + 1; if (far(a, c) || far(a, d) || far(c, e) || far(d, e)) continue; idx.push(a, d, c, c, d, e); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); mesh.renderOrder = 10; mesh.visible = false; scene.add(mesh);
