@@ -118,6 +118,38 @@ public interface DailyReportCellRepository extends JpaRepository<DailyReportCell
             @Param("endDate") LocalDate endDate);
 
     /**
+     * ★★ 2026-12 추가 — 사고통계(표5/6) 전용 월 대표값 조회. {@link #findMonthlyValueCandidates}와
+     * 동일하나 "cellValue <> ''" 빈 값 제외 조건이 없다 — 주어진 기간(보통 해당 연월
+     * 전체) 내에서 "저장된 날짜가 가장 최근인 셀" 1건을 무조건 반환한다(값이
+     * 비어 있어도 그대로 반환).
+     *
+     * [표1/표2와 다른 이유] 표1/표2(생산지표/재공품)의 "월말 대표값"은 누적
+     * 실측치라, 특정일에 입력이 비어 있으면(=그날 측정 누락) 그 이전의 마지막
+     * 유효 측정값을 그 달의 대표값으로 간주하는 것이 맞다(findMonthlyValueCandidates
+     * 사용). 반면 표5/6(사고통계) "당월" 입력 컬럼은 그때그때 사람이 확정한
+     * 최신 집계 상태 그 자체이므로, 담당자가 값을 빈 값으로 정정(삭제)했다면
+     * "그 달 최신 상태는 빈 값"이 맞다 — 그 이전 날짜의 과거값을 대신 가져오면
+     * 안 된다(2026-12 운영 확인된 버그: 11/30에 직접 비운 값이 전월 헤더에
+     * 11/29의 과거값으로 잘못 표시됨).
+     *
+     * @return 기간 내 "보고서 날짜가 가장 최근인" 셀 1건을 담은 리스트(0~1개).
+     *         호출측이 결과 유무로 "그 달에 데이터가 있었는지"를 판단하고,
+     *         있다면 그 값(빈 문자열 포함)을 그대로 그 달의 대표값으로 사용한다.
+     */
+    @Query("SELECT c FROM DailyReportCell c " +
+           "WHERE c.reportTable.tableCode = :tableCode " +
+           "AND c.rowIndex = :rowIndex AND c.colIndex = :colIndex " +
+           "AND c.cellType = 'DATA' " +
+           "AND c.reportTable.dailyReport.reportDate BETWEEN :startDate AND :endDate " +
+           "ORDER BY c.reportTable.dailyReport.reportDate DESC")
+    List<DailyReportCell> findMonthlyValueCandidatesIncludingBlank(
+            @Param("tableCode") String tableCode,
+            @Param("rowIndex") int rowIndex,
+            @Param("colIndex") int colIndex,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate);
+
+    /**
      * ★ 표7(안전사고 연도별 추이) 롤링(연도 이동) 실측값 조회 전용 — 특정 표코드 +
      * 좌표(rowIndex/colIndex)의 "매일(daily)" 입력 컬럼에서, 주어진 연도(targetYear)
      * 전체 기간(1/1~12/31) 내 가장 최근 값이 채워진 셀부터 최신순으로 반환한다.

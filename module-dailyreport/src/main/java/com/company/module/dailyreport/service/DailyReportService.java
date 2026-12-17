@@ -1447,6 +1447,15 @@ public class DailyReportService {
      *   실측(라이브 DATA 컬럼) 값으로 정의한다(사용자 확인: 월말값=그 달의
      *   누적/대표값). 조회 시작일은 커트오프 날짜로 하한을 두어, 월초가
      *   커트오프보다 이르더라도 커트오프 이전 데이터는 절대 사용하지 않는다.
+     *
+     * ★★ 2026-12 추가 — 사고통계(표5/6, SAFETY_INCIDENT_AUTOSUM_TABLE_CODES)는
+     * 위 "빈 값은 건너뛰고 직전 유효값 사용" 정책을 적용하지 않는다. 사고통계
+     * "당월" 입력 컬럼은 측정 누락이 아니라 그때그때 사람이 확정한 최신 집계
+     * 상태 그 자체이므로, 그 달 범위 내에서 "날짜가 가장 최근인 셀"을 값이
+     * 비어 있어도 그대로 그 달의 대표값으로 사용해야 한다(운영 확인된 버그:
+     * 담당자가 월말에 값을 빈 값으로 정정했는데 그 이전 날짜의 과거값이 전월
+     * 헤더에 잘못 표시됨). {@link CellService#SAFETY_INCIDENT_AUTOSUM_TABLE_CODES}와
+     * 동일한 표코드 집합이어야 한다.
      */
     private DefaultCellTemplate.HistoricalValueLookup historicalValueLookup() {
         return (tableCode, rowIndex, liveColIndex, targetMonth) -> {
@@ -1457,6 +1466,11 @@ public class DailyReportService {
                     : monthStart;
             if (rangeStart.isAfter(monthEnd)) {
                 return null; // 이론상 도달 불가 (호출측이 커트오프 이전 달을 걸러냄)
+            }
+            if (SAFETY_INCIDENT_LATEST_VALUE_TABLE_CODES.contains(tableCode)) {
+                List<DailyReportCell> candidates = cellRepository.findMonthlyValueCandidatesIncludingBlank(
+                        tableCode, rowIndex, liveColIndex, rangeStart, monthEnd);
+                return candidates.isEmpty() ? null : candidates.get(0).getCellValue();
             }
             List<DailyReportCell> candidates = cellRepository.findMonthlyValueCandidates(
                     tableCode, rowIndex, liveColIndex, rangeStart, monthEnd);
@@ -1761,6 +1775,18 @@ public class DailyReportService {
     private static final Set<String> SAFETY_STATS_NOTE_TABLE_CODES = Set.of(
             SAFETY_AMOUNT_NOTE_TABLE_CODE,
             SAFETY_TREND_NOTE_TABLE_CODE
+    );
+
+    /**
+     * ★★ 2026-12 추가 — 사고통계 발생건수/손실금액 표(표5/6). 전월/전전월 롤링
+     * 헤더 "월 대표값" 조회 시, 표1/표2와 달리 빈 값을 건너뛰지 않고 그 달의
+     * "가장 최근 날짜" 셀을 값이 비어 있어도 그대로 사용한다(historicalValueLookup
+     * 참고). {@link com.company.module.dailyreport.service.CellService}의
+     * SAFETY_INCIDENT_AUTOSUM_TABLE_CODES와 반드시 동일하게 유지해야 한다.
+     */
+    private static final Set<String> SAFETY_INCIDENT_LATEST_VALUE_TABLE_CODES = Set.of(
+            "TBL_SAFETY_INCIDENT_COUNT",
+            "TBL_SAFETY_INCIDENT_AMOUNT"
     );
 
     /**
