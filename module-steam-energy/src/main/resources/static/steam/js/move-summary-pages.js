@@ -200,19 +200,13 @@
   }
 
   // ───────────────────────── 기간 ─────────────────────────
-  function previousOf(year, month) {
-    return month > 1 ? { year, month: month - 1 } : { year: year - 1, month: 12 };
-  }
-
-  /** 비교 월 — '전년 동월'·'전월'(자동)이면 당월을 따라가고, 아니면 고른 연 · 월 */
-  const AUTO_COMPARE = new Set(["lastYear", "auto"]);
+  /** 비교 월 — 고른 연 · 월 */
   function comparePeriod() {
-    const year = Number(yearSelect.value);
-    const month = Number(monthSelect.value);
-    if (cmpMonthSelect.value === "lastYear") return { year: year - 1, month };
-    if (cmpMonthSelect.value === "auto") return previousOf(year, month);
     return { year: Number(cmpYearSelect.value), month: Number(cmpMonthSelect.value) };
   }
+
+  // 비교 월을 사용자가 직접 바꾸기 전까지는 당월의 전년 동월을 따라간다
+  let compareTouched = false;
 
   function populatePeriod() {
     const read = (key) => { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; } };
@@ -221,38 +215,26 @@
     const currentYear = now.getFullYear();
     const savedYear = saved.year || String(currentYear);
     const savedMonth = saved.month || String(now.getMonth() + 1).padStart(2, "0");
-    for (let year = currentYear + 1; year >= currentYear - 5; year -= 1) {
-      yearSelect.add(new Option(String(year), String(year), false, String(year) === savedYear));
+    for (let year = currentYear + 1; year >= currentYear - 6; year -= 1) {
+      if (year >= currentYear - 5) yearSelect.add(new Option(String(year), String(year), false, String(year) === savedYear));
       cmpYearSelect.add(new Option(String(year), String(year)));
     }
-    cmpMonthSelect.add(new Option("전년 동월", "lastYear"));
-    cmpMonthSelect.add(new Option("전월", "auto"));
     for (let month = 1; month <= 12; month += 1) {
       const value = String(month).padStart(2, "0");
       monthSelect.add(new Option(`${month}월`, value, false, value === savedMonth));
       cmpMonthSelect.add(new Option(`${month}월`, value));
     }
-    // 처음 들어오면 비교 월은 늘 전년 동월 (겨울·여름 원단위 차이 때문에 작년 같은 달과 본다). 들어온 뒤에는 바꿀 수 있다.
-    cmpMonthSelect.value = "lastYear";
+    // 처음 들어오면 비교 월은 전년 동월 (겨울·여름 원단위 차이 때문에 작년 같은 달과 본다). 들어온 뒤에는 바꿀 수 있다.
     syncCompare();
   }
 
-  /** '전년 동월' · '전월'이면 연도 칸을 잠그고 그 달의 연도를 보여 준다 */
+  /** 비교 월을 직접 고르지 않았으면 당월의 전년 동월로 맞춘다 */
   function syncCompare() {
-    // 고른 값이 목록에 없으면 전년 동월로 돌린다
-    if (!AUTO_COMPARE.has(cmpMonthSelect.value) && (!cmpMonthSelect.value || !cmpYearSelect.value)) cmpMonthSelect.value = "lastYear";
-    const auto = AUTO_COMPARE.has(cmpMonthSelect.value);
-    cmpYearSelect.disabled = auto;
-    const year = Number(yearSelect.value);
-    const month = Number(monthSelect.value);
-    const prev = previousOf(year, month);
-    cmpMonthSelect.options[0].textContent = `전년 동월 (${year - 1}.${month}월)`;
-    cmpMonthSelect.options[1].textContent = `전월 (${prev.month}월)`;
-    if (auto) {
-      const p = comparePeriod();
-      if (![...cmpYearSelect.options].some((o) => o.value === String(p.year))) cmpYearSelect.add(new Option(String(p.year), String(p.year)));
-      cmpYearSelect.value = String(p.year);
-    }
+    if (compareTouched) return;
+    const year = String(Number(yearSelect.value) - 1);
+    if (![...cmpYearSelect.options].some((o) => o.value === year)) cmpYearSelect.add(new Option(year, year));
+    cmpYearSelect.value = year;
+    cmpMonthSelect.value = monthSelect.value;
   }
 
   // ───────────────────────── 엑셀 다운로드 ─────────────────────────
@@ -353,6 +335,7 @@
 
   excelButton.addEventListener("click", downloadExcel);
   populatePeriod();
+  [cmpYearSelect, cmpMonthSelect].forEach((el) => el.addEventListener("change", () => { compareTouched = true; }));
   [yearSelect, monthSelect, cmpYearSelect, cmpMonthSelect].forEach((el) => el.addEventListener("change", () => {
     // 다른 화면에서 값을 고쳤을 수 있다 — 달을 바꿀 때마다 새로 읽는다
     Data.clearCache();
