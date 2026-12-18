@@ -175,9 +175,13 @@
     if (!td || !td.dataset.edit || td.querySelector("input")) return;
     const orig = td.dataset.editValue || "";
     const label = td.dataset.editLabel || "";
+    // 입력칸을 열어도 칸 크기가 바뀌지 않게 지금 크기로 묶는다 (표 열 너비 · 줄 높이가 흔들리지 않도록)
+    const box = td.getBoundingClientRect();
+    td.style.width = td.style.minWidth = td.style.maxWidth = `${box.width}px`;
+    td.style.height = `${box.height}px`;
     td.className = "mp-plan-cell is-editing";
     td.removeAttribute("tabindex");
-    td.innerHTML = `<input type="text" inputmode="decimal" class="mp-plan-input mp-inline-edit" data-day="${td.dataset.day}"`
+    td.innerHTML = `<input type="text" inputmode="decimal" size="1" class="mp-plan-input mp-inline-edit" data-day="${td.dataset.day}"`
       + ` data-field="${td.dataset.edit}" data-orig="${esc(orig)}" value="${esc(orig)}" aria-label="${esc(label)}"`
       + ` title="${esc(label)}(톤) — Enter 저장, Esc 취소, 지우면 자동" />`;
     const input = td.querySelector("input");
