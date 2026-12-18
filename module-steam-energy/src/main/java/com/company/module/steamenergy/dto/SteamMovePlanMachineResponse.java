@@ -23,6 +23,7 @@ public class SteamMovePlanMachineResponse {
     private BigDecimal runtimeHours;
     private String planKind;
     private BigDecimal unitOverride;
+    private BigDecimal lngUnitOverride;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private Boolean isUpdate;
@@ -41,6 +42,7 @@ public class SteamMovePlanMachineResponse {
                 .runtimeHours(e.getRuntimeHours())
                 .planKind(e.getPlanKind())
                 .unitOverride(e.getUnitOverride())
+                .lngUnitOverride(e.getLngUnitOverride())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())
                 .isUpdate(isUpdate)

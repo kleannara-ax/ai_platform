@@ -93,13 +93,13 @@ public class SteamMovePlanMachineService {
         requireCode(r.getMachineCode());
         SteamMovePlanMachine active = repository.findActive(r.getYearNo(), r.getMonthNo(), r.getMachineCode()).orElse(null);
         if (active != null) {
-            active.update(r.getProductionTon(), r.getRuntimeHours(), r.getPlanKind(), r.getUnitOverride(), null);
+            active.update(r.getProductionTon(), r.getRuntimeHours(), r.getPlanKind(), r.getUnitOverride(), r.getLngUnitOverride(), null);
             return new Upsert(active, true);
         }
         SteamMovePlanMachine deleted = repository.findAnyByKey(r.getYearNo(), r.getMonthNo(), r.getMachineCode()).orElse(null);
         if (deleted != null) {
             deleted.restore(null);
-            deleted.update(r.getProductionTon(), r.getRuntimeHours(), r.getPlanKind(), r.getUnitOverride(), null);
+            deleted.update(r.getProductionTon(), r.getRuntimeHours(), r.getPlanKind(), r.getUnitOverride(), r.getLngUnitOverride(), null);
             return new Upsert(deleted, true);
         }
         SteamMovePlanMachine created = repository.save(SteamMovePlanMachine.builder()
@@ -110,6 +110,7 @@ public class SteamMovePlanMachineService {
                 .runtimeHours(r.getRuntimeHours())
                 .planKind(r.getPlanKind())
                 .unitOverride(r.getUnitOverride())
+                .lngUnitOverride(r.getLngUnitOverride())
                 .build());
         return new Upsert(created, false);
     }

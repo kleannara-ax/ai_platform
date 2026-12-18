@@ -1,7 +1,7 @@
 /* ============================================================
    page-move-plan.css — 운영 최적화 (energy-move-plan.html)
    표의 글자·선·머리글·계산 칸(회색)·합계 줄(연두)은 steam-table-unified.css 가 맞춘다.
-   여기서는 화면 배치와 이 화면만의 강조색(실적/계획, 설비 운휴, 보일러 정비, 우리 사정 운휴, LNG)만 정한다.
+   여기서는 화면 배치와 이 화면만의 강조색(실적/계획, 설비 운휴, 보일러 정비, 자체 운휴, LNG)만 정한다.
    선택자 앞의 :not(#_) 는 통일 스타일보다 우선하게 하려고 붙였다.
    ============================================================ */
 
@@ -9,6 +9,9 @@ body.landing-body[data-page-kind="move-plan"] { height:auto; min-height:100vh; a
 body.landing-body[data-page-kind="move-plan"] .landing-main { padding:24px 18px 18px 26px; overflow:visible; height:auto; min-height:100vh; }
 body.landing-body[data-page-kind="move-plan"] .landing-canvas-table { overflow:visible !important; }
 body.landing-body[data-page-kind="move-plan"] .mp-canvas { padding:14px; overflow:visible; }
+/* 셸 iframe 안: compat.js 가 body 에 overflow:auto 를 주는데 높이가 없어 body 는 넘기지 않고 html 이 넘긴다.
+   그러면 머리글 sticky 가 (넘기지 않는) body 에 붙어 고정되지 않는다 — body 를 스크롤 칸에서 빼서 화면(html) 기준으로 붙게 한다. */
+body.platform-embedded[data-page-kind="move-plan"] { overflow:visible !important; }
 body.embedded-mode[data-page-kind="move-plan"] { display:block; min-height:auto; background:transparent; }
 body.embedded-mode[data-page-kind="move-plan"] .landing-page-copy { display:none !important; }
 body.embedded-mode[data-page-kind="move-plan"] .landing-main,
@@ -38,8 +41,9 @@ body.embedded-mode[data-page-kind="move-plan"] .mp-canvas { padding:0; min-heigh
 .mp-card { border:1px solid rgba(120,181,217,.24); border-radius:14px; background:#fff; padding:12px; min-width:0; }
 .mp-card-title { margin:0 0 10px; font-size:15px; color:#173a54; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
 .mp-card-sub { font-size:12px; font-weight:400; color:#6b7f90; }
+/* 생산계획 표가 호기·기타 원단위 열로 넓어져 2,100px 아래에서는 위아래로 놓는다 */
 .mp-grid-2 { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:14px; align-items:start; }
-@media (max-width: 1500px) { .mp-grid-2 { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width: 2100px) { .mp-grid-2 { grid-template-columns:minmax(0, 1fr); } }
 .mp-hint { margin:8px 2px 0; font-size:12px; line-height:1.5; color:#6b7f90; }
 .mp-gap { margin-top:10px; }
 
@@ -48,7 +52,12 @@ body.embedded-mode[data-page-kind="move-plan"] .mp-canvas { padding:0; min-heigh
 .mp-table th, .mp-table td { text-align:center; vertical-align:middle; white-space:nowrap; }
 .mp-table thead th { padding:6px 8px; line-height:1.3; }
 .mp-day-table { width:max-content; min-width:100%; }
-.mp-day-wrap { max-height:calc(100vh - 90px); overflow:auto; }   /* 표 안에서 세로로 넘겨 머리글을 고정한다 */
+/* 일별 계획 표 — 세로는 페이지 스크롤 하나만 쓴다.
+   (2026-12-08) 표 안에 세로 스크롤을 따로 두었더니, 페이지를 넘기다 포인터가 표 위에 오면 휠이 표 안쪽으로 넘어갔다 돌아와 화면이 꿀렁였다.
+   · 표가 카드 안에 들어가면(보통): 감싸는 칸을 스크롤 칸으로 만들지 않는다(clip) → 머리글(sticky)이 페이지 스크롤 기준으로 화면 위에 붙는다.
+   · 표가 카드보다 넓으면(.is-wide — move-plan-pages.js 가 붙인다): 가로 스크롤만 둔다. 이때는 머리글이 고정되지 않는다. */
+.mp-day-wrap { overflow:visible; overflow:clip; }
+.mp-day-wrap.is-wide { overflow-x:auto; overflow-y:hidden; }
 
 .mp-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:0 0 10px; font-size:13px; color:#34536b; }
 .mp-controls select { height:30px; padding:0 8px; border:1px solid #c5d6e3; border-radius:8px; background:#fff; color:#173a54; font:inherit; }
@@ -109,11 +118,14 @@ body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody t
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-hours-idle > input.mp-hours { display:inline-block !important; vertical-align:middle; width:34px !important; min-width:34px !important; max-width:34px; color:#a52a1b; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-hours-idle .mp-idle-tons { margin-left:6px; color:#7d8c99; font-weight:600; font-variant-numeric:tabular-nums; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody tr.mp-row-actual td.mp-hours-idle .mp-idle-tons { color:#16232e; }
+/* 제지 3호기 운휴로 자동으로 들어간 복합보일러 운휴 — 점선 테두리로 직접 고른 칸과 구분 */
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-hours-idle.mp-hours-auto.is-on { background:#fff1ee; box-shadow:inset 0 0 0 1px #e8a598; outline:1px dashed #d06a57; outline-offset:-3px; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-idle-pick { cursor:pointer; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-idle-pick:hover { box-shadow:inset 0 0 0 2px #f0a99d; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table thead th { position:sticky; top:0; z-index:3; }
-/* 머리글 둘째 줄은 첫 줄 높이만큼 아래에 붙는다 (높이는 그릴 때 --mp-head1 로 넣는다) */
-body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table thead tr:nth-child(2) th { top:var(--mp-head1, 31px); z-index:2; }
+/* 머리글 둘째 줄은 첫 줄 높이만큼 아래에 붙는다 (높이는 그릴 때 --mp-head1 로 넣는다).
+   1px 겹쳐 붙인다 — 딱 맞추면 칸 사이 선 자리(border-collapse)로 아래 줄 글자가 비친다. */
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table thead tr:nth-child(2) th { top:calc(var(--mp-head1, 31px) - 1px); z-index:2; }
 
 /* 월별 표 */
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-month-row { cursor:pointer; }
@@ -137,3 +149,35 @@ body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody t
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody tr > td.computed.mp-num.mp-cmp-under { background:#e9f7ef !important; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody tr > td.mp-cmp-under .mp-cmp-gap { color:#1e8449; }
 body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody tr > td.mp-cmp-same .mp-cmp-gap { color:#94a3b0; }
+/* 비교 보기 — 합계·평균 줄도 실적일만 모아 비교 */
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody tr.mp-cmp-summary > th .mp-cmp-note { display:block; font-size:10.5px; font-weight:500; color:#5b6b78; }
+/* 운휴·정비 칸 드래그 — 끄는 동안 고른 칸 표시 (넣기: 파랑, 해제: 회색 빗금) */
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-drag-sel { box-shadow:inset 0 0 0 2px #2f6fb5 !important; background:#dbe9f8 !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-drag-sel.mp-drag-off { box-shadow:inset 0 0 0 2px #7d8c99 !important; background:repeating-linear-gradient(45deg, #eef1f4, #eef1f4 4px, #dde3e8 4px, #dde3e8 8px) !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table { user-select:none; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table input.mp-hours:focus { user-select:text; }
+/* 계획값 입력 — 보일러 T/D 칸에 직접 넣은 톤 (파란 칸) */
+#mpCompare.mp-compare-btn { margin-left:6px; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr > td.computed.mp-num.mp-cell-fixed { background:#e3efff !important; color:#1d4f91; font-weight:800; box-shadow:inset 0 -2px 0 #4a86d4; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr > td.computed.mp-num.mp-cell-surplus { background:#e3efff !important; color:#1d4f91; font-weight:700; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-plan-cell { padding:1px 2px !important; background:#f7fbff !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-plan-cell.is-fixed { background:#e3efff !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-plan-cell > input.mp-plan-input {
+  width:100%; min-width:48px; box-sizing:border-box; text-align:right; font:inherit; font-variant-numeric:tabular-nums;
+  border:1px solid #b9cfe9 !important; border-radius:3px; padding:2px 4px !important; background:#fff !important; color:#1d4f91; font-weight:700; user-select:text;
+}
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-plan-cell > input.mp-plan-input::placeholder { color:#9aa7b4; font-weight:400; }
+/* 버너 LNG — 생산계획 아래 표와 일별 표 'LNG' 보기 */
+.mp-col { display:grid; gap:14px; min-width:0; align-content:start; }
+#mpLngView.mp-compare-btn { margin-left:6px; }
+.mp-compare-btn:disabled { opacity:.45; cursor:not-allowed; }
+.mp-legend[hidden] { display:none; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-lng-price-row > th { background:#fff7e8 !important; color:#7a4a00; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-lng-price-row > td { background:#fffaf0 !important; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.mp-lng-price-row > td.mp-muted { font-size:12px !important; white-space:normal; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-table tbody tr.summary-row > td.mp-cost-note { text-align:left; padding-left:10px !important; font-weight:500; }
+
+/* 일별 표: 더블클릭 · Enter 로 수치를 직접 고치는 칸 (필요 스팀량 · 보일러 T/D) */
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-edit-pick { cursor:pointer; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td.mp-edit-pick:hover { box-shadow:inset 0 0 0 2px #8fb6de; }
+body.landing-body:not(#_)[data-page-kind="move-plan"] table.mp-day-table tbody td[data-edit]:focus { outline:2px solid #2f6fb3; outline-offset:-2px; }

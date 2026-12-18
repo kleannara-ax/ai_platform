@@ -108,6 +108,7 @@ public class SteamUnitDailyUsageService {
                 .steam(r.getSteam())
                 .productionKg(r.getProductionKg())
                 .productionType(r.getProductionType())
+                .basisWeight(blankToNull(r.getBasisWeight()))
                 .runtimeHours(r.getRuntimeHours())
                 .disperserRuntimeHours(r.getDisperserRuntimeHours())
                 .ventRuntimeHours(r.getVentRuntimeHours())
@@ -121,6 +122,11 @@ public class SteamUnitDailyUsageService {
                 r.getProductionKg(), r.getProductionType(),
                 r.getRuntimeHours(), r.getDisperserRuntimeHours(), r.getVentRuntimeHours(),
                 r.getNote(), null);
+        if (r.isBasisWeightGiven()) e.changeBasisWeight(blankToNull(r.getBasisWeight()), null);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static String key(String date, String machine) {

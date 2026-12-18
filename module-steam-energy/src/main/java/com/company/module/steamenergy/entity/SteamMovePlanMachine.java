@@ -50,6 +50,10 @@ public class SteamMovePlanMachine {
     @Column(name = "UNIT_OVERRIDE", precision = 18, scale = 6)
     private BigDecimal unitOverride;
 
+    /** 버너 LNG 사용량 원단위 직접 입력(N㎥/제품톤) — 비우면 전년 같은 달 원단위(연료비 배분비율 › 버너 LNG) */
+    @Column(name = "LNG_UNIT_OVERRIDE", precision = 18, scale = 6)
+    private BigDecimal lngUnitOverride;
+
     @Column(name = "CREATED_AT", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -85,17 +89,19 @@ public class SteamMovePlanMachine {
     }
 
     /** 행 전체 값 갱신. null 은 빈 값으로 저장한다. */
-    public void update(BigDecimal productionTon, BigDecimal runtimeHours, String planKind, BigDecimal unitOverride, Long updatedBy) {
+    public void update(BigDecimal productionTon, BigDecimal runtimeHours, String planKind, BigDecimal unitOverride,
+                       BigDecimal lngUnitOverride, Long updatedBy) {
         this.productionTon = productionTon;
         this.runtimeHours = runtimeHours;
         this.planKind = planKind;
         this.unitOverride = unitOverride;
+        this.lngUnitOverride = lngUnitOverride;
         this.updatedBy = updatedBy;
     }
 
     /** 값만 비운다 — 일괄 저장에서 목록에 없는 행. */
     public void clearValues(Long updatedBy) {
-        update(null, null, null, null, updatedBy);
+        update(null, null, null, null, null, updatedBy);
     }
 
     public void delete(Long deletedBy) {

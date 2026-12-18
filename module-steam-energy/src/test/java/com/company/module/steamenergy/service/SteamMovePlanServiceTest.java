@@ -129,7 +129,8 @@ class SteamMovePlanServiceTest {
         SteamMovePlanExcelService service = new SteamMovePlanExcelService(repository);
         SteamMovePlanMachine existing = SteamMovePlanMachine.builder()
                 .yearNo(2026).monthNo(11).machineCode("PM-2")
-                .productionTon(new BigDecimal("4000")).unitOverride(new BigDecimal("2.21")).build();
+                .productionTon(new BigDecimal("4000")).unitOverride(new BigDecimal("2.21"))
+                .lngUnitOverride(new BigDecimal("0.6")).build();
         when(repository.findActive(2026, 11, "PM-2")).thenReturn(Optional.of(existing));
         when(repository.findActive(2026, 11, "PM-3")).thenReturn(Optional.empty());
         when(repository.findAnyByKey(2026, 11, "PM-3")).thenReturn(Optional.empty());
@@ -143,6 +144,7 @@ class SteamMovePlanServiceTest {
         assertEquals(new BigDecimal("333"), existing.getRuntimeHours());
         assertEquals("예상", existing.getPlanKind());
         assertEquals(new BigDecimal("2.21"), existing.getUnitOverride());
+        assertEquals(new BigDecimal("0.6"), existing.getLngUnitOverride());
         verify(repository, times(1)).save(any(SteamMovePlanMachine.class));
     }
 }

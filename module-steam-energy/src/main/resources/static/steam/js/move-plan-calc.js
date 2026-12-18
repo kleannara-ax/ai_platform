@@ -5,6 +5,8 @@
      → 날짜별 필요 스팀량 (호기별 가동시간 비례, 실적이 있는 날은 실적)
      → 보일러 배분 (폐합성 → 복합 → 유동상 → LNG 순서, 하루 최대·최소 운용량 안에서)
      → 예상 비용 (기존 화면의 정산 규칙)
+   생산계획(호기별 생산량) × 버너 LNG 사용량 원단위 = 월 버너 LNG 사용량
+     → 날짜별 버너 LNG 사용량 (호기별 가동시간 비례, 실적이 있는 날은 실적) × LNG 단가 = 버너 LNG 비용
 
    DOM·네트워크를 쓰지 않는다. 브라우저에서는 window.MovePlanCalc, Node 에서는 require 로 쓴다
    (확인: node module-steam-energy/src/test/js/move-plan-calc.test.js).
@@ -15,27 +17,33 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  /** 생산설비 — down: 일자별 운휴시간 필드, unit: 전년 종합 원단위 필드(energy-ratio-steam-units) */
+  /**
+   * 생산설비 — down: 일자별 운휴시간 필드, unit: 전년 종합 원단위 필드(energy-ratio-steam-units),
+   * lngUnit: 전년 버너 LNG 사용량 원단위 필드(energy-ratio-burners, N㎥/제품톤), burner: 버너 LNG 일 실적 필드(lng-daily-usages).
+   * 제지 2호기는 버너 LNG 를 쓰지 않는다 (lngUnit 없음).
+   */
   const MACHINES = [
     { code: "PM-2", label: "제지2", down: "downPm2", unit: "unitPm2" },
-    { code: "PM-3", label: "제지3", down: "downPm3", unit: "unitPm3" },
-    { code: "TM-3", label: "화장지3", down: "downTm3", unit: "unitTm3" },
-    { code: "TM-4", label: "화장지4", down: "downTm4", unit: "unitTm4" },
-    { code: "TM-5", label: "화장지5", down: "downTm5", unit: "unitTm5" },
+    { code: "PM-3", label: "제지3", down: "downPm3", unit: "unitPm3", lngUnit: "lngUnitPm3", burner: "burnerPm3" },
+    { code: "TM-3", label: "화장지3", down: "downTm3", unit: "unitTm3", lngUnit: "lngUnitTm3", burner: "burnerTm3" },
+    { code: "TM-4", label: "화장지4", down: "downTm4", unit: "unitTm4", lngUnit: "lngUnitTm4", burner: "burnerTm4" },
+    { code: "TM-5", label: "화장지5", down: "downTm5", unit: "unitTm5", lngUnit: "lngUnitTm5", burner: "burnerTm5" },
   ];
+  /** 버너 LNG 를 쓰는 생산설비 */
+  const LNG_MACHINES = MACHINES.filter((m) => m.lngUnit);
 
   /**
    * 보일러 — 배열 순서가 배분 순서다 (앞에서부터 채운다).
-   * stop: 일자별 보일러 정비 운휴시간 필드, idle: 일자별 우리 사정 운휴시간 필드(수동), actual: 스팀생산실적(combo-daily-productions) 필드,
-   * idleFee: 우리 사정으로 세우면 운휴시간당 고정비가 나가는 보일러
+   * plan: 일자별 계획 스팀량(톤/일) 직접 입력 필드(비우면 자동 배분), stop: 일자별 보일러 정비 운휴시간 필드, idle: 일자별 자체 운휴시간 필드(수동), actual: 스팀생산실적(combo-daily-productions) 필드,
+   * idleFee: 자체 운휴로 세우면 운휴시간당 고정비가 나가는 보일러
    */
   const BOILERS = [
-    { code: "WASTE1", label: "폐합성 1호기", short: "폐합성1", stop: "stopWaste1", idle: "idleWaste1", actual: "wasteSteam1", idleFee: true },
-    { code: "WASTE2", label: "폐합성 2호기", short: "폐합성2", stop: "stopWaste2", idle: "idleWaste2", actual: "wasteSteam2", idleFee: true },
-    { code: "COMBO", label: "복합보일러", short: "복합", stop: "stopCombo", idle: "idleCombo", actual: "comboSteam", idleFee: false },
-    { code: "FLUID", label: "유동상", short: "유동상", stop: "stopFluid", idle: "idleFluid", actual: "fluidizedSteam", idleFee: true },
+    { code: "WASTE1", plan: "planWaste1", label: "폐합성 1호기", short: "폐합성1", stop: "stopWaste1", idle: "idleWaste1", actual: "wasteSteam1", idleFee: true },
+    { code: "WASTE2", plan: "planWaste2", label: "폐합성 2호기", short: "폐합성2", stop: "stopWaste2", idle: "idleWaste2", actual: "wasteSteam2", idleFee: true },
+    { code: "COMBO", plan: "planCombo", label: "복합보일러", short: "복합", stop: "stopCombo", idle: "idleCombo", actual: "comboSteam", idleFee: false },
+    { code: "FLUID", plan: "planFluid", label: "유동상", short: "유동상", stop: "stopFluid", idle: "idleFluid", actual: "fluidizedSteam", idleFee: true },
     // LNG 는 20톤·50톤(시간당 최대) 두 대를 하나로 본다 — 단가가 같고 하루 최대 (20 + 50) × 24 = 1,680톤
-    { code: "LNG", label: "LNG 보일러", short: "LNG", stop: "stopLng", idle: "idleLng", actual: "kn20+kn50", idleFee: false, lng: true },
+    { code: "LNG", plan: "planLng", label: "LNG 보일러", short: "LNG", stop: "stopLng", idle: "idleLng", actual: "kn20+kn50", idleFee: false, lng: true },
   ];
 
   const EPS = 1e-6;
@@ -70,13 +78,15 @@
    *
    * input = {
    *   year, month,
-   *   machines: { "PM-2": { productionTon, runtimeHours, unit }, … },       // unit = 적용 원단위
+   *   machines: { "PM-2": { productionTon, runtimeHours, unit, machineUnit, lngUnit }, … },  // unit = 종합 원단위(기타 포함), machineUnit = 호기 원단위(기타 제외),
+   *                                                                                  // lngUnit = 버너 LNG 사용량 원단위(N㎥/제품톤)
    *   boilers:  { WASTE1: { use, maxTonDay, minTonDay, steamUnitPrice, idleHourPrice }, … },
    *   settings: { actualUntilDay, waste2BillCapTon, comboGuaranteeTon, comboBscPrice, comboAscPrice,
    *               fluidBillTonHour, fluidImprovementCost, lngM3PerTon, lngUnitPrice },
-   *   days:     { 1: { downPm2, …, stopWaste1, …, idleWaste1, … }, … },     // 시간(0~24). idle* = 우리 사정 운휴(수동)
+   *   days:     { 1: { downPm2, …, stopWaste1, …, idleWaste1, … }, … },     // 시간(0~24). idle* = 자체 운휴(수동)
    *   actuals:  { 1: { WASTE1, WASTE2, COMBO, FLUID, LNG, EXT, fluidRunHours,          // 톤, 없으면 null
-   *                    idleHours: { WASTE1, WASTE2, FLUID } }, … }                              // 도급내역에 적힌 운휴시간
+   *                    idleHours: { WASTE1, WASTE2, FLUID } }, … },                             // 도급내역에 적힌 운휴시간
+   *   burnerActuals: { 1: { "PM-3": N㎥, "TM-3": …, "TM-4": …, "TM-5": … }, … }                // 버너 LNG 일 실적, 없으면 null
    * }
    */
   function computeMonth(input) {
@@ -91,21 +101,34 @@
     const machines = MACHINES.map((m) => {
       const src = (input.machines || {})[m.code] || {};
       const productionTon = num(src.productionTon);
-      const unit = num(src.unit);
+      const unit = num(src.unit);   // 종합 원단위 (기타 스팀량 포함)
       const steamTon = productionTon !== null && unit !== null ? productionTon * unit : null;
+      // 호기 원단위(스팀사용 원단위, 기타 제외) — 생산 운휴에 따라 빠지는 몫. 나머지(종합 − 호기)는 기타 스팀량으로 매일 고정.
+      // 호기 원단위가 없으면 종합 원단위 전체를 호기 몫으로 본다 (예전 방식).
+      const rawMachineUnit = num(src.machineUnit);
+      const machineUnit = rawMachineUnit !== null && rawMachineUnit > 0 && unit !== null ? Math.min(rawMachineUnit, unit) : null;
+      const machineTon = steamTon === null ? null : machineUnit !== null ? productionTon * machineUnit : steamTon;
+      const otherTon = steamTon === null ? null : steamTon - machineTon;
       let runHours = 0;
       for (let d = 1; d <= dim; d += 1) runHours += 24 - clampHours((dayInput[d] || {})[m.down]);
       // 시간당 스팀량은 생산계획의 예상 가동시간으로 고정한다 (하루 예상 생산량 = 생산량 ÷ 가동시간 × 24).
       // 일별 표에서 운휴를 더 골라도 남은 날에 몰아 주지 않고 그 날 몫만 빠진다. 가동시간이 없으면 한 달 내내 가동으로 본다.
       const planHours = num(src.runtimeHours);
       const basisHours = planHours !== null && planHours > 0 ? planHours : dim * 24;
+      const ratePerHour = machineTon !== null ? machineTon / basisHours : 0;
+      const otherDaily = otherTon !== null ? otherTon / dim : 0;
+      // 버너 LNG — 스팀과 같은 방식: 생산량 × 원단위 = 월 사용량, 시간당 사용량은 계획 가동시간으로 고정 (기타 몫은 없다)
+      const lngUnit = m.lngUnit ? num(src.lngUnit) : null;
+      const lngM3 = m.lngUnit && productionTon !== null && lngUnit !== null ? productionTon * lngUnit : null;
+      const lngRatePerHour = lngM3 !== null ? lngM3 / basisHours : 0;
       return {
+        lngUnit, lngM3, lngRatePerHour,
         code: m.code, label: m.label, productionTon, unit, steamTon,
-        planHours, runHours, basisHours,
-        ratePerHour: steamTon !== null ? steamTon / basisHours : 0,
-        dailyTon: steamTon !== null ? (steamTon / basisHours) * 24 : null,   // 하루(24시간) 예상 스팀량
-        planSteamTon: steamTon !== null ? (steamTon / basisHours) * runHours : null,   // 일별 표 운휴를 반영한 월 스팀량
-        unplaced: steamTon !== null && steamTon > 0 && runHours <= 0,   // 한 달 내내 운휴로 골라 넣을 날이 없다
+        machineUnit, machineTon, otherTon, otherDaily,
+        planHours, runHours, basisHours, ratePerHour,
+        dailyTon: steamTon !== null ? ratePerHour * 24 + otherDaily : null,   // 하루(24시간) 예상 스팀량 = 호기 몫 + 기타
+        planSteamTon: steamTon !== null ? ratePerHour * runHours + otherTon : null,   // 일별 표 운휴를 반영한 월 스팀량
+        unplaced: machineTon !== null && machineTon > 0 && runHours <= 0,   // 한 달 내내 운휴로 골라 넣을 날이 없다
       };
     });
     const demandTarget = machines.some((m) => m.steamTon !== null)
@@ -142,7 +165,8 @@
       let sum = 0;
       for (const m of machines) {
         const down = MACHINES.find((x) => x.code === m.code).down;
-        const v = m.ratePerHour * (24 - clampHours(row[down]));
+        // 호기 몫은 운휴시간만큼 빠지고, 기타 스팀량은 운휴와 상관없이 매일 같다
+        const v = m.ratePerHour * (24 - clampHours(row[down])) + m.otherDaily;
         machineDemand[d][m.code] = v;
         sum += v;
       }
@@ -170,17 +194,25 @@
     const fluidBillTonHour = num(settings.fluidBillTonHour);
 
     /** 하루 필요량을 보일러에 나눈다 (계획일 배분 — 실적일 비교에도 쓴다) */
-    function allocate(demand, runHours) {
+    function allocate(demand, runHours, fixed) {
       const alloc = {};
       const on = [];
+      // 직접 넣은 계획값이 있는 보일러는 그 값을 먼저 쓰고, 나머지 필요량만 다른 보일러에 나눈다.
+      let fixedSum = 0;
+      for (const b of boilers) {
+        if (fixed && fixed[b.code] !== undefined) fixedSum += fixed[b.code];
+      }
+      const demandBefore = demand;
+      demand = Math.max(0, demand - fixedSum);
       for (const b of boilers) {
         alloc[b.code] = 0;
+        if (fixed && fixed[b.code] !== undefined) { alloc[b.code] = fixed[b.code]; continue; }
         if (!b.use || runHours[b.code] <= 0) continue;
         const frac = runHours[b.code] / 24;
         const cap = b.maxTonDay * frac;
         on.push({ code: b.code, cap, min: Math.min(b.minTonDay * frac, cap) });
       }
-      // 최소 운용량을 다 채울 수 없으면 뒤 순서 보일러부터 세운다 (우리 사정 운휴).
+      // 최소 운용량을 다 채울 수 없으면 뒤 순서 보일러부터 세운다 (자체 운휴).
       const dropForMinimum = (list) => {
         let minSum = list.reduce((s, x) => s + x.min, 0);
         while (minSum > demand + EPS) {
@@ -214,7 +246,7 @@
         rest -= add;
       }
       const total = Object.keys(alloc).reduce((s, k) => s + alloc[k], 0);
-      return { alloc, total, shortage: rest > EPS ? rest : 0 };
+      return { alloc, total, shortage: rest > EPS ? rest : 0, surplus: Math.max(0, fixedSum - demandBefore) };
     }
 
     // ── 5. 날짜별 배분 ──
@@ -226,16 +258,34 @@
       const status = {};
       const idleHours = {};
       const availHours = {};   // 정비를 뺀 시간
-      const manualIdle = {};   // 일별 표에서 고른 우리 사정 운휴시간
-      const runHours = {};     // 정비·우리 사정 운휴를 뺀, 배분에 쓰는 시간
+      const manualIdle = {};   // 일별 표에서 고른 자체 운휴시간
+      const runHours = {};     // 정비·자체 운휴를 뺀, 배분에 쓰는 시간
       let demand;
+      // 직접 넣은 그 날 필요 스팀량(톤/일) — 계획일에만 쓴다 (실적일은 실적 합계)
+      const demandFixed = !actual && num(row.planDemand) !== null && num(row.planDemand) >= 0 ? num(row.planDemand) : null;
       let shortage = 0;
+      let surplus = 0;          // 직접 넣은 계획값 합이 필요량보다 많은 양
       let ext = 0;
 
+      const fixed = {};        // 직접 넣은 보일러 계획 스팀량(톤/일)
+      const autoIdle = {};     // 직접 고르지 않았는데 규칙으로 들어간 운휴 (제지 3호기 운휴 → 복합보일러)
       for (const b of boilers) {
         availHours[b.code] = 24 - clampHours(row[b.stop]);
-        manualIdle[b.code] = Math.min(clampHours(row[b.idle]), availHours[b.code]);
+        let idleValue = row[b.idle];
+        autoIdle[b.code] = false;
+        // 제지 3호기가 운휴하면 복합보일러도 그 시간만큼 자체 운휴한다 (직접 넣은 시간과 둘 중 큰 값).
+        // 빼려면 그 날 복합 정비를 넣는다 — 정비가 자체 운휴보다 먼저다.
+        // 실적일은 실제로 돌린 양이 있으므로 자동으로 넣지 않는다.
+        if (b.code === "COMBO" && !actual && clampHours(row.downPm3) > clampHours(idleValue)) {
+          idleValue = row.downPm3;
+          autoIdle[b.code] = true;
+        }
+        manualIdle[b.code] = Math.min(clampHours(idleValue), availHours[b.code]);
+        if (manualIdle[b.code] <= 0) autoIdle[b.code] = false;
         runHours[b.code] = availHours[b.code] - manualIdle[b.code];
+        // 직접 넣은 계획 스팀량 — 돌릴 시간이 남아 있을 때만 쓴다 (정비·자체 운휴로 하루 종일 세운 날은 무시)
+        const planValue = num(row[b.plan]);
+        if (planValue !== null && planValue >= 0 && runHours[b.code] > EPS) fixed[b.code] = planValue;
       }
 
       if (actual) {
@@ -244,13 +294,14 @@
         ext = Math.max(0, num(a.EXT) || 0);
         demand = actualTotals[d];
       } else {
-        demand = modelDemand[d];
-        const planned = allocate(demand, runHours);
+        demand = demandFixed !== null ? demandFixed : modelDemand[d];
+        const planned = allocate(demand, runHours, fixed);
         Object.assign(alloc, planned.alloc);
         shortage = planned.shortage;
+        surplus = planned.surplus;
       }
       // 실적일에도 계획이었다면 어땠을지 — 일별 표 '비교' 에 쓴다
-      const plan = actual ? Object.assign({ demand: modelDemand[d] }, allocate(modelDemand[d], runHours)) : null;
+      const plan = actual ? Object.assign({ demand: modelDemand[d] }, allocate(modelDemand[d], runHours, fixed)) : null;
 
       // 유동상 정산 가동시간: 실적일에 가동시간 실적이 있으면 그 값, 아니면 돌린 날의 가용시간
       const actualFluidHours = actual ? num((actualInput[d] || {}).fluidRunHours) : null;
@@ -262,22 +313,23 @@
       for (const b of boilers) {
         // 스팀을 보내지 않았어도 보일러를 돌린 시간(유동상 가동시간 실적)은 운휴가 아니다.
         const ranHours = b.code === "FLUID" ? fluidRunHours : 0;
-        // 고른 우리 사정 운휴시간 + 스팀을 받지 않은 나머지 시간
+        // 고른 자체 운휴시간 + 스팀을 받지 않은 나머지 시간
         const auto = b.idleFee && alloc[b.code] <= EPS ? Math.max(0, runHours[b.code] - ranHours) : 0;
-        let idle = b.idleFee ? manualIdle[b.code] + auto : 0;
+        // 고정비가 없는 보일러(복합 · LNG)도 직접 고른 · 자동 자체 운휴시간은 센다 (비용은 0)
+        let idle = b.idleFee ? manualIdle[b.code] + auto : manualIdle[b.code];
         // 실적일: 도급내역에 운휴시간이 적혀 있으면 그 값이 실제 정산이다. 이 화면에서 정비로 고른 시간은 그래도 뺀다.
         const recorded = b.idleFee ? num(recordedIdle[b.code]) : null;
         idleRecorded[b.code] = recorded !== null;
         if (recorded !== null) idle = Math.min(Math.max(0, recorded), availHours[b.code]);
         if (alloc[b.code] > EPS) status[b.code] = "run";
         else if (availHours[b.code] <= 0) status[b.code] = "maint";        // 보일러 정비 — 고정비 없음
-        else if (manualIdle[b.code] >= availHours[b.code] - EPS) status[b.code] = "idle";   // 일별 표에서 고른 우리 사정 운휴
-        else if (idle > EPS) status[b.code] = b.use ? "idle" : "unused";   // 우리 사정 운휴 · 미가동 — 고정비 발생
+        else if (manualIdle[b.code] >= availHours[b.code] - EPS) status[b.code] = "idle";   // 일별 표에서 고른 자체 운휴
+        else if (idle > EPS) status[b.code] = b.use ? "idle" : "unused";   // 자체 운휴 · 미가동 — 고정비 발생
         else status[b.code] = "off";
         idleHours[b.code] = idle;
       }
       // 생산계획이 없는 달의 남은 날은 계획을 세우지 않은 날이다 — 배분도 운휴 고정비도 계산하지 않는다.
-      const noPlan = !actual && demandTarget === null;
+      const noPlan = !actual && demandTarget === null && demandFixed === null;
       if (noPlan) {
         for (const b of boilers) {
           idleHours[b.code] = 0;
@@ -289,8 +341,8 @@
       const scaled = {};
       for (const m of machines) scaled[m.code] = machineDemand[d][m.code];
       days.push({
-        day: d, isActual: actual, noPlan, demandModel: modelDemand[d], demand, machineDemand: scaled,
-        alloc, ext, total, shortage, status, idleHours, idleRecorded, availHours, manualIdle, runHours, fluidRunHours, plan,
+        day: d, isActual: actual, noPlan, demandModel: modelDemand[d], demandFixed, demand, machineDemand: scaled,
+        alloc, ext, total, shortage, surplus, fixed: actual ? {} : fixed, status, idleHours, idleRecorded, availHours, manualIdle, autoIdle, runHours, fluidRunHours, plan,
         lng: alloc.LNG,
         waste2BillTon: waste2Cap !== null ? Math.min(alloc.WASTE2, waste2Cap) : alloc.WASTE2,
       });
@@ -309,7 +361,7 @@
     const bscPrice = num(settings.comboBscPrice);
     const ascPrice = num(settings.comboAscPrice);
     const hasGuarantee = guaranteeFull !== null && guaranteeFull > 0;
-    // 복합보일러를 정비로 세운 시간은 보일러 쪽 사정이라 그만큼 보증량을 줄인다 (우리 사정이 아니면 기본 금액이 없다).
+    // 복합보일러를 정비로 세운 시간은 보일러 쪽 사정이라 그만큼 보증량을 줄인다 (자체 운휴가 아니면 기본 금액이 없다).
     const comboMaintHours = sumOf((x) => 24 - x.availHours.COMBO);
     const guarantee = hasGuarantee ? guaranteeFull * (1 - comboMaintHours / (dim * 24)) : null;
     const combo = {
@@ -371,6 +423,56 @@
     const costKnown = boilerTotals.every((b) => b.cost !== null);
     const costTotal = boilerTotals.reduce((s, b) => s + (b.cost || 0), 0);
 
+    // ── 7. 버너 LNG (공정 LNG) — 설비별 사용량 × LNG 단가 ──
+    // 실적 반영일 안에서 버너 LNG 실적이 있는 날은 실적, 나머지는 계획(시간당 사용량 × 그 날 가동시간).
+    const burnerInput = input.burnerActuals || {};
+    const burnerMachines = machines.filter((m) => LNG_MACHINES.some((x) => x.code === m.code));
+    const burnerTarget = burnerMachines.some((m) => m.lngM3 !== null)
+      ? burnerMachines.reduce((s, m) => s + (m.lngM3 || 0), 0) : null;
+    const burnerDays = [];
+    for (let d = 1; d <= dim; d += 1) {
+      const row = dayInput[d] || {};
+      const a = burnerInput[d];
+      const actual = d <= actualUntilDay && !!a && burnerMachines.some((m) => num(a[m.code]) !== null);
+      const noPlan = !actual && burnerTarget === null;
+      const use = {};
+      const plan = {};
+      let total = 0;
+      let planTotal = 0;
+      for (const m of burnerMachines) {
+        const down = MACHINES.find((x) => x.code === m.code).down;
+        plan[m.code] = m.lngRatePerHour * (24 - clampHours(row[down]));
+        use[m.code] = actual ? Math.max(0, num(a[m.code]) || 0) : plan[m.code];
+        total += use[m.code];
+        planTotal += plan[m.code];
+      }
+      burnerDays.push({
+        day: d, isActual: actual, noPlan, machine: use, plan, total, planTotal,
+        cost: lngUnitPrice === null ? null : total * lngUnitPrice,
+      });
+    }
+    const burnerTotalM3 = burnerDays.reduce((s, x) => s + x.total, 0);
+    const burner = {
+      unitPrice: lngUnitPrice,
+      target: burnerTarget,                                             // 생산량 × 원단위 합 (월 계획)
+      machines: burnerMachines.map((m) => {
+        const totalM3 = burnerDays.reduce((s, x) => s + x.machine[m.code], 0);
+        return {
+          code: m.code, label: m.label, productionTon: m.productionTon, unit: m.lngUnit, m3: m.lngM3,
+          dailyM3: m.lngM3 !== null ? m.lngRatePerHour * 24 : null,     // 하루(24시간) 예상 사용량
+          totalM3,                                                      // 일별 표 합 (실적일 실적 + 계획일 계획, 운휴 반영)
+          cost: lngUnitPrice === null ? null : totalM3 * lngUnitPrice,
+          planCost: m.lngM3 === null || lngUnitPrice === null ? null : m.lngM3 * lngUnitPrice,   // 월 계획(생산량 × 원단위) 기준
+          costPerTon: m.lngUnit === null || lngUnitPrice === null ? null : m.lngUnit * lngUnitPrice,   // 사용비용 원단위(원/제품톤)
+        };
+      }),
+      days: burnerDays,
+      actualDays: burnerDays.filter((x) => x.isActual).length,
+      totalM3: burnerTotalM3,
+      actualM3: burnerDays.reduce((s, x) => s + (x.isActual ? x.total : 0), 0),
+      cost: lngUnitPrice === null ? null : burnerTotalM3 * lngUnitPrice,
+    };
+
     return {
       year, month, daysInMonth: dim,
       machines, demandTarget,
@@ -380,6 +482,8 @@
       shortageSum, lngTons: sumOf((x) => x.lng), extTons,
       days, boilers: boilerTotals, combo,
       costTotal, costKnown, costPerTon: totalSteam > EPS ? costTotal / totalSteam : null,
+      burner,
+      fuelCostTotal: costTotal + (burner.cost || 0),   // 스팀 비용 + 버너 LNG 비용
     };
   }
 
@@ -387,5 +491,5 @@
     return Math.round(value).toLocaleString("ko-KR");
   }
 
-  return { MACHINES, BOILERS, daysInMonth, num, topDecileAverage, computeMonth };
+  return { MACHINES, LNG_MACHINES, BOILERS, daysInMonth, num, topDecileAverage, computeMonth };
 });

@@ -204,6 +204,15 @@ test("실적일의 운휴시간 — 도급내역에 적힌 값이 있으면 그 
   assert.equal(r.days[0].status.WASTE2, "off");
 });
 
+test("그 날 필요 스팀량을 직접 넣으면 그 값으로 배분하고, 다른 날은 계산값 그대로", () => {
+  const r = flatMonth(2000, { days: { 5: { planDemand: 800 } } });
+  assert.equal(r.days[4].demand, 800);
+  assert.equal(r.days[4].demandFixed, 800);
+  near(r.days[4].total, 800, 0.01, "5일 배분 합계");
+  near(r.days[5].demand, 2000, 0.01, "6일은 계산값");
+  assert.equal(r.days[5].demandFixed, null);
+});
+
 test("모든 보일러를 최대로 돌려도 모자라면 부족량으로 남긴다", () => {
   const r = flatMonth(4500);   // 384 + 1704 + 432 + 480 + 1200 = 4200
   assert.equal(Math.round(r.days[0].shortage), 300);
@@ -271,6 +280,59 @@ test("설비 운휴 — 하루 예상 생산량은 고정, 운휴를 고른 날�
   assert.equal(none.machines[0].unplaced, true);
 });
 
+test("호기 원단위와 기타 스팀량 — 생산 운휴 날은 호기 몫만 빠지고 기타는 매일 같다", () => {
+  const days = {};
+  for (let d = 1; d <= 15; d += 1) days[d] = { downPm2: 24 };
+  // 제지2: 생산 3,000톤, 종합 원단위 2 (기타 포함), 호기 원단위 1.5 → 호기 4,500 · 기타 1,500
+  const r = calc.computeMonth({
+    year: 2026, month: 6,
+    machines: { "PM-2": { productionTon: 3000, runtimeHours: 360, unit: 2, machineUnit: 1.5 } },
+    boilers: BOILERS, settings: SETTINGS, days, actuals: {},
+  });
+  const m = r.machines[0];
+  near(m.machineTon, 4500, 1e-9, "호기 몫");
+  near(m.otherTon, 1500, 1e-9, "기타");
+  near(m.dailyTon, 4500 / 360 * 24 + 50, 1e-9, "하루 예상 = 호기 300 + 기타 50");
+  near(r.days[0].demand, 50, 1e-9, "운휴 날은 기타 스팀량만");
+  near(r.days[20].demand, 350, 1e-9, "가동 날");
+  near(r.totalSteam, 6000, 1e-6, "운휴일이 계획 가동시간과 맞으면 월 합계 = 생산량 × 종합 원단위");
+  // 호기 원단위가 종합보다 크면 종합까지만 (기타 0), 없으면 종합 전체를 호기 몫으로
+  const big = calc.computeMonth({ year: 2026, month: 6, machines: { "PM-2": { productionTon: 3000, unit: 2, machineUnit: 3 } },
+    boilers: BOILERS, settings: SETTINGS, days: {}, actuals: {} });
+  assert.equal(big.machines[0].otherTon, 0);
+  const none = calc.computeMonth({ year: 2026, month: 6, machines: { "PM-2": { productionTon: 3000, unit: 2 } },
+    boilers: BOILERS, settings: SETTINGS, days: {}, actuals: {} });
+  assert.equal(none.machines[0].otherTon, 0);
+  assert.equal(none.machines[0].machineTon, 6000);
+});
+
+test("제지 3호기 운휴 → 복합보일러도 그 시간만큼 자체 운휴, 정비를 넣어야 빠진다", () => {
+  const days = {
+    5: { downPm3: 12 },
+    6: { downPm3: 24, idleCombo: 0 },          // 0 을 넣어도 자동 운휴는 그대로
+    7: { downPm3: 6, idleCombo: 18 },          // 직접 넣은 시간이 더 길면 그 값
+    8: { downPm3: 24, stopCombo: 24 },         // 정비를 넣으면 자체 운휴에서 빠진다
+  };
+  const r = calc.computeMonth({
+    year: 2026, month: 6,
+    machines: { "PM-3": { productionTon: 30000, unit: 2 } },
+    boilers: BOILERS, settings: SETTINGS, days, actuals: {},
+  });
+  assert.equal(r.days[4].manualIdle.COMBO, 12);
+  assert.equal(r.days[4].autoIdle.COMBO, true);
+  assert.equal(r.days[4].runHours.COMBO, 12);
+  assert.equal(r.days[5].manualIdle.COMBO, 24);
+  assert.equal(r.days[6].manualIdle.COMBO, 18);
+  assert.equal(r.days[6].autoIdle.COMBO, false);
+  assert.equal(r.days[7].manualIdle.COMBO, 0);
+  assert.equal(r.days[7].status.COMBO, "maint");
+  assert.equal(r.days[0].manualIdle.COMBO, 0);
+  // 복합은 고정비가 없어도 자체 운휴시간은 센다 (비용 0)
+  const combo = r.boilers.find((x) => x.code === "COMBO");
+  assert.equal(combo.idleHours, 12 + 24 + 18);
+  assert.equal(combo.idleCost, 0);
+});
+
 test("생산계획이 없는 달 — 실적만 보여 주고 남은 날은 계산하지 않는다", () => {
   const r = calc.computeMonth({
     year: 2026, month: 6, machines: {}, boilers: BOILERS, settings: SETTINGS, days: {},
@@ -300,12 +362,96 @@ test("우리 사정 운휴(일별 표에서 고름) — 그 보일러는 배분�
   const d3 = r.days[2];
   assert.equal(d3.alloc.COMBO, 0);
   assert.equal(d3.status.COMBO, "idle");
-  assert.equal(d3.idleHours.COMBO, 0);                   // 복합은 시간당 고정비가 없다 (보증량 BSC 로 낸다)
+  assert.equal(d3.idleHours.COMBO, 24);                  // 운휴시간은 세지만 복합은 시간당 고정비가 없다 (보증량 BSC 로 낸다)
+  assert.equal(r.boilers.find((x) => x.code === "COMBO").idleCost, 0);
   assert.equal(r.combo.maintHours, 0);                   // 우리 사정이라 보증량을 줄이지 않는다
   // 정비와 같이 고르면 정비가 먼저 — 정비 시간에는 고정비가 없다
   const m = flatMonth(2100, { days: { 1: { stopWaste2: 24, idleWaste2: 24 } } });
   assert.equal(m.days[0].status.WASTE2, "maint");
   assert.equal(m.days[0].idleHours.WASTE2, 0);
+});
+
+test("보일러 계획값 직접 입력 — 그 값을 먼저 쓰고 나머지만 다른 보일러에 나눈다", () => {
+  // 하루 2,100톤: 1일 유동상 300톤, 2일 LNG 500톤, 3일 폐합성2 0톤, 4일 합이 필요량보다 많게
+  const r = flatMonth(2100, { days: { 1: { planFluid: 300 }, 2: { planLng: 500 }, 3: { planWaste2: 0 }, 4: { planCombo: 2000, planFluid: 400 } } });
+  const d1 = r.days[0];
+  assert.equal(d1.alloc.FLUID, 300);
+  assert.equal(d1.fixed.FLUID, 300);
+  near(d1.total, 2100, 0.01, "합계는 그대로 필요량");
+  const d2 = r.days[1];
+  assert.equal(d2.alloc.LNG, 500);
+  near(d2.total, 2100, 0.01, "LNG 를 정하면 나머지 1,600톤을 앞 순서 보일러가 받는다");
+  const d3 = r.days[2];
+  assert.equal(d3.alloc.WASTE2, 0);
+  assert.equal(d3.status.WASTE2, "idle");                // 0 을 넣으면 그 날 돌리지 않는다 — 고정비 발생
+  assert.equal(d3.idleHours.WASTE2, 24);
+  const d4 = r.days[3];
+  assert.equal(d4.total, 2400);
+  assert.equal(d4.surplus, 300);                          // 필요량보다 많은 양
+  assert.equal(d4.alloc.WASTE2, 0);
+  // 정비로 하루 종일 세운 보일러에 넣은 값은 쓰지 않는다
+  const m = flatMonth(2100, { days: { 1: { stopFluid: 24, planFluid: 300 } } });
+  assert.equal(m.days[0].alloc.FLUID, 0);
+  assert.equal(m.days[0].fixed.FLUID, undefined);
+});
+
+test("버너 LNG — 생산량 × 사용량 원단위 = 월 사용량, 운휴만큼 빠지고 단가를 곱해 비용", () => {
+  // 2026년 6월(30일). 제지3 30,000톤 × 0.6 = 18,000 N㎥ (하루 600), 화장지3 600톤 × 75 = 45,000 N㎥ (하루 1,500)
+  const input = {
+    year: 2026, month: 6,
+    machines: {
+      "PM-2": { productionTon: 4000, unit: 2, lngUnit: 99 },      // 제지2 는 버너 LNG 가 없다 — 원단위를 넣어도 쓰지 않는다
+      "PM-3": { productionTon: 30000, unit: 1, lngUnit: 0.6 },
+      "TM-3": { productionTon: 600, unit: 2, lngUnit: 75 },
+      "TM-4": { productionTon: 900, unit: 2 },                    // 원단위 없음 — 사용량을 모른다
+    },
+    boilers: BOILERS, settings: SETTINGS, days: {}, actuals: {},
+  };
+  const r = calc.computeMonth(input);
+  const b = r.burner;
+  assert.deepEqual(b.machines.map((m) => m.code), ["PM-3", "TM-3", "TM-4", "TM-5"]);
+  near(b.target, 63000, 1e-6, "월 계획 사용량");
+  near(b.totalM3, 63000, 1e-6, "운휴가 없으면 일별 합 = 월 계획");
+  near(b.days[0].machine["PM-3"], 600, 1e-6, "제지3 하루");
+  near(b.days[0].machine["TM-3"], 1500, 1e-6, "화장지3 하루");
+  assert.equal(b.days[0].machine["TM-4"], 0);
+  assert.equal(b.machines[2].m3, null);
+  near(b.cost, 63000 * 638.13, 1e-3, "비용 = 사용량 × LNG 단가");
+  near(b.machines[1].costPerTon, 75 * 638.13, 1e-6, "사용비용 원단위(원/제품톤)");
+  near(r.fuelCostTotal, r.costTotal + b.cost, 1e-3, "연료비 합계 = 스팀 + 버너 LNG");
+
+  // 설비 운휴: 화장지3 을 2일 하루 종일 세우면 그 날 몫(1,500)만 빠진다 — 다른 날에 몰아 주지 않는다
+  const down = calc.computeMonth(Object.assign({}, input, { days: { 2: { downTm3: 24 }, 3: { downPm3: 12 } } }));
+  assert.equal(down.burner.days[1].machine["TM-3"], 0);
+  near(down.burner.days[2].machine["PM-3"], 300, 1e-6, "반나절 운휴");
+  near(down.burner.totalM3, 63000 - 1500 - 300, 1e-6, "운휴만큼만 줄어든다");
+  near(down.burner.machines[1].totalM3, 45000 - 1500, 1e-6, "화장지3 일별 합");
+  near(down.burner.machines[1].m3, 45000, 1e-6, "월 계획은 그대로");
+
+  // 실적: 실적 반영일 안에서 버너 실적이 있는 날은 실적을 쓴다 (없는 날은 계획)
+  const act = calc.computeMonth(Object.assign({}, input, {
+    settings: Object.assign({ actualUntilDay: 2 }, SETTINGS),
+    actuals: { 1: { COMBO: 1000 }, 2: { COMBO: 1000 }, 3: { COMBO: 1000 } },
+    burnerActuals: { 1: { "PM-3": 500, "TM-3": 1000 }, 3: { "PM-3": 1, "TM-3": 1 } },
+  }));
+  assert.equal(act.burner.days[0].isActual, true);
+  assert.equal(act.burner.days[0].total, 1500);
+  near(act.burner.days[0].planTotal, 2100, 1e-6, "실적일의 계획값");
+  assert.equal(act.burner.days[1].isActual, false);              // 2일은 버너 실적이 없다 — 계획
+  near(act.burner.days[1].total, 2100, 1e-6);
+  assert.equal(act.burner.days[2].isActual, false);              // 3일은 실적 반영일 밖 — 계획
+  assert.equal(act.burner.actualDays, 1);
+  near(act.burner.totalM3, 1500 + 2100 * 29, 1e-6);
+
+  // LNG 단가가 없으면 비용을 모른다
+  const noPrice = calc.computeMonth(Object.assign({}, input, { settings: Object.assign({}, SETTINGS, { lngUnitPrice: null }) }));
+  assert.equal(noPrice.burner.cost, null);
+  near(noPrice.burner.totalM3, 63000, 1e-6);
+  // 원단위가 하나도 없으면 계획이 없는 달이다
+  const none = flatMonth(2100);
+  assert.equal(none.burner.target, null);
+  assert.equal(none.burner.days[0].noPlan, true);
+  assert.equal(none.burner.totalM3, 0);
 });
 
 test("하루 최대 기본값 — 0 보다 큰 실적의 상위 10% 평균", () => {

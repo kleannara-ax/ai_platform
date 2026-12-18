@@ -4,11 +4,14 @@ import com.company.core.common.exception.BusinessException;
 import com.company.core.common.exception.ErrorCode;
 import com.company.core.common.response.ApiResponse;
 import com.company.module.steamenergy.dto.SteamEnergyExcelImportResponse;
+import com.company.module.steamenergy.dto.SteamMoveSummaryExcelRequest;
 import com.company.module.steamenergy.legacy.service.EnergyAccountingPlanWorkbookService;
 import com.company.module.steamenergy.legacy.service.EnergyAllWorkbookService;
 import com.company.module.steamenergy.legacy.service.EnergyFuelPlanWorkbookService;
 import com.company.module.steamenergy.legacy.service.EnergyFuelRatioWorkbookService;
 import com.company.module.steamenergy.legacy.service.EnergyMonthCompareWorkbookService;
+import com.company.module.steamenergy.service.SteamMoveSummaryExcelService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.ContentDisposition;
@@ -41,6 +44,7 @@ public class SteamEnergyExcelController {
     private final EnergyFuelRatioWorkbookService fuelRatio;
     private final EnergyMonthCompareWorkbookService monthCompare;
     private final EnergyAllWorkbookService all;
+    private final SteamMoveSummaryExcelService moveSummary;
 
     @PostMapping("/{page}/import-excel")
     @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
@@ -81,16 +85,32 @@ public class SteamEnergyExcelController {
                 case "all" -> all.exportWorkbook(year);
                 default -> throw new BusinessException(ErrorCode.INVALID_INPUT, "알 수 없는 화면입니다: " + page);
             };
-            String fileName = "6. " + year + "년 에너지 회계비용 실적.xlsx";
-            return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                            .filename(fileName, StandardCharsets.UTF_8).build().toString())
-                    .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                    .contentLength(bytes.length)
-                    .body(new ByteArrayResource(bytes));
+            return xlsx(bytes, "6. " + year + "년 에너지 회계비용 실적.xlsx");
         } catch (IOException e) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "에너지 회계비용 서식을 열 수 없습니다: " + e.getMessage());
         }
+    }
+
+    /** 운영 최적화 › 연료비 요약 — 당월 값이 브라우저에서 계산되므로 화면이 값을 보낸다. 저장하는 것은 없다. */
+    @PostMapping("/move-summary/export-excel")
+    public ResponseEntity<ByteArrayResource> exportMoveSummary(@Valid @RequestBody SteamMoveSummaryExcelRequest request) {
+        try {
+            return xlsx(moveSummary.export(request),
+                    "연료비 요약 " + request.year() + "년 " + request.month() + "월 (운영 최적화).xlsx");
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "에너지 회계비용 서식을 열 수 없습니다: " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, e.getMessage());
+        }
+    }
+
+    private static ResponseEntity<ByteArrayResource> xlsx(byte[] bytes, String fileName) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(fileName, StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(bytes.length)
+                .body(new ByteArrayResource(bytes));
     }
 
     private static void requireYear(int year) {

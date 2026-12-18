@@ -2,13 +2,7 @@
    move-plan-pages.js — 운영 최적화 화면 (energy-move-plan.html)
 
    · 저장하는 것: 호기별 생산계획, 보일러 기준값, 월 기준값, 일자별 운휴 (/steam-energy-api/move-plan-*)
-   · 가져다 쓰는 것 (다른 화면의 값, 읽기만):
-       전년 종합 원단위        /energy-ratio-steam-units        (연료비 배분비율 › 종합 원단위 › 기타 스팀량 포함)
-       보일러별 일 실적        /combo-daily-productions         (복합보일러 › 스팀생산실적)
-       폐합성 2호기 실 스팀량  /incinerator-contract-dailies    (스팀생산실적의 2호 칸이 비어 있을 때)
-       유동상 도급 스팀량      /fluidized-contract-dailies      (정산 톤/시간 기본값)
-       LNG 사용량              /lng-daily-usages                (스팀 톤당 LNG 사용량 기본값)
-       단가                    /prices/year/{연도}              (단가 입력)
+   · 불러오기와 기본값 채우기는 move-plan-data.js (MovePlanData) — 가져다 쓰는 다른 화면 값은 그 파일 머리말에 적었다.
    · 계산은 move-plan-calc.js 가 한다. 필요 스팀량·배분량·비용은 저장하지 않는다.
    ============================================================ */
 (function () {
@@ -16,9 +10,10 @@
 
   const Api = window.SteamEnergyApi;
   const Calc = window.MovePlanCalc;
+  const Data = window.MovePlanData;
   const yearSelect = document.getElementById("filterYear");
   const monthSelect = document.getElementById("filterMonth");
-  if (!Api || !Calc || !yearSelect || !monthSelect) return;
+  if (!Api || !Calc || !Data || !yearSelect || !monthSelect) return;
 
   const $ = (id) => document.getElementById(id);
   const num = Calc.num;
@@ -26,26 +21,19 @@
   const MACHINES = Calc.MACHINES;
   const BOILERS = Calc.BOILERS;
 
-  /** 기본값 — 하루 최대는 사람이 세운 계획서 기준(폐합성2 384, 복합 1,704, 유동상 432)으로 고정, LNG 는 설비 용량 */
-  const FALLBACK = {
-    maxTonDay: { WASTE1: 0, WASTE2: 384, COMBO: 1704, FLUID: 432, LNG: 1680 },   // LNG = (20 + 50톤/시간) × 24
-    minTonDay: { WASTE1: 0, WASTE2: 336, COMBO: 0, FLUID: 300, LNG: 0 },
-    waste2BillCapTon: 336,
-    fluidBillTonHour: 21.1,
-    lngM3PerTon: 66,
-  };
-  const STEAM_PRICE_CODE = { WASTE2: "waste2_steam", FLUID: "fluid_steam" };
-  const IDLE_PRICE_CODE = { WASTE1: "waste1_fixed_hr", WASTE2: "waste2_fixed_hr", FLUID: "fluid_fixed_hr" };
   /** 일별 계획 표에 보이는 보일러 — 폐합성 1호기는 쓰지 않아 숨긴다 (계산·보일러 기준값·비용 표에는 남는다) */
   const SHOWN_BOILERS = BOILERS.filter((b) => b.code !== "WASTE1");
-  const DAY_FIELDS = MACHINES.map((m) => m.down).concat(BOILERS.map((b) => b.stop), BOILERS.map((b) => b.idle));
+  const DAY_FIELDS = MACHINES.map((m) => m.down).concat(BOILERS.map((b) => b.stop), BOILERS.map((b) => b.idle), BOILERS.map((b) => b.plan), ["planDemand"]);
   const MONTH_FIELDS = ["actualUntilDay", "waste2BillCapTon", "comboGuaranteeTon", "comboBscPrice", "comboAscPrice",
     "fluidBillTonHour", "fluidImprovementCost", "lngM3PerTon", "lngUnitPrice", "note"];
 
   let activeTab = "daily";
   let compareMode = false;   // 일별 표 '비교' — 실적일에 계획값·실적값·차이를 같이 보여 준다
+  let planEditMode = false;  // 일별 표 '계획값 입력' — 계획일 보일러 T/D 칸에 톤을 직접 넣는다
+  let lngView = false;       // 일별 표 'LNG' — 보일러 대신 설비별 버너 LNG 사용량과 비용을 보여 준다
+  const LNG_MACHINES = Calc.LNG_MACHINES;
   let current = null;   // { year, month, yd, prev, resolved, result }
-  const yearCache = new Map();
+  const compute = Data.compute;
 
   // ───────────────────────── 공통 ─────────────────────────
   const fmt0 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? "" : Math.round(v).toLocaleString("ko-KR"));
@@ -71,242 +59,7 @@
   }
 
   // ───────────────────────── 불러오기 ─────────────────────────
-  function loadYear(year) {
-    if (!yearCache.has(year)) yearCache.set(year, fetchYear(year));
-    return yearCache.get(year);
-  }
-
-  async function fetchYear(year) {
-    const failed = [];
-    const get = (path) => Api.get(path).catch((error) => {
-      console.warn("[move-plan] 불러오기 실패", path, error);
-      failed.push(path);
-      return [];
-    });
-    const [machines, boilers, months, days, production, contract, fluidContract, lng, prices, units] = await Promise.all([
-      get(`/move-plan-machines?year=${year}`),
-      get(`/move-plan-boilers?year=${year}`),
-      get(`/move-plan-months?year=${year}`),
-      get(`/move-plan-days?year=${year}`),
-      get(`/combo-daily-productions?year=${year}`),
-      get(`/incinerator-contract-dailies?year=${year}`),
-      get(`/fluidized-contract-dailies?year=${year}`),
-      get(`/lng-daily-usages?year=${year}`),
-      get(`/prices/year/${year}`),
-      get(`/energy-ratio-steam-units?year=${year}`),
-    ]);
-    const byDate = (rows, field) => {
-      const map = new Map();
-      (rows || []).forEach((row) => map.set(String(row[field || "usageDate"]).slice(0, 10), row));
-      return map;
-    };
-    const priceMap = new Map();
-    (prices || []).forEach((p) => priceMap.set(`${p.itemCode}|${p.monthNo}`, num(p.priceValue)));
-    return {
-      year, failed,
-      machines: new Map((machines || []).map((r) => [`${r.monthNo}|${r.machineCode}`, r])),
-      boilers: new Map((boilers || []).map((r) => [`${r.monthNo}|${r.boilerCode}`, r])),
-      months: new Map((months || []).map((r) => [r.monthNo, r])),
-      days: byDate(days, "planDate"),
-      production: byDate(production),
-      contract: byDate(contract),
-      fluidContract: byDate(fluidContract),
-      lng: byDate(lng),
-      prices: priceMap,
-      units: new Map((units || []).map((r) => [r.monthNo, r])),
-    };
-  }
-
-  /** 원단위만 필요한 해(2년 전) — 종합 원단위 표만 읽는다 */
-  const unitCache = new Map();
-  function loadUnits(year) {
-    if (!unitCache.has(year)) {
-      unitCache.set(year, Api.get(`/energy-ratio-steam-units?year=${year}`)
-        .then((rows) => new Map((rows || []).map((r) => [r.monthNo, r])))
-        .catch((error) => { console.warn("[move-plan] 원단위 불러오기 실패", year, error); return new Map(); }));
-    }
-    return unitCache.get(year);
-  }
-
-  /** 그 날의 보일러별 실적. 값이 하나도 없으면 null. */
-  function actualOf(yd, date) {
-    const p = yd.production.get(date);
-    if (!p) return null;
-    let waste2 = num(p.wasteSteam2);
-    if (waste2 === null) {
-      const c = yd.contract.get(date);   // 스팀생산실적의 2호 칸이 비어 있으면 도급내역 실 스팀량을 따른다
-      if (c) waste2 = num(c.realSteam2);
-    }
-    const contract = yd.contract.get(date) || {};
-    const fluidContract = yd.fluidContract.get(date) || {};
-    const a = {
-      WASTE1: num(p.wasteSteam1), WASTE2: waste2, COMBO: num(p.comboSteam), FLUID: num(p.fluidizedSteam),
-      LNG: num(p.kn20) === null && num(p.kn50) === null ? null : (num(p.kn20) || 0) + (num(p.kn50) || 0), EXT: num(p.externalSteam), fluidRunHours: num(p.runtimeFluidized),
-      // 도급내역 화면에 적힌 운휴시간 — 있으면 그 날의 고정비는 이 시간으로 계산한다
-      idleHours: { WASTE1: num(contract.u1Runtime), WASTE2: num(contract.u2Runtime), FLUID: num(fluidContract.stopHours) },
-    };
-    const has = ["WASTE1", "WASTE2", "COMBO", "FLUID", "LNG", "EXT"].some((k) => a[k] !== null);
-    return has ? a : null;
-  }
-
-  /** 단가 입력 값 — 그 달에 없으면 가장 가까운 앞 달 (최대 24개월) */
-  function priceOf(code, year, month, yd, prev) {
-    let y = year;
-    let m = month;
-    for (let i = 0; i < 24; i += 1) {
-      const source = y === yd.year ? yd : (prev && y === prev.year ? prev : null);
-      if (!source) break;
-      const v = source.prices.get(`${code}|${m}`);
-      if (v !== null && v !== undefined) return { value: v, exact: i === 0, ym: `${y}-${String(m).padStart(2, "0")}` };
-      m -= 1;
-      if (m < 1) { m = 12; y -= 1; }
-    }
-    return { value: null, exact: false, ym: null };
-  }
-
-  /** 계획 달 직전 12개월의 실적 요약 — 참고 열(실적)과 정산 기준 기본값의 근거 */
-  function recentStats(year, month, yd, prev) {
-    const daily = {};
-    const monthly = {};
-    BOILERS.forEach((b) => { daily[b.code] = []; monthly[b.code] = new Map(); });
-    let fluidBill = 0, fluidHours = 0, lngM3 = 0, lngSteam = 0;
-    let y = year;
-    let m = month;
-    for (let i = 0; i < 12; i += 1) {
-      m -= 1;
-      if (m < 1) { m = 12; y -= 1; }
-      const source = y === yd.year ? yd : (prev && y === prev.year ? prev : null);
-      if (!source) continue;
-      const dim = Calc.daysInMonth(y, m);
-      for (let d = 1; d <= dim; d += 1) {
-        const date = iso(y, m, d);
-        const a = actualOf(source, date);
-        if (a) {
-          BOILERS.forEach((b) => {
-            const v = a[b.code];
-            if (v === null || v <= 0) return;
-            daily[b.code].push(v);
-            const key = `${y}-${m}`;
-            monthly[b.code].set(key, (monthly[b.code].get(key) || 0) + v);
-          });
-          const contractRow = source.fluidContract.get(date);
-          const billed = contractRow ? num(contractRow.steamTon) : null;
-          if (billed !== null && billed > 0 && a.fluidRunHours !== null && a.fluidRunHours > 0) {
-            fluidBill += billed;
-            fluidHours += a.fluidRunHours;
-          }
-          const lngRow = source.lng.get(date);
-          const steam = a.LNG || 0;
-          if (lngRow && steam > 0) {
-            const gas = (num(lngRow.boiler20t1) || 0) + (num(lngRow.boiler20t2) || 0) + (num(lngRow.boiler50t) || 0);
-            if (gas > 0) { lngM3 += gas; lngSteam += steam; }
-          }
-        }
-      }
-    }
-    const stats = { topAverage: {}, monthMax: {}, days: {} };
-    BOILERS.forEach((b) => {
-      stats.topAverage[b.code] = Calc.topDecileAverage(daily[b.code]);
-      stats.days[b.code] = daily[b.code].length;
-      const sums = Array.from(monthly[b.code].values());
-      stats.monthMax[b.code] = sums.length ? Math.max.apply(null, sums) : null;
-    });
-    stats.fluidBillTonHour = fluidHours > 0 ? fluidBill / fluidHours : null;
-    stats.lngM3PerTon = lngSteam > 0 ? lngM3 / lngSteam : null;
-    return stats;
-  }
-
-  /** 저장값 + 기본값 → 계산에 넣을 값 */
-  function resolve(year, month, yd, prev) {
-    const dim = Calc.daysInMonth(year, month);
-    const stats = recentStats(year, month, yd, prev);
-    const lastYearUnits = prev ? prev.units : new Map();
-    const unitRow = lastYearUnits.get(month) || {};
-
-    const machines = {};
-    MACHINES.forEach((m) => {
-      const saved = yd.machines.get(`${month}|${m.code}`) || {};
-      // 전년 같은 달 → 없으면 2년 전 같은 달 → 그것도 없으면 비워 두고 '입력 필요'로 표시한다 (평균으로 채우지 않음)
-      const positive = (v) => (v !== null && v > 0 ? v : null);
-      let lastYear = positive(num(unitRow[m.unit]));
-      let source = lastYear !== null ? "lastYear" : null;
-      if (lastYear === null && prev && prev.olderUnits) {
-        lastYear = positive(num((prev.olderUnits.get(month) || {})[m.unit]));
-        if (lastYear !== null) source = "twoYearsAgo";
-      }
-      const override = num(saved.unitOverride);
-      machines[m.code] = {
-        productionTon: num(saved.productionTon), runtimeHours: num(saved.runtimeHours), planKind: saved.planKind || null,
-        unitOverride: override, lastYearUnit: lastYear, lastYearSource: source,
-        unit: override !== null ? override : lastYear,
-      };
-    });
-
-    const boilers = {};
-    BOILERS.forEach((b) => {
-      const saved = yd.boilers.get(`${month}|${b.code}`) || {};
-      const defaults = {
-        use: b.code !== "WASTE1",
-        maxTonDay: FALLBACK.maxTonDay[b.code],
-        minTonDay: FALLBACK.minTonDay[b.code],
-        steamUnitPrice: STEAM_PRICE_CODE[b.code] ? priceOf(STEAM_PRICE_CODE[b.code], year, month, yd, prev).value : null,
-        idleHourPrice: IDLE_PRICE_CODE[b.code] ? priceOf(IDLE_PRICE_CODE[b.code], year, month, yd, prev).value : null,
-      };
-      const pick = (field) => (num(saved[field]) !== null ? num(saved[field]) : defaults[field]);
-      boilers[b.code] = {
-        saved, defaults,
-        use: saved.useYn === "Y" ? true : saved.useYn === "N" ? false : defaults.use,
-        maxTonDay: pick("maxTonDay"), minTonDay: pick("minTonDay"),
-        steamUnitPrice: pick("steamUnitPrice"), idleHourPrice: pick("idleHourPrice"),
-      };
-    });
-
-    const savedMonth = yd.months.get(month) || {};
-    const bsc = priceOf("comb_bsc", year, month, yd, prev).value;
-    const bscFactor = priceOf("comb_bsc_factor", year, month, yd, prev).value;
-    const asc = priceOf("comb_asc", year, month, yd, prev).value;
-    const ascFactor = priceOf("comb_asc_factor", year, month, yd, prev).value;
-    const settingDefaults = {
-      waste2BillCapTon: FALLBACK.waste2BillCapTon,
-      comboGuaranteeTon: priceOf("comb_bsc_guarantee", year, month, yd, prev).value,
-      comboBscPrice: bsc === null ? null : Math.round(bsc * (bscFactor === null ? 1 : bscFactor)),
-      comboAscPrice: asc === null ? null : Math.round(asc * (ascFactor === null ? 1 : ascFactor)),
-      fluidBillTonHour: stats.fluidBillTonHour !== null ? Number(stats.fluidBillTonHour.toFixed(1)) : FALLBACK.fluidBillTonHour,
-      fluidBillFromActual: stats.fluidBillTonHour !== null,
-      fluidImprovementCost: 0,
-      lngM3PerTon: stats.lngM3PerTon !== null ? Number(stats.lngM3PerTon.toFixed(1)) : FALLBACK.lngM3PerTon,
-      lngFromActual: stats.lngM3PerTon !== null,
-      lngUnitPrice: priceOf("lng_unit", year, month, yd, prev).value,
-    };
-    const pickSetting = (field) => (num(savedMonth[field]) !== null ? num(savedMonth[field]) : settingDefaults[field]);
-    const settings = {
-      saved: savedMonth, defaults: settingDefaults,
-      actualUntilDay: num(savedMonth.actualUntilDay),
-      waste2BillCapTon: pickSetting("waste2BillCapTon"),
-      comboGuaranteeTon: pickSetting("comboGuaranteeTon"),
-      comboBscPrice: pickSetting("comboBscPrice"),
-      comboAscPrice: pickSetting("comboAscPrice"),
-      fluidBillTonHour: pickSetting("fluidBillTonHour"),
-      fluidImprovementCost: pickSetting("fluidImprovementCost"),
-      lngM3PerTon: pickSetting("lngM3PerTon"),
-      lngUnitPrice: pickSetting("lngUnitPrice"),
-    };
-
-    const days = {};
-    const actuals = {};
-    for (let d = 1; d <= dim; d += 1) {
-      const date = iso(year, month, d);
-      days[d] = yd.days.get(date) || {};
-      const a = actualOf(yd, date);
-      if (a) actuals[d] = a;
-    }
-    return { year, month, machines, boilers, settings, days, actuals, stats };
-  }
-
-  function compute(year, month, yd, prev) {
-    const resolved = resolve(year, month, yd, prev);
-    return { resolved, result: Calc.computeMonth(resolved) };
-  }
+  // 불러오기 · 기본값 채우기(resolve) · compute 는 move-plan-data.js (MovePlanData) 에 있다 — 연료비 요약 화면과 같이 쓴다.
 
   // ───────────────────────── 저장 ─────────────────────────
   async function saveMachine(code, field, value) {
@@ -319,7 +72,7 @@
     await persist(() => Api.post("/move-plan-machines", {
       yearNo: year, monthNo: month, machineCode: code,
       productionTon: num(row.productionTon), runtimeHours: num(row.runtimeHours),
-      planKind: row.planKind || null, unitOverride: num(row.unitOverride),
+      planKind: row.planKind || null, unitOverride: num(row.unitOverride), lngUnitOverride: num(row.lngUnitOverride),
     }));
   }
 
@@ -362,6 +115,76 @@
     await persist(() => Api.post("/move-plan-days", body));
   }
 
+  /** 여러 날을 한 번에 (드래그) — 화면을 한 번만 다시 그리고 날짜별로 저장한다 */
+  async function saveDays(updates) {
+    if (!updates.length) return;
+    const { year, month, yd } = current;
+    const rows = new Map();
+    updates.forEach(({ day, field, hours }) => {
+      const date = iso(year, month, day);
+      const row = rows.get(date) || Object.assign({ planDate: date }, yd.days.get(date) || {});
+      row[field] = hours;
+      rows.set(date, row);
+      yd.days.set(date, row);
+    });
+    refresh();
+    await persist(() => Promise.all(Array.from(rows.values()).map((row) => {
+      const body = { planDate: row.planDate, note: row.note || null };
+      DAY_FIELDS.forEach((f) => { body[f] = num(row[f]); });
+      return Api.post("/move-plan-days", body);
+    })));
+  }
+
+  /**
+   * 운휴 칸을 풀 때 넣을 값.
+   */
+  function offValue() {
+    return null;   // 복합 자동 운휴(제지 3호기 운휴)는 풀어도 다시 들어간다 — 빼려면 정비를 넣는다
+  }
+
+  /** 지금 그 칸에 운휴가 들어가 있는지 (복합 자동 운휴 포함) */
+  function isOn(day, field) {
+    const x = current.result.days[day - 1];
+    const b = BOILERS.find((k) => k.idle === field);
+    if (b && x) return x.manualIdle[b.code] > 0;
+    const saved = num(((current.yd.days.get(iso(current.year, current.month, day)) || {})[field]));
+    return saved !== null && saved > 0;
+  }
+
+  // ───────────────────────── 일별 표: 수치 직접 입력 ─────────────────────────
+  const BOILER_IDLE_FIELDS = new Set(BOILERS.map((b) => b.idle));
+  const CLICK_WAIT = 280;      // 한 번 누름을 운휴로 바꾸기 전에 더블클릭을 기다리는 시간(ms)
+  let pendingClick = null;
+  let lastToggle = null;
+
+  /** 그 날 · 그 보일러(자체 운휴 필드) 칸의 수치를 고친다 — 운휴 시간 칸이면 시간을, 아니면 스팀량 입력을 연다 */
+  function editCell(day, idleField, td) {
+    let cell = td && td.isConnected ? td : null;
+    if (!cell) {
+      const el = $("mpDayTable").querySelector(`[data-day="${day}"][data-field="${idleField}"]`);
+      cell = el ? el.closest("td") : null;
+    }
+    if (!cell) return;
+    const hours = cell.querySelector("input.mp-hours");
+    if (hours) { hours.focus(); hours.select(); return; }   // 자체 운휴 칸 — 시간을 고친다
+    if (cell.dataset.edit) openEditor(cell);
+  }
+
+  /** 칸 안에 입력칸을 연다 — 처음 값은 지금 보이는 값, 지우면 자동(계산 · 배분)으로 돌아간다 */
+  function openEditor(td) {
+    if (!td || !td.dataset.edit || td.querySelector("input")) return;
+    const orig = td.dataset.editValue || "";
+    const label = td.dataset.editLabel || "";
+    td.className = "mp-plan-cell is-editing";
+    td.removeAttribute("tabindex");
+    td.innerHTML = `<input type="text" inputmode="decimal" class="mp-plan-input mp-inline-edit" data-day="${td.dataset.day}"`
+      + ` data-field="${td.dataset.edit}" data-orig="${esc(orig)}" value="${esc(orig)}" aria-label="${esc(label)}"`
+      + ` title="${esc(label)}(톤) — Enter 저장, Esc 취소, 지우면 자동" />`;
+    const input = td.querySelector("input");
+    input.focus();
+    input.select();
+  }
+
   async function persist(call) {
     try {
       await call();
@@ -384,6 +207,7 @@
     current.result = out.result;
     renderSummary();
     renderMachines();
+    renderLng();
     renderBoilers();
     renderSettings();
     renderControls();
@@ -391,7 +215,7 @@
     renderCost();
     if (keepKey) {
       const input = document.querySelector(`[data-focus-key="${keepKey}"]`);
-      if (input) { input.focus(); if (typeof input.select === "function") input.select(); }
+      if (input) { input.focus(); if (input instanceof HTMLInputElement) input.select(); }
     }
   }
 
@@ -427,8 +251,13 @@
     if (result.shortageSum > 0.5) {
       cards.push(card("공급 부족", fmt0(result.shortageSum) + " 톤", "모든 보일러를 최대로 돌려도 모자랍니다", "bad"));
     }
-    cards.push(card("예상 비용", result.costTotal > 0 ? fmtN(result.costTotal / 1e6, 1) + " 백만원" : "—",
+    cards.push(card("예상 스팀 비용", result.costTotal > 0 ? fmtN(result.costTotal / 1e6, 1) + " 백만원" : "—",
       result.costKnown ? (result.costPerTon ? `스팀 톤당 ${fmt0(result.costPerTon)} 원` : "") : "단가가 없는 항목은 빠져 있습니다"));
+    const bn = result.burner;
+    if (bn.target !== null || bn.totalM3 > 0.5) {
+      cards.push(card("예상 버너 LNG 비용", bn.cost === null ? "단가 없음" : fmtN(bn.cost / 1e6, 1) + " 백만원",
+        `LNG ${fmt0(bn.totalM3)} N㎥ · 연료비 합계 ${fmtN(result.fuelCostTotal / 1e6, 1)} 백만원`));
+    }
     box.innerHTML = cards.join("");
     function card(label, value, sub, tone) {
       return `<div class="mp-stat${tone ? " mp-stat-" + tone : ""}"><span class="mp-stat-label">${esc(label)}</span>`
@@ -444,28 +273,93 @@
       const needInput = r.unit === null;
       const tag = needInput ? '<span class="mp-tag mp-tag-need">입력 필요</span>'
         : r.lastYearSource === "twoYearsAgo" ? ` <span class="mp-tag" title="${year - 1}년 ${month}월 값이 없어 ${year - 2}년 ${month}월 값을 씁니다">${year - 2}년</span>` : "";
+      const machineTag = r.machineUnitSource === "twoYearsAgo" ? ` <span class="mp-tag">${year - 2}년</span>` : "";
+      const machineTitle = r.machineUnit === null
+        ? "스팀사용 원단위에 전년·2년 전 같은 달 자료가 없어 종합 원단위 전체를 호기 몫으로 봅니다 (기타 스팀량 0)"
+        : `${r.machineUnitSource === "twoYearsAgo" ? year - 2 : year - 1}년 ${month}월 스팀사용 원단위 (기타 제외) = 스팀 합 ÷ 생산량`;
       const hoursDiff = m.planHours !== null && Math.abs(m.runHours - m.planHours) >= 24;
       return `<tr>
         <th>${esc(m.label)}${r.planKind ? ` <span class="mp-tag mp-tag-soft">${esc(r.planKind)}</span>` : ""}</th>
         <td>${input("machine", m.code, "productionTon", plain(r.productionTon, 2), "")}</td>
         <td>${input("machine", m.code, "runtimeHours", plain(r.runtimeHours, 1), "")}</td>
         <td class="computed${hoursDiff ? " mp-warn-text" : ""}" title="일별 계획에서 고른 운휴를 뺀 가동시간">${fmt0(m.runHours)}</td>
-        <td class="computed" title="${year - 1}년 ${month}월 종합 원단위 (기타 스팀량 포함)">${lastYearText}${tag}</td>
+        <td class="computed" title="${year - 1}년 ${month}월 종합 원단위 (연료비 배분비율, 기타 스팀량 포함)">${lastYearText}${tag}</td>
         <td${needInput ? ' class="mp-need-cell"' : ""}>${input("machine", m.code, "unitOverride", plain(r.unitOverride), needInput ? "입력 필요" : lastYearText)}</td>
+        <td class="computed" title="${machineTitle}">${r.machineUnit === null ? '<span class="mp-muted">없음</span>' : fmtN(r.machineUnit, 4)}${machineTag}</td>
+        <td class="computed" title="호기 몫 — 생산 운휴만큼 빠집니다">${m.machineTon === null ? "" : fmt0(m.machineTon)}</td>
+        <td class="computed" title="기타 스팀량 = 생산량 × (종합 원단위 − 호기 원단위). 생산 운휴와 상관없이 매일 ${fmt0(m.otherDaily)}톤">${m.otherTon === null ? "" : fmt0(m.otherTon)}</td>
         <td class="computed mp-strong">${m.steamTon === null ? "" : fmt0(m.steamTon)}</td>
         <td class="computed" title="필요 스팀량 ÷ ${m.planHours ? "계획 가동시간" : "한 달 시간(가동시간 미입력)"} × 24 — 일별 계획의 가동한 날 스팀량">${m.dailyTon === null ? "" : fmt0(m.dailyTon)}</td>
       </tr>`;
     });
     const production = result.machines.reduce((s, m) => s + (m.productionTon || 0), 0);
+    const sumMachine = (f) => result.machines.reduce((s, m) => s + (m[f] || 0), 0);
     rows.push(`<tr class="summary-row"><th>합계</th><td>${production ? fmt0(production) : ""}</td><td></td><td></td>
       <td>${result.demandTarget !== null && production ? fmtN(result.demandTarget / production, 4) : ""}</td><td></td>
+      <td>${result.demandTarget !== null && production ? fmtN(sumMachine("machineTon") / production, 4) : ""}</td>
+      <td>${result.demandTarget === null ? "" : fmt0(sumMachine("machineTon"))}</td>
+      <td>${result.demandTarget === null ? "" : fmt0(sumMachine("otherTon"))}</td>
       <td>${result.demandTarget === null ? "" : fmt0(result.demandTarget)}</td>
       <td>${result.demandTarget === null ? "" : fmt0(result.machines.reduce((s, m) => s + (m.dailyTon || 0), 0))}</td></tr>`);
     $("mpMachineTable").innerHTML = `<thead><tr>
       <th>호기</th><th>생산량(톤)</th><th>계획 가동시간(Hr)</th><th>운휴 반영<br>가동시간(Hr)</th>
-      <th>${year - 1}년 ${month}월<br>원단위</th><th>원단위<br>직접 입력</th><th>필요 스팀량(톤)</th><th>하루 예상<br>스팀량(톤)</th>
+      <th>${year - 1}년 ${month}월<br>종합 원단위<br><small>(기타 포함)</small></th><th>종합 원단위<br>직접 입력</th>
+      <th>호기 원단위<br><small>(스팀사용, 기타 제외)</small></th><th>호기<br>스팀량(톤)</th><th>기타<br>스팀량(톤)</th>
+      <th>필요 스팀량(톤)</th><th>하루 예상<br>스팀량(톤)</th>
     </tr></thead><tbody>${rows.join("")}</tbody>`;
 
+  }
+
+  /** ①-2 생산계획 · 버너 LNG — 생산량 × 사용량 원단위 = LNG 사용량, × LNG 단가 = LNG 비용 */
+  function renderLng() {
+    const { result, resolved, year, month } = current;
+    const bn = result.burner;
+    const s = resolved.settings;
+    const noPrice = bn.unitPrice === null;
+    const rows = bn.machines.map((m) => {
+      const r = resolved.machines[m.code];
+      const lastText = r.lastYearLngUnit === null ? "" : fmtN(r.lastYearLngUnit, 3);
+      const need = r.lngUnit === null && r.productionTon !== null;
+      const sourceYear = r.lastYearLngSource === "twoYearsAgo" ? year - 2 : year - 1;
+      const tag = need ? '<span class="mp-tag mp-tag-need">입력 필요</span>'
+        : r.lastYearLngSource === "twoYearsAgo" ? ` <span class="mp-tag" title="${year - 1}년 ${month}월 값이 없어 ${year - 2}년 ${month}월 값을 씁니다">${year - 2}년</span>` : "";
+      // 전년 사용비용 원단위(천원/제품톤) = 전년 원단위 × 그 달 버너 LNG 단가 — 연료비 배분비율 › 버너 LNG 사용비용 원단위와 같은 값
+      const lastCost = r.lastYearLngUnit !== null && r.lastYearLngPrice !== null ? (r.lastYearLngUnit * r.lastYearLngPrice) / 1000 : null;
+      return `<tr>
+        <th>${esc(m.label)}</th>
+        <td class="computed mp-num" title="① 생산계획의 생산량">${m.productionTon === null ? "" : fmt0(m.productionTon)}</td>
+        <td class="computed" title="${sourceYear}년 ${month}월 버너 LNG 사용량 원단위 (연료비 배분비율 › 버너 LNG)">${lastText}${tag}</td>
+        <td${need ? ' class="mp-need-cell"' : ""}>${input("machine", m.code, "lngUnitOverride", plain(r.lngUnitOverride), need ? "입력 필요" : lastText)}</td>
+        <td class="computed mp-num mp-strong" title="생산량 × 원단위">${m.m3 === null ? "" : fmt0(m.m3)}</td>
+        <td class="computed mp-num" title="필요 LNG ÷ ${r.runtimeHours ? "계획 가동시간" : "한 달 시간(가동시간 미입력)"} × 24 — 일별 계획(LNG)의 가동한 날 사용량">${m.dailyM3 === null ? "" : fmt0(m.dailyM3)}</td>
+        <td class="computed mp-num" title="필요 LNG × 예상 LNG 단가">${m.m3 === null ? "" : noPrice ? "단가 없음" : fmtN(m.planCost / 1e6, 1)}</td>
+        <td class="computed mp-num" title="원단위 × 예상 LNG 단가 ÷ 1,000">${m.costPerTon === null ? "" : fmtN(m.costPerTon / 1000, 1)}</td>
+        <td class="computed mp-num" title="${sourceYear}년 ${month}월 버너 LNG 사용비용 원단위 = 그 달 원단위 × 그 달 LNG 단가${r.lastYearLngPrice === null ? "" : ` ${fmtN(r.lastYearLngPrice, 2)}원`}">${lastCost === null ? "" : fmtN(lastCost, 1)}</td>
+      </tr>`;
+    });
+    const withPlan = bn.machines.filter((m) => m.m3 !== null);
+    const production = withPlan.reduce((sum, m) => sum + (m.productionTon || 0), 0);
+    const planCost = noPrice ? null : withPlan.reduce((sum, m) => sum + m.planCost, 0);
+    rows.push(`<tr class="summary-row"><th>합계</th><td>${production ? fmt0(production) : ""}</td>
+      <td>${bn.target !== null && production ? fmtN(bn.target / production, 3) : ""}</td><td></td>
+      <td>${bn.target === null ? "" : fmt0(bn.target)}</td>
+      <td>${bn.target === null ? "" : fmt0(withPlan.reduce((sum, m) => sum + m.dailyM3, 0))}</td>
+      <td>${bn.target === null ? "" : planCost === null ? "단가 없음" : fmtN(planCost / 1e6, 1)}</td>
+      <td>${planCost !== null && production ? fmtN(planCost / production / 1000, 1) : ""}</td><td></td></tr>`);
+    const d = s.defaults;
+    const ref = resolved.burnerRef && resolved.burnerRef.lastYearPrice !== null
+      ? ` · ${year - 1}년 ${month}월 버너 LNG 단가 ${fmtN(resolved.burnerRef.lastYearPrice, 2)}원` : "";
+    const priceRow = `<tr class="mp-lng-price-row">
+      <th colspan="2" class="mp-left">예상 LNG 단가(원/N㎥)</th>
+      <td colspan="2"${noPrice ? ' class="mp-need-cell"' : ""}>${input("setting", "lng", "lngUnitPrice", plain(s.saved.lngUnitPrice), noPrice ? "입력 필요" : fmtN(d.lngUnitPrice, 2))}</td>
+      <td colspan="5" class="computed mp-left mp-muted">비우면 단가 입력의 LNG 단가 — 정산 기준의 'LNG 단가'와 같은 칸입니다${esc(ref)}</td>
+    </tr>`;
+    $("mpLngTable").innerHTML = `<thead><tr>
+      <th rowspan="2">호기</th><th rowspan="2">생산량(톤)</th>
+      <th rowspan="2">${year - 1}년 ${month}월<br>LNG 원단위<br><small>(N㎥/제품톤)</small></th><th rowspan="2">LNG 원단위<br>직접 입력</th>
+      <th rowspan="2">필요 LNG<br>(N㎥)</th><th rowspan="2">하루 예상<br>LNG(N㎥)</th><th rowspan="2">LNG 비용<br>(백만원)</th>
+      <th colspan="2">사용비용 원단위 <small>(천원/제품톤)</small></th>
+    </tr><tr><th>예상</th><th>${year - 1}년 ${month}월</th></tr></thead><tbody>${priceRow}${rows.join("")}</tbody>`;
   }
 
   function input(kind, code, field, value, placeholder, extra) {
@@ -503,6 +397,13 @@
     </tr></thead><tbody>${rows.join("")}</tbody>`;
   }
 
+  function improvementTitle(src) {
+    if (!src || src.value === null) return "월별 운영내역 › 도급비 원단위에 값이 없어 0 을 씁니다 (설비개선비용 − 차감비 + 추가 지급분)";
+    const p = src.parts;
+    const k = (v) => fmtN(v || 0, 3);
+    return `월별 운영내역 › 도급비 원단위 ${src.ym}${src.exact ? "" : " (그 달 값이 없어 앞 달)"}: 설비개선비용 ${k(p.imp)} − 차감비 ${k(p.ded)} + 추가 지급분 ${k(p.extra)} 천원`;
+  }
+
   function renderSettings() {
     const s = current.resolved.settings;
     const d = s.defaults;
@@ -514,7 +415,7 @@
       <tr>${cell("복합 BSC 적용단가(원/톤)", "comboBscPrice", fmt0(d.comboBscPrice), "단가 입력의 BSC 단가 × FACTOR")}
           ${cell("복합 ASC 적용단가(원/톤)", "comboAscPrice", fmt0(d.comboAscPrice), "보증량을 넘는 양에 쓰는 단가 (ASC 단가 × FACTOR)")}</tr>
       <tr>${cell("유동상 정산 스팀량(톤/시간)", "fluidBillTonHour", fmtN(d.fluidBillTonHour, 1), d.fluidBillFromActual ? "직전 12개월 도급 스팀량 ÷ 가동시간" : "실적이 없어 기본값을 씁니다")}
-          ${cell("유동상 설비개선비(원/월)", "fluidImprovementCost", "0", "")}</tr>
+          ${cell("유동상 설비개선비(원/월)", "fluidImprovementCost", fmt0(d.fluidImprovementCost), improvementTitle(d.fluidImprovementSource))}</tr>
       <tr>${cell("LNG 스팀 톤당 사용량(N㎥/톤)", "lngM3PerTon", fmtN(d.lngM3PerTon, 1), d.lngFromActual ? "직전 12개월 LNG 사용량 ÷ LNG 보일러 스팀량" : "실적이 없어 기본값을 씁니다")}
           ${cell("LNG 단가(원/N㎥)", "lngUnitPrice", fmtN(d.lngUnitPrice, 2), "단가 입력의 LNG 단가")}</tr>
     </tbody>`;
@@ -531,7 +432,65 @@
     select.value = saved === null ? "" : String(saved);
   }
 
+  /** 머리글 틀고정: 둘째 줄을 첫 줄 높이만큼 내려 붙인다 */
+  function fixDayHead() {
+    const firstRow = $("mpDayTable").tHead.rows[0];
+    const subHead = firstRow.querySelector("th:not([rowspan])");
+    if (subHead) $("mpDayTable").style.setProperty("--mp-head1", subHead.getBoundingClientRect().height + "px");
+    fitDayWrap();
+  }
+
+  /**
+   * 일별 표가 카드보다 넓을 때만 가로 스크롤을 켠다 (.is-wide).
+   * 평소에는 감싸는 칸이 스크롤 칸이 아니어서 세로는 페이지 스크롤 하나뿐이고 머리글이 화면 위에 붙는다 (page-move-plan.css).
+   */
+  function fitDayWrap() {
+    const wrap = $("mpDayTable").parentElement;
+    wrap.classList.toggle("is-wide", wrap.scrollWidth > wrap.clientWidth + 1);
+  }
+
+  /** 일별 표 'LNG' 보기 — 설비별 버너 LNG 사용량(N㎥)과 그 날 LNG 비용 (사용량 × LNG 단가). 설비 운휴 칸은 그대로 고를 수 있다. */
+  function renderDaysLng() {
+    const { result, resolved } = current;
+    const bn = result.burner;
+    const head1 = [`<th rowspan="2">일</th>`, `<th rowspan="2">구분</th>`,
+      `<th colspan="${MACHINES.length}">설비 운휴시간</th>`,
+      `<th colspan="${LNG_MACHINES.length}">버너 LNG 사용량 (N㎥)</th>`,
+      `<th rowspan="2">합계<br>(N㎥)</th>`,
+      `<th rowspan="2" title="합계 × LNG 단가${bn.unitPrice === null ? "" : ` ${fmtN(bn.unitPrice, 2)}원/N㎥`}">LNG 비용<br>(원)</th>`];
+    const head2 = MACHINES.map((m) => `<th>${esc(m.label)}</th>`).concat(LNG_MACHINES.map((m) => `<th>${esc(m.label)}</th>`));
+    const body = bn.days.map((x) => {
+      const row = resolved.days[x.day] || {};
+      const anyDown = MACHINES.some((m) => num(row[m.down]) > 0);
+      const cells = [`<th class="mp-day${anyDown ? " mp-day-down" : ""}">${x.day}</th>`,
+        `<td class="mp-kind">${x.isActual ? "실적" : x.noPlan ? "계획 없음" : "계획"}</td>`];
+      MACHINES.forEach((m) => cells.push(hoursCell(x.day, m.down, row[m.down], "down", `${m.label} 운휴시간`)));
+      LNG_MACHINES.forEach((m) => {
+        const v = x.machine[m.code];
+        cells.push(`<td class="computed mp-num"${x.isActual ? ` title="실적 — 계획은 ${fmt0(x.plan[m.code])} N㎥"` : ""}>${x.noPlan ? "" : fmt0(v)}</td>`);
+      });
+      cells.push(`<td class="computed mp-num mp-strong mp-demand">${x.noPlan ? "" : fmt0(x.total)}</td>`,
+        `<td class="computed mp-num">${x.noPlan || x.cost === null ? "" : fmt0(x.cost)}</td>`);
+      return `<tr class="${x.isActual ? "mp-row-actual" : "mp-row-plan"}">${cells.join("")}</tr>`;
+    });
+    const dim = result.daysInMonth;
+    const summary = (label, pick) => {
+      const cells = [`<th colspan="2">${label}</th>`];
+      MACHINES.forEach((m) => {
+        const hours = result.days.reduce((sum, x) => sum + (num((resolved.days[x.day] || {})[m.down]) || 0), 0);
+        cells.push(`<td>${label === "합계" && hours > 0 ? fmt0(hours) : ""}</td>`);
+      });
+      bn.machines.forEach((m) => cells.push(`<td>${m.totalM3 > 0.05 ? fmt0(pick(m.totalM3)) : ""}</td>`));
+      cells.push(`<td>${fmt0(pick(bn.totalM3))}</td>`, `<td>${bn.cost === null ? (bn.totalM3 > 0.5 ? "단가 없음" : "") : fmt0(pick(bn.cost))}</td>`);
+      return `<tr class="summary-row">${cells.join("")}</tr>`;
+    };
+    body.push(summary("합계", (v) => v), summary("일 평균", (v) => v / dim));
+    $("mpDayTable").innerHTML = `<thead><tr>${head1.join("")}</tr><tr>${head2.join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
+    fixDayHead();
+  }
+
   function renderDays() {
+    if (lngView) { renderDaysLng(); return; }
     const { result, resolved } = current;
     const showExt = result.extTons > 0.5;
     const head1 = [`<th rowspan="2">일</th>`, `<th rowspan="2">구분</th>`,
@@ -551,19 +510,41 @@
         `<td class="mp-kind">${x.isActual ? "실적" : x.noPlan ? "계획 없음" : "계획"}</td>`];
       MACHINES.forEach((m) => cells.push(hoursCell(x.day, m.down, row[m.down], "down", `${m.label} 운휴시간`)));
       const cmp = compareMode && x.isActual && x.plan;
-      cells.push(cmp ? compareCell(x.demand, x.plan.demand, "mp-demand", "필요 스팀량")
-        : `<td class="computed mp-num mp-demand">${x.noPlan ? "" : fmt0(x.demand)}</td>`);
+      if (cmp) cells.push(compareCell(x.demand, x.plan.demand, "mp-demand", "필요 스팀량"));
+      else if (x.isActual) cells.push(`<td class="computed mp-num mp-demand" title="실적일 — 보일러 생산실적 합계">${fmt0(x.demand)}</td>`);
+      else {
+        // 계획일 필요 스팀량 — 더블클릭 · Enter 로 직접 고친다 (비우면 생산계획 × 원단위)
+        const fixedDemand = x.demandFixed !== null && x.demandFixed !== undefined;
+        const title = fixedDemand ? `직접 넣은 필요 스팀량 ${fmt0(x.demand)}톤 (계산값 ${fmt0(x.demandModel)}톤) — 더블클릭 · Enter 로 고치고, 지우면 계산값`
+          : "생산계획 × 원단위로 계산한 필요 스팀량 — 더블클릭 · Enter 로 직접 고칩니다";
+        cells.push(`<td class="computed mp-num mp-demand mp-edit-pick${fixedDemand ? " mp-cell-fixed" : ""}" tabindex="0" data-day="${x.day}" data-focus-key="${x.day}-planDemand"`
+          + ` data-edit="planDemand" data-edit-value="${x.noPlan ? "" : plain(x.demand, 1)}" data-edit-label="${x.day}일 필요 스팀량"`
+          + ` title="${esc(title)}">${x.noPlan ? "" : fmt0(x.demand)}</td>`);
+      }
       SHOWN_BOILERS.forEach((b) => {
         cells.push(hoursCell(x.day, b.stop, row[b.stop], "maint", `${b.label} 정비 운휴시간`));
         const status = x.status[b.code];
         const value = x.alloc[b.code];
         if (cmp) { cells.push(compareCell(value, x.plan.alloc[b.code], "", b.label)); return; }
-        // 우리 사정 운휴로 고른 칸 — 시간 칸으로 보여 준다 (누르면 해제, 숫자를 치면 그 시간만)
-        const manual = num(row[b.idle]);
-        if (manual !== null && manual > 0 && status !== "maint") {
+        const fixed = x.fixed[b.code] !== undefined;
+        // 계획값 입력: 계획일의 돌릴 수 있는 보일러 칸에 톤을 직접 넣는다 (비우면 자동 배분, 회색 글자 = 자동 값)
+        if (planEditMode && !x.isActual && !x.noPlan && x.runHours[b.code] > 0) {
+          const saved = num(row[b.plan]);
+          cells.push(`<td class="mp-plan-cell${fixed ? " is-fixed" : ""}"><input type="text" inputmode="decimal" class="mp-plan-input"`
+            + ` data-kind="day-plan" data-day="${x.day}" data-field="${b.plan}" data-focus-key="${x.day}-${b.plan}"`
+            + ` value="${saved !== null ? plain(saved, 1) : ""}" placeholder="${fixed ? "" : fmt0(value)}"`
+            + ` aria-label="${x.day}일 ${esc(b.label)} 계획 스팀량" title="${x.day}일 ${esc(b.label)} 계획 스팀량(톤) — 비우면 자동 배분" /></td>`);
+          return;
+        }
+        // 자체 운휴로 고른 칸 — 시간 칸으로 보여 준다 (누르면 해제, 숫자를 치면 그 시간만)
+        const manual = x.manualIdle[b.code];
+        if (manual > 0 && status !== "maint") {
           // 일부 시간만 세우면 나머지 시간에 보낸 양을 옆에 같이 보여 준다
           const ran = value > 0.05 ? ` — 나머지 ${fmt0(24 - manual)}시간에 ${fmt0(value)}톤` : "";
-          const cell = hoursCell(x.day, b.idle, manual, "idle", `${b.label} 우리 사정 운휴 ${fmt0(manual)}시간 (고정비 발생)${ran}`);
+          const auto = x.autoIdle[b.code] ? " — 제지 3호기 운휴로 자동 (빼려면 이 날 복합 정비를 넣으세요)" : "";
+          const fee = b.idleFee ? " (고정비 발생)" : "";
+          let cell = hoursCell(x.day, b.idle, manual, "idle", `${b.label} 자체 운휴 ${fmt0(manual)}시간${fee}${auto}${ran}`);
+          if (x.autoIdle[b.code]) cell = cell.replace('class="mp-hours-cell', 'class="mp-hours-auto mp-hours-cell');
           cells.push(value > 0.05 ? cell.replace(/<\/td>$/, `<span class="mp-idle-tons">${fmt0(value)}</span></td>`) : cell);
           return;
         }
@@ -572,15 +553,26 @@
         let title = "";
         const recorded = x.idleRecorded[b.code] ? " (도급내역에 적힌 운휴시간)" : "";
         if (status === "maint") { text = "정비"; cls += " mp-cell-maint"; title = "보일러 정비 — 고정비 없음"; }
-        else if (status === "idle") { text = "운휴"; cls += " mp-cell-idle"; title = `우리 사정 운휴 ${fmt0(x.idleHours[b.code])}시간 — 고정비 발생${recorded}`; }
+        else if (status === "idle") { text = "운휴"; cls += " mp-cell-idle"; title = `자체 운휴 ${fmt0(x.idleHours[b.code])}시간 — 고정비 발생${recorded}`; }
         else if (status === "unused") { text = "미가동"; cls += " mp-cell-unused"; title = `배분하지 않는 보일러 — 운휴 ${fmt0(x.idleHours[b.code])}시간 고정비 발생${recorded}`; }
         else if (b.lng && value > 0.05) { cls += " mp-cell-lng"; title = "LNG 보일러 가동"; }
-        else if (b.code === "COMBO" && status === "off" && !x.isActual && !x.noPlan) { text = "정지"; cls += " mp-cell-unused"; title = "폐합성·유동상으로 감당되는 날이라 복합보일러를 먼저 세웠습니다"; }
-        // 정비가 아닌 칸은 누르면 우리 사정 운휴(24시간)로 바뀐다
+        else if (b.code === "COMBO" && status === "off" && !x.isActual && !x.noPlan && !fixed) { text = "정지"; cls += " mp-cell-unused"; title = "폐합성·유동상으로 감당되는 날이라 복합보일러를 먼저 세웠습니다"; }
+        if (fixed) {
+          text = fmt0(value);
+          cls += " mp-cell-fixed";
+          title = `직접 넣은 계획값 ${fmt0(value)}톤 — '계획값 입력'을 눌러 고치거나 비웁니다`;
+        }
+        // 정비가 아닌 칸은 누르면 자체 운휴(24시간)로 바뀐다
         if (status !== "maint" && !x.noPlan) {
           cls += " mp-idle-pick";
-          title = (title ? title + " · " : "") + "누르면 우리 사정 운휴(24시간)";
-          cells.push(`<td class="${cls}" data-day="${x.day}" data-field="${b.idle}" title="${esc(title)}">${text}</td>`);
+          title = (title ? title + " · " : "") + "누르면 자체 운휴(24시간)";
+          // 계획일 돌릴 수 있는 칸은 더블클릭 · Enter 로 스팀량(톤)을 직접 고친다 (비우면 자동 배분)
+          let edit = "";
+          if (!x.isActual && x.runHours[b.code] > 0) {
+            title += " · 더블클릭 · Enter 로 스팀량 직접 입력";
+            edit = ` tabindex="0" data-focus-key="${x.day}-${b.plan}" data-edit="${b.plan}" data-edit-value="${plain(value, 1)}" data-edit-label="${x.day}일 ${esc(b.label)} 스팀량"`;
+          }
+          cells.push(`<td class="${cls}" data-day="${x.day}" data-field="${b.idle}"${edit} title="${esc(title)}">${text}</td>`);
         } else {
           cells.push(`<td class="${cls}" title="${esc(title)}">${text}</td>`);
         }
@@ -588,46 +580,58 @@
       if (showExt) cells.push(`<td class="computed mp-num">${x.ext > 0.05 ? fmt0(x.ext) : ""}</td>`);
       cells.push(cmp ? compareCell(x.total, x.plan.total, "mp-strong", "합계")
         : `<td class="computed mp-num mp-strong">${x.noPlan ? "" : fmt0(x.total)}</td>`);
-      cells.push(`<td class="computed mp-num${x.shortage > 0.5 ? " mp-cell-short" : ""}">${x.shortage > 0.5 ? fmt0(x.shortage) : ""}</td>`);
+      if (x.surplus > 0.5) cells.push(`<td class="computed mp-num mp-cell-surplus" title="직접 넣은 계획값 합이 필요량보다 ${fmt0(x.surplus)}톤 많습니다">+${fmt0(x.surplus)}</td>`);
+      else cells.push(`<td class="computed mp-num${x.shortage > 0.5 ? " mp-cell-short" : ""}">${x.shortage > 0.5 ? fmt0(x.shortage) : ""}</td>`);
       return `<tr class="${x.isActual ? "mp-row-actual" : "mp-row-plan"}">${cells.join("")}</tr>`;
     });
 
     const dim = result.daysInMonth;
+    // 비교 보기: 합계·평균 줄도 실적이 있는 날만 모아 실적 / 계획 / 차이로 보여 준다
+    const cmpDays = compareMode ? result.days.filter((x) => x.isActual && x.plan) : [];
+    const sumOf = (list, get) => list.reduce((s, x) => s + (get(x) || 0), 0);
     const summary = (label, pick, digits) => {
-      const cells = [`<th colspan="2">${label}</th>`];
+      const cmp = cmpDays.length > 0;
+      const title = cmp ? `${label}<br><span class="mp-cmp-note">실적 ${cmpDays.length}일</span>` : label;
+      const cells = [`<th colspan="2">${title}</th>`];
       MACHINES.forEach((m) => {
         const hours = result.days.reduce((s, x) => s + (num((resolved.days[x.day] || {})[m.down]) || 0), 0);
         cells.push(`<td>${label === "합계" && hours > 0 ? fmt0(hours) : ""}</td>`);
       });
-      cells.push(`<td>${fmtN(pick(result.days.reduce((s, x) => s + x.demand, 0)), digits)}</td>`);
+      if (cmp) cells.push(compareCell(pick(sumOf(cmpDays, (x) => x.demand)), pick(sumOf(cmpDays, (x) => x.plan.demand)), "mp-demand", `필요 스팀량 ${label}`, digits));
+      else cells.push(`<td>${fmtN(pick(result.days.reduce((s, x) => s + x.demand, 0)), digits)}</td>`);
       SHOWN_BOILERS.forEach((b) => {
         const stop = result.days.reduce((s, x) => s + (num((resolved.days[x.day] || {})[b.stop]) || 0), 0);
+        cells.push(`<td>${label === "합계" && stop > 0 ? fmt0(stop) : ""}</td>`);
+        if (cmp) {
+          cells.push(compareCell(pick(sumOf(cmpDays, (x) => x.alloc[b.code])), pick(sumOf(cmpDays, (x) => x.plan.alloc[b.code])), "", `${b.label} ${label}`, digits));
+          return;
+        }
         const tons = result.days.reduce((s, x) => s + x.alloc[b.code], 0);
-        cells.push(`<td>${label === "합계" && stop > 0 ? fmt0(stop) : ""}</td>`, `<td>${tons > 0.05 ? fmtN(pick(tons), digits) : ""}</td>`);
+        cells.push(`<td>${tons > 0.05 ? fmtN(pick(tons), digits) : ""}</td>`);
       });
-      if (showExt) cells.push(`<td>${fmtN(pick(result.extTons), digits)}</td>`);
-      cells.push(`<td>${fmtN(pick(result.totalSteam), digits)}</td>`);
-      cells.push(`<td>${result.shortageSum > 0.5 ? fmtN(pick(result.shortageSum), digits) : ""}</td>`);
-      return `<tr class="summary-row">${cells.join("")}</tr>`;
+      if (showExt) cells.push(`<td>${cmp ? "" : fmtN(pick(result.extTons), digits)}</td>`);
+      if (cmp) cells.push(compareCell(pick(sumOf(cmpDays, (x) => x.total)), pick(sumOf(cmpDays, (x) => x.plan.total)), "mp-strong", `합계 ${label}`, digits));
+      else cells.push(`<td>${fmtN(pick(result.totalSteam), digits)}</td>`);
+      cells.push(`<td>${!cmp && result.shortageSum > 0.5 ? fmtN(pick(result.shortageSum), digits) : ""}</td>`);
+      return `<tr class="summary-row${cmp ? " mp-cmp-summary" : ""}">${cells.join("")}</tr>`;
     };
-    body.push(summary("합계", (v) => v, 0), summary("일 평균 (T/D)", (v) => v / dim, 0), summary("시간 평균 (T/H)", (v) => v / dim / 24, 1));
+    const avgDays = cmpDays.length > 0 ? cmpDays.length : dim;
+    body.push(summary("합계", (v) => v, 0), summary("일 평균 (T/D)", (v) => v / avgDays, 0), summary("시간 평균 (T/H)", (v) => v / avgDays / 24, 1));
 
     $("mpDayTable").innerHTML = `<thead><tr>${head1.join("")}</tr><tr>${head2.join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
-    // 머리글 틀고정: 둘째 줄을 첫 줄 높이만큼 내려 붙인다
-    const firstRow = $("mpDayTable").tHead.rows[0];
-    const subHead = firstRow.querySelector("th:not([rowspan])");
-    if (subHead) $("mpDayTable").style.setProperty("--mp-head1", subHead.getBoundingClientRect().height + "px");
+    fixDayHead();
   }
 
   /** 비교 칸 — 실적 / 계획 을 작게, 차이(실적 − 계획)를 빨강(많음)·초록(적음)으로 */
-  function compareCell(actual, plan, extraClass, label) {
+  function compareCell(actual, plan, extraClass, label, digits = 0) {
     const a = actual || 0;
     const p = plan || 0;
     const gap = a - p;
-    const tone = Math.abs(gap) < 0.5 ? "same" : gap > 0 ? "over" : "under";
-    const gapText = tone === "same" ? "0" : (gap > 0 ? "+" : "−") + fmt0(Math.abs(gap));
-    return `<td class="computed mp-num mp-cmp mp-cmp-${tone}${extraClass ? " " + extraClass : ""}" title="${esc(label)} — 실적 ${fmt0(a)} / 계획 ${fmt0(p)} / 차이 ${gapText}">`
-      + `<span class="mp-cmp-vals"><span class="mp-cmp-a">${fmt0(a)}</span><span class="mp-cmp-p">${fmt0(p)}</span></span>`
+    const f = (v) => fmtN(v, digits);
+    const tone = Math.abs(gap) < (digits > 0 ? 0.05 : 0.5) ? "same" : gap > 0 ? "over" : "under";
+    const gapText = tone === "same" ? "0" : (gap > 0 ? "+" : "−") + f(Math.abs(gap));
+    return `<td class="computed mp-num mp-cmp mp-cmp-${tone}${extraClass ? " " + extraClass : ""}" title="${esc(label)} — 실적 ${f(a)} / 계획 ${f(p)} / 차이 ${gapText}">`
+      + `<span class="mp-cmp-vals"><span class="mp-cmp-a">${f(a)}</span><span class="mp-cmp-p">${f(p)}</span></span>`
       + `<span class="mp-cmp-gap">${gapText}</span></td>`;
   }
 
@@ -648,24 +652,33 @@
         <td class="computed mp-num">${b.tons > 0.05 ? fmt0(b.tons) : ""}</td>
         <td class="computed mp-num">${b.billTons > 0.05 ? fmt0(b.billTons) : ""}</td>
         <td class="computed mp-num">${money(b.steamCost)}</td>
-        <td class="computed mp-num${b.idleHours > 0 ? " mp-cell-idle" : ""}">${b.idleFee && b.idleHours > 0 ? fmt0(b.idleHours) : ""}</td>
+        <td class="computed mp-num${b.idleHours > 0 ? " mp-cell-idle" : ""}"${b.idleFee ? "" : ' title="고정비 없음"'}>${b.idleHours > 0 ? fmt0(b.idleHours) : ""}</td>
         <td class="computed mp-num">${b.idleFee ? money(b.idleCost) : ""}</td>
         <td class="computed mp-num">${b.extraCost > 0 ? fmt0(b.extraCost) : ""}</td>
         <td class="computed mp-num mp-strong">${b.cost === null ? "단가 없음" : (b.cost > 0 ? fmtN(b.cost / 1e6, 1) : "")}</td>
-        <td class="computed mp-num">${b.costPerTon ? fmt0(b.costPerTon) : ""}</td>
-        <td class="computed mp-left mp-note">${esc(b.notes.join(" · "))}</td>
+        <td class="computed mp-num"${b.notes.length ? ` title="${esc(b.notes.join(" · "))}"` : ""}>${b.costPerTon ? fmt0(b.costPerTon) : ""}</td>
       </tr>`;
     });
     const sum = (pick) => result.boilers.reduce((s, b) => s + (pick(b) || 0), 0);
     rows.push(`<tr class="summary-row"><th>합계</th>
       <td>${fmt0(sum((b) => b.tons) + result.extTons)}</td><td></td><td>${fmt0(sum((b) => b.steamCost))}</td>
-      <td>${blankZero(sum((b) => (b.idleFee ? b.idleHours : 0)))}</td><td>${blankZero(sum((b) => b.idleCost))}</td>
+      <td>${blankZero(sum((b) => b.idleHours))}</td><td>${blankZero(sum((b) => b.idleCost))}</td>
       <td>${blankZero(sum((b) => b.extraCost))}</td>
-      <td>${fmtN(result.costTotal / 1e6, 1)}</td><td>${result.costPerTon ? fmt0(result.costPerTon) : ""}</td>
-      <td class="mp-left">${result.costKnown ? "" : "단가가 없는 항목은 합계에서 빠졌습니다"}</td></tr>`);
+      <td${result.costKnown ? "" : ' title="단가가 없는 항목은 합계에서 빠졌습니다"'}>${fmtN(result.costTotal / 1e6, 1)}</td><td>${result.costPerTon ? fmt0(result.costPerTon) : ""}</td></tr>`);
+    // 버너 LNG(공정 LNG) — 스팀 비용과 따로 계산해 아래에 붙인다
+    const bn = result.burner;
+    if (bn.target !== null || bn.totalM3 > 0.5) {
+      const detail = `LNG 사용량 ${fmt0(bn.totalM3)} N㎥${bn.unitPrice === null ? "" : ` × ${fmtN(bn.unitPrice, 2)} 원/N㎥`}`
+        + (bn.actualDays > 0 ? ` (실적 ${bn.actualDays}일 ${fmt0(bn.actualM3)} N㎥ 포함)` : "");
+      rows.push(`<tr><th class="mp-left">버너 LNG (공정)</th>
+        <td colspan="6" class="computed mp-left mp-muted">${esc(detail)}</td>
+        <td class="computed mp-num mp-strong">${bn.cost === null ? "단가 없음" : fmtN(bn.cost / 1e6, 1)}</td><td class="computed"></td></tr>`);
+      rows.push(`<tr class="summary-row"><th>연료비 합계</th><td colspan="6" class="mp-cost-note">스팀 + 버너 LNG</td>
+        <td${result.costKnown && bn.cost !== null ? "" : ' title="단가가 없는 항목은 합계에서 빠졌습니다"'}>${fmtN(result.fuelCostTotal / 1e6, 1)}</td><td></td></tr>`);
+    }
     $("mpCostTable").innerHTML = `<thead><tr>
-      <th>보일러</th><th>스팀량(톤)</th><th>정산량(톤)</th><th>스팀비(원)</th><th>우리 사정<br>운휴(시간)</th><th>운휴 고정비(원)</th>
-      <th>설비개선비(원)</th><th>합계(백만원)</th><th>톤당(원/톤)</th><th>비고</th>
+      <th>보일러</th><th>스팀량(톤)</th><th>정산량(톤)</th><th>스팀비(원)</th><th>자체<br>운휴(시간)</th><th>운휴 고정비(원)</th>
+      <th>설비개선비(원)</th><th>합계(백만원)</th><th>톤당(원/톤)</th>
     </tr></thead><tbody>${rows.join("")}</tbody>`;
     function money(v) {
       if (v === null) return "단가 없음";
@@ -681,14 +694,14 @@
     if (!current) return;
     const { year, yd, prev } = current;
     $("mpMonthlyTitle").textContent = `${year}년 월별 요약`;
-    const totals = { paper: 0, tissue: 0, demand: 0, waste: 0, combo: 0, fluid: 0, lng: 0, ext: 0, total: 0, cWaste: 0, cCombo: 0, cFluid: 0, cLng: 0, cost: 0 };
+    const totals = { paper: 0, tissue: 0, demand: 0, waste: 0, combo: 0, fluid: 0, lng: 0, ext: 0, total: 0, cWaste: 0, cCombo: 0, cFluid: 0, cLng: 0, cost: 0, burnerM3: 0, burnerCost: 0, fuel: 0 };
     const rows = [];
     for (let month = 1; month <= 12; month += 1) {
       const { result } = compute(year, month, yd, prev);
       const actualDays = result.days.filter((x) => x.isActual).length;
       const hasPlan = result.demandTarget !== null;
       if (!hasPlan && !actualDays) {
-        rows.push(`<tr class="mp-row-off mp-month-row" data-month="${month}"><th>${month}월</th><td class="mp-kind">—</td>${"<td></td>".repeat(17)}</tr>`);
+        rows.push(`<tr class="mp-row-off mp-month-row" data-month="${month}"><th>${month}월</th><td class="mp-kind">—</td>${"<td></td>".repeat(20)}</tr>`);
         continue;
       }
       const kind = !hasPlan ? "실적" : actualDays === 0 ? "계획" : actualDays >= result.daysInMonth ? "실적" : `실적 ${result.actualUntilDay}일 + 계획`;
@@ -706,6 +719,9 @@
       totals.lng += result.lngTons; totals.ext += result.extTons; totals.total += result.totalSteam;
       totals.cWaste += cWaste; totals.cCombo += byCode.COMBO.cost || 0; totals.cFluid += byCode.FLUID.cost || 0;
       totals.cLng += cLng; totals.cost += result.costTotal;
+      const bn = result.burner;
+      const hasBurner = bn.target !== null || bn.totalM3 > 0.5;
+      totals.burnerM3 += bn.totalM3; totals.burnerCost += bn.cost || 0; totals.fuel += result.fuelCostTotal;
       const share = result.totalSteam > 0 ? (result.lngTons / result.totalSteam) * 100 : 0;
       rows.push(`<tr class="mp-month-row${month === current.month ? " is-current" : ""}" data-month="${month}">
         <th>${month}월</th><td class="mp-kind">${esc(kind)}</td>
@@ -722,6 +738,9 @@
         <td class="computed mp-num">${fmtN((byCode.FLUID.cost || 0) / 1e6, 1)}</td><td class="computed mp-num">${fmtN(cLng / 1e6, 1)}</td>
         <td class="computed mp-num mp-strong">${fmtN(result.costTotal / 1e6, 1)}</td>
         <td class="computed mp-num">${result.costPerTon ? fmt0(result.costPerTon) : ""}</td>
+        <td class="computed mp-num">${hasBurner ? fmt0(bn.totalM3) : ""}</td>
+        <td class="computed mp-num">${!hasBurner ? "" : bn.cost === null ? "단가 없음" : fmtN(bn.cost / 1e6, 1)}</td>
+        <td class="computed mp-num mp-strong">${fmtN(result.fuelCostTotal / 1e6, 1)}</td>
       </tr>`);
     }
     const share = totals.total > 0 ? (totals.lng / totals.total) * 100 : 0;
@@ -731,13 +750,16 @@
       <td>${totals.ext > 0.5 ? fmt0(totals.ext) : ""}</td><td>${fmt0(totals.total)}</td><td></td><td>${share.toFixed(1)}%</td>
       <td>${fmtN(totals.cWaste / 1e6, 1)}</td><td>${fmtN(totals.cCombo / 1e6, 1)}</td><td>${fmtN(totals.cFluid / 1e6, 1)}</td>
       <td>${fmtN(totals.cLng / 1e6, 1)}</td><td>${fmtN(totals.cost / 1e6, 1)}</td>
-      <td>${totals.total > 0 ? fmt0(totals.cost / totals.total) : ""}</td></tr>`);
+      <td>${totals.total > 0 ? fmt0(totals.cost / totals.total) : ""}</td>
+      <td>${totals.burnerM3 > 0.5 ? fmt0(totals.burnerM3) : ""}</td><td>${totals.burnerM3 > 0.5 ? fmtN(totals.burnerCost / 1e6, 1) : ""}</td>
+      <td>${fmtN(totals.fuel / 1e6, 1)}</td></tr>`);
     $("mpMonthlyTable").innerHTML = `<thead>
       <tr><th rowspan="2">월</th><th rowspan="2">구분</th><th colspan="2">생산량(톤)</th><th rowspan="2">필요 스팀량<br>(톤)</th>
         <th colspan="6">보일러별 스팀량(톤)</th><th rowspan="2">필요 대비<br>(톤)</th><th rowspan="2">LNG<br>비중</th>
-        <th colspan="5">예상 비용(백만원)</th><th rowspan="2">톤당<br>(원/톤)</th></tr>
+        <th colspan="5">예상 스팀 비용(백만원)</th><th rowspan="2">톤당<br>(원/톤)</th>
+        <th colspan="2">버너 LNG</th><th rowspan="2">연료비 합계<br>(백만원)</th></tr>
       <tr><th>제지</th><th>화장지</th><th>폐합성</th><th>복합</th><th>유동상</th><th>LNG</th><th>외부</th><th>합계</th>
-        <th>폐합성</th><th>복합</th><th>유동상</th><th>LNG</th><th>합계</th></tr>
+        <th>폐합성</th><th>복합</th><th>유동상</th><th>LNG</th><th>합계</th><th>사용량(N㎥)</th><th>비용(백만원)</th></tr>
     </thead><tbody>${rows.join("")}</tbody>`;
   }
 
@@ -747,6 +769,22 @@
       compareMode = !compareMode;
       $("mpCompare").setAttribute("aria-pressed", String(compareMode));
       $("mpCompareLegend").hidden = !compareMode;
+      renderDays();
+    });
+    $("mpPlanEdit").addEventListener("click", () => {
+      planEditMode = !planEditMode;
+      $("mpPlanEdit").setAttribute("aria-pressed", String(planEditMode));
+      renderDays();
+    });
+    $("mpLngView").addEventListener("click", () => {
+      lngView = !lngView;
+      $("mpLngView").setAttribute("aria-pressed", String(lngView));
+      // LNG 보기에서는 보일러 칸이 없다 — 보일러용 버튼·범례를 잠근다 (끄면 고른 상태 그대로 돌아온다)
+      $("mpCompare").disabled = lngView;
+      $("mpPlanEdit").disabled = lngView;
+      $("mpCompareLegend").hidden = lngView || !compareMode;
+      $("mpDayLegendSteam").hidden = lngView;
+      $("mpDayLegendLng").hidden = !lngView;
       renderDays();
     });
     document.querySelectorAll("[data-mp-tab]").forEach((button) => {
@@ -774,41 +812,129 @@
           saveBoiler(data.code, "useYn", checked ? "Y" : "N");
         } else if (kind === "setting") {
           saveMonthSetting(data.field, Api.num(value));
+        } else if (kind === "day-plan") {
+          const tons = Api.num(value);
+          saveDay(Number(data.day), data.field, tons === null ? null : Math.max(0, tons), null);
         } else if (kind === "day") {
           const hours = Api.num(value);
-          saveDay(Number(data.day), data.field, hours === null || hours <= 0 ? null : Math.min(24, hours), null);
+          saveDay(Number(data.day), data.field, hours === null || hours <= 0 ? offValue(Number(data.day), data.field) : Math.min(24, hours), null);
         } else if (id === "mpActualUntil") {
           saveMonthSetting("actualUntilDay", value === "" ? null : Number(value));
         }
       }, 0);
     });
-    // 운휴 칸: 누르면 24시간 ↔ 해제. 눌러서 24 가 된 칸은 글자가 선택돼 있어 숫자를 치면 그 시간으로 바뀐다.
-    $("mpDayTable").addEventListener("mousedown", (event) => {
-      // 보일러 T/D 칸: 누르면 우리 사정 운휴 24시간
-      const pick = event.target instanceof Element ? event.target.closest(".mp-idle-pick") : null;
-      if (pick) {
-        event.preventDefault();
-        const active = document.activeElement;
-        if (active instanceof HTMLInputElement && active.classList.contains("mp-hours")) active.blur();
-        const day = Number(pick.dataset.day);
-        saveDay(day, pick.dataset.field, 24, `${day}-${pick.dataset.field}`);
+    // 운휴·정비 칸: 누르면 24시간 ↔ 해제, 같은 열을 위아래로 끌면 여러 날을 한 번에.
+    //   정비 열을 끌면 보일러 정비, 보일러 T/D 열을 끌면 자체 운휴, 설비 열을 끌면 설비 운휴.
+    //   처음 누른 칸이 이미 들어가 있으면 끈 칸 전부 해제.
+    //   한 칸만 누르고 놓으면 지금처럼 24시간이 되고 글자가 선택돼 숫자를 치면 그 시간으로 바뀐다.
+    let drag = null;
+    const dayTable = $("mpDayTable");
+    const dragTarget = (target) => {
+      if (!(target instanceof Element)) return null;
+      const pick = target.closest(".mp-idle-pick");
+      if (pick) return { td: pick, day: Number(pick.dataset.day), field: pick.dataset.field };
+      const cell = target.closest(".mp-hours-cell");
+      const el = cell ? cell.querySelector(".mp-hours") : null;
+      return el ? { td: cell, day: Number(el.dataset.day), field: el.dataset.field, focusKey: el.dataset.focusKey } : null;
+    };
+    const cellOf = (day, field) => {
+      const el = dayTable.querySelector(`[data-day="${day}"][data-field="${field}"]`);
+      return el ? el.closest("td") : null;
+    };
+    const paintDrag = () => {
+      dayTable.querySelectorAll(".mp-drag-sel").forEach((td) => td.classList.remove("mp-drag-sel", "mp-drag-off"));
+      if (!drag) return;
+      const lo = Math.min(drag.from, drag.to);
+      const hi = Math.max(drag.from, drag.to);
+      for (let d = lo; d <= hi; d += 1) {
+        const td = cellOf(d, drag.field);
+        if (td) td.classList.add("mp-drag-sel", ...(drag.on ? [] : ["mp-drag-off"]));
+      }
+    };
+    dayTable.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) return;
+      const t = dragTarget(event.target);
+      if (!t) return;
+      event.preventDefault();
+      // 두 번째 누름 = 더블클릭: 운휴로 바꾸지 않고 그 칸의 수치를 직접 고친다
+      if (event.detail >= 2 && BOILER_IDLE_FIELDS.has(t.field)) {
+        if (pendingClick) { clearTimeout(pendingClick.timer); pendingClick = null; }
+        // 첫 누름이 이미 운휴로 바꿨으면(느린 더블클릭) 되돌린다
+        if (lastToggle && lastToggle.day === t.day && lastToggle.field === t.field && Date.now() - lastToggle.at < 800) {
+          const undo = lastToggle;
+          lastToggle = null;
+          saveDay(undo.day, undo.field, undo.before, null);
+          setTimeout(() => editCell(t.day, t.field), 0);
+          return;
+        }
+        editCell(t.day, t.field, t.td);
         return;
       }
-      const cell = event.target instanceof Element ? event.target.closest(".mp-hours-cell") : null;
-      if (!cell) return;
-      const el = cell.querySelector(".mp-hours");
-      if (!el) return;
-      event.preventDefault();
-      const day = Number(el.dataset.day);
-      const field = el.dataset.field;
-      const focusKey = el.dataset.focusKey;
       // 다른 칸에 치던 시간이 있으면 먼저 저장한다 (표를 다시 그리면 치던 값이 사라지므로).
       const active = document.activeElement;
-      if (active instanceof HTMLInputElement && active.classList.contains("mp-hours") && active !== el) active.blur();
-      const saved = num(((current.yd.days.get(iso(current.year, current.month, day)) || {})[field]));
-      const on = saved !== null && saved > 0;
-      saveDay(day, field, on ? null : 24, on ? null : focusKey);
+      if (active instanceof HTMLInputElement && active.classList.contains("mp-hours")) active.blur();
+      drag = { field: t.field, from: t.day, to: t.day, on: !isOn(t.day, t.field), focusKey: t.focusKey || `${t.day}-${t.field}` };
+      paintDrag();
     });
+    dayTable.addEventListener("mouseover", (event) => {
+      if (!drag) return;
+      const t = dragTarget(event.target);
+      if (!t || t.field !== drag.field || t.day === drag.to) return;
+      drag.to = t.day;
+      paintDrag();
+    });
+    document.addEventListener("mouseup", () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      paintDrag();
+      const lo = Math.min(d.from, d.to);
+      const hi = Math.max(d.from, d.to);
+      if (lo === hi) {
+        const toggle = () => {
+          lastToggle = { day: lo, field: d.field, before: num(((current.yd.days.get(iso(current.year, current.month, lo)) || {})[d.field])), at: Date.now() };
+          saveDay(lo, d.field, d.on ? 24 : offValue(lo, d.field), d.on ? `${lo}-${d.field}` : null);
+        };
+        // 보일러 칸은 더블클릭(스팀량 직접 입력)과 가리려고 잠깐 기다렸다가 운휴로 바꾼다
+        if (BOILER_IDLE_FIELDS.has(d.field)) pendingClick = { day: lo, field: d.field, timer: setTimeout(() => { pendingClick = null; toggle(); }, CLICK_WAIT) };
+        else toggle();
+        return;
+      }
+      const updates = [];
+      for (let day = lo; day <= hi; day += 1) {
+        if (cellOf(day, d.field)) updates.push({ day, field: d.field, hours: d.on ? 24 : offValue(day, d.field) });
+      }
+      saveDays(updates);
+    });
+    // 더블클릭 (필요 스팀량 칸 — 누르기 동작이 없는 칸)
+    dayTable.addEventListener("dblclick", (event) => {
+      const td = event.target instanceof Element ? event.target.closest("td.mp-edit-pick") : null;
+      if (td && !td.classList.contains("mp-idle-pick")) openEditor(td);
+    });
+    // Enter: 고를 수 있는 칸에서 수치 입력을 연다
+    dayTable.addEventListener("keydown", (event) => {
+      const td = event.target;
+      if (event.key !== "Enter" || !(td instanceof HTMLTableCellElement) || !td.dataset.edit) return;
+      event.preventDefault();
+      openEditor(td);
+    });
+    // 입력을 마치면(Enter · 다른 곳 누름) 저장, Esc 는 취소
+    dayTable.addEventListener("focusout", (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLInputElement) || !el.classList.contains("mp-inline-edit")) return;
+      const key = `${el.dataset.day}-${el.dataset.field}`;   // 저장 뒤 그 칸으로 포커스를 돌려 Enter 로 이어 고칠 수 있게
+      const back = el.dataset.leave === "Y" ? key : null;
+      if (el.dataset.cancel === "Y" || el.value.trim() === el.dataset.orig) { refresh(back); return; }
+      const tons = Api.num(el.value);
+      saveDay(Number(el.dataset.day), el.dataset.field, tons === null ? null : Math.max(0, tons), back);
+    });
+    dayTable.addEventListener("keydown", (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLInputElement) || !el.classList.contains("mp-inline-edit")) return;
+      if (event.key === "Enter") { event.preventDefault(); el.dataset.leave = "Y"; el.blur(); }
+      if (event.key === "Escape") { event.preventDefault(); el.dataset.leave = "Y"; el.dataset.cancel = "Y"; el.blur(); }
+    });
+    if (window.ResizeObserver) new ResizeObserver(fitDayWrap).observe($("mpDayTable").parentElement);
     $("mpDayTable").addEventListener("keydown", (event) => {
       const el = event.target;
       if (!(el instanceof HTMLInputElement) || !el.classList.contains("mp-hours")) return;
@@ -816,11 +942,12 @@
       if (event.key === " ") {
         event.preventDefault();
         const on = (Api.num(el.value) || 0) > 0;
-        saveDay(Number(el.dataset.day), el.dataset.field, on ? null : 24, el.dataset.focusKey);
+        saveDay(Number(el.dataset.day), el.dataset.field, on ? offValue(Number(el.dataset.day), el.dataset.field) : 24, el.dataset.focusKey);
       }
     });
     $("mpDaily").addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.classList.contains("mp-input")) event.target.blur();
+      if (event.key === "Enter" && event.target instanceof HTMLInputElement
+        && (event.target.classList.contains("mp-input") || event.target.classList.contains("mp-plan-input"))) event.target.blur();
     });
     $("mpMonthlyTable").addEventListener("click", (event) => {
       const row = event.target instanceof Element ? event.target.closest(".mp-month-row") : null;
@@ -854,7 +981,7 @@
       if (!response.ok) throw new Error((await window.ExcelUploadErrors?.message(response)) || "생산계획 엑셀을 올리지 못했습니다.");
       const json = await response.json();
       const data = json && json.data ? json.data : {};
-      yearCache.clear();
+      Data.clearCache();
       await reload();
       const months = (data.months || []).join(", ");
       showMessage(`'${data.sheetName || ""}' 시트에서 ${(data.months || []).length}개 달(${months})의 생산계획을 읽었습니다. 새로 ${data.inserted || 0}건, 바꿈 ${data.updated || 0}건.`, "ok");
@@ -911,8 +1038,7 @@
     const month = Number(monthSelect.value);
     try { localStorage.setItem(PERIOD_KEY, JSON.stringify({ year: yearSelect.value, month: monthSelect.value })); } catch (e) { /* 저장 못 해도 화면은 쓴다 */ }
     try {
-      const [yd, prev, older] = await Promise.all([loadYear(year), loadYear(year - 1), loadUnits(year - 2)]);
-      prev.olderUnits = older;   // 전년 원단위가 없는 달은 2년 전 같은 달을 쓴다
+      const { yd, prev } = await Data.load(year);
       current = { year, month, yd, prev };
       const failed = yd.failed.concat(prev.failed);
       showMessage(failed.length ? `일부 자료를 불러오지 못했습니다 (${failed.length}건). 해당 값은 빈 값으로 계산했습니다.` : "", failed.length ? "error" : "");
