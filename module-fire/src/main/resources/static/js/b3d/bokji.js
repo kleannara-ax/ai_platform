@@ -11,7 +11,7 @@
  *   - 주 계단실은 남동쪽 (X 32.9~38, Z 15.3~21), 지하~옥상을 U자로 잇는다. 지하 동쪽 바깥 계단은 지상으로 나간다.
  * ========================================================================= */
 import * as THREE from 'three';
-import { R } from './kit.js?v=20261217c';
+import { R } from './kit.js?v=20261218f';
 
 const PI = Math.PI;
 const pl = (pts) => (v) => { let i = 0; while (i < pts.length - 2 && v > pts[i + 1][0]) i++; const [a, A] = pts[i], [c, C] = pts[i + 1]; return A + ((v - a) / (c - a)) * (C - A); };   // 기준점 사이를 곧게 잇는 변환 (양 끝 밖은 끝 구간 기울기)
@@ -28,7 +28,7 @@ const GY = -0.45;                               // 바깥 땅 높이 — 1층 �
 const BR = [13.1, 15.3];                        // 지하 바깥 계단 끝 위를 건너는 구름다리 (1층 동쪽 문 ↔ 동쪽 마당) Z 범위
 const SE = 23.9;                                // 1~2층 바깥 계단(남쪽) 바깥 난간벽 — 계단 폭 2.6 m
 const ZN = 17.0, ZS = 19.6, ZL = 20.9;          // 계단: 층 참 끝 · 중간 참 시작 · 중간 참 끝
-const FA = [33.05, 35.3], FB = [35.6, 37.85];   // 서쪽(오르는 첫 줄) · 동쪽(되돌아 오르는 줄)
+const FA = [32.985, 35.3], FB = [35.6, 37.85];   // 서쪽(오르는 첫 줄) · 동쪽(되돌아 오르는 줄)
 const F0 = [[0.45, 1.65], [9.3, 1.65], [9.3, 0.45], [38, 0.45], [38, 21], [32.9, 21], [32.9, 19.2], [24.6, 19.2], [24.6, 21], [2.3, 21], [2.3, 13.5], [0.45, 13.5]];   // 1층 바깥 테두리
 const F1 = [[0.45, 1.65], [9.3, 1.65], [9.3, 0.45], [38, 0.45], [38, 13.5], [XE, 13.5], [XE, 15.3], [38, 15.3], [38, 21], [32.9, 21], [32.9, 19.2], [24.6, 19.2], [24.6, 21], [2.3, 21], [2.3, 13.5], [0.45, 13.5]];
 const SL = [[32.9, 13.5], [XE, 13.5], [XE, 15.3], [38, 15.3], [38, ZN], [32.9, ZN]];   // 2·3층 계단 앞 (복도 끝 + 계단실 앞)
@@ -242,10 +242,14 @@ function relief(b, x, out, z, y0, rows, cols = 3) {
 
 // ───────────────────────── 주 계단 ─────────────────────────
 /** 지금 층에서 한 층 위로 오르는 U자 계단 (서쪽 줄로 남쪽을 향해 오르고, 중간 참에서 돌아 동쪽 줄로 북쪽을 향해 오른다) */
-function mainStair(b) {
+/**
+ * 안쪽 계단 한 층 치 (층 바닥 → 중간 참 → 위층). 밑면은 흰 칠, 벽 쪽에는 계단을 따라 오르는 검은 걸레받이 (3층 계단 · 옥상 계단 사진).
+ * outerWest: 서쪽 벽 남쪽 토막(코드 Z 19.2~21)이 두꺼운 바깥벽인 층(1~3층). 지하는 얇은 벽 한 장이다.
+ */
+function mainStair(b, outerWest = true) {
   b.flight({ x0: FA[0], x1: FA[1], z0: ZN, z1: ZS, ya: 0, yb: 2, n: 12, rails: [FA[1] + 0.06] });
-  b.box('stair', 33.0, 1.8, ZS, 37.85, 2.0, ZL);
-  b.floor(null, R(33.0, ZS, 37.85, ZL), 2.0, { thick: 0.2 });
+  b.box('wall', FA[0], 1.76, ZS, 37.85, 1.97, ZL).box('stair', FA[0], 1.97, ZS, 37.85, 2.0, ZL);
+  b.floor(null, R(FA[0], ZS, 37.85, ZL), 2.0, { thick: 0.24 });
   b.flight({ x0: FB[0], x1: FB[1], z0: ZS, z1: ZN, ya: 2, yb: 4, n: 12, rails: [FB[0] - 0.06] });
   b.collide(35.45, ZN, 35.45, ZS, 0, 5.0, 0.12);
   b.beam('steel', FA[1] + 0.06, 2.95, ZS, FB[0] - 0.06, 2.95, ZS, 0.05);
@@ -253,6 +257,15 @@ function mainStair(b) {
   b.beam('steel', FA[0] + 0.07, 0.95, ZN, FA[0] + 0.07, 2.95, ZS, 0.04);
   b.beam('steel', FB[1] - 0.07, 2.95, ZS, FB[1] - 0.07, 4.95, ZN, 0.04);
   b.beam('steel', 33.07, 2.95, ZL - 0.07, 37.8, 2.95, ZL - 0.07, 0.04);
+  // 걸레받이: 벽 면에 붙여 계단 기울기대로 (실제 좌표 — 벽 두께는 늘어나지 않는다)
+  b.raw(() => {
+    const xw = X(32.9) + 0.08, xo = outerWest ? X(32.9) + 0.15 : xw, xe = X(38) - 0.15, zn = Z(ZN), zm = Z(ZS), zc = Z(19.2), zs = Z(21) - 0.15, H = 2 / 12 + 0.11;
+    const up = (x, za, zb, ya, yb) => b.slopeWall('base', x, za, x, zb, ya - 0.02, ya + H, yb + H, 0.024, yb - 0.02);
+    const yc = (2 * (zc - zn)) / (zm - zn);
+    up(xw, zn, zc, 0, yc); up(xo, zc, zm, yc, 2);                    // 서쪽 벽 — 오르는 첫 줄
+    up(xe, zm, zn, 2, 4);                                            // 동쪽 벽 — 되돌아 오르는 줄
+    b.box('base', xo, 2.0, zm, xo + 0.012, 2.1, zs).box('base', xo, 2.0, zs - 0.012, xe, 2.1, zs).box('base', xe - 0.012, 2.0, zm, xe, 2.1, zs);   // 중간 참 둘레
+  });
 }
 /** 계단실 동쪽 벽의 층층이 이어진 세로 창 (중간 참 옆) */
 const tower = (sill, top) => ({ a: 19.95, b: 20.75, sill, top, fill: 'glass', cols: 2, bars: [0.45, 1.5, 2.6, 3.1].filter((y) => y > sill + 0.2 && y < top - 0.2), block: true });
@@ -298,8 +311,9 @@ function levelB1(b) {
     b.box('wallDark', 32.79, 0.1, d + 0.48, 32.82, 3.0, Z(20.95)).box('wallDark', 32.79, 0.1, Z(15.3), 32.82, 3.0, L - 0.05);
   }, true);
   b.wallX(15.3, 32.9, XE, { h: 4 }).wallX(15.3, XE, 38, { out: -1, h: 4 });
-  b.wallX(ZN, 35.45, 38, { open: [{ a: 36.4, b: 37.2 }] }).wallZ(35.45, ZN, ZS, { t: 0.1 }).wallX(ZS, 35.45, 38, { h: 1.8 });
-  mainStair(b);
+  b.wallX(ZN, 35.45, 38, { h: 3.72, open: [{ a: 36.4, b: 37.2 }] }).wallX(ZS, 35.45, 38, { h: 1.78 });
+  b.slopeWall('wall', 35.45, ZN, 35.45, ZS, 0, 3.78, 1.8, 0.1).box('base', 35.39, 0, ZN, 35.4, 0.1, ZS);   // 두 줄 사이 벽: 동쪽 줄 밑면을 따라 낮아진다
+  mainStair(b, false);
   // 계단실 안 — 고무판 바닥 · 분전반 · 배관 (식당 내부 입구 사진)
   b.poly('terrazzo', R(33.0, 15.4, 37.85, 20.9), 0.003).poly('rubber', R(33.0, 15.4, 35.2, 16.75), 0.007);
   b.near(15.3, () => {
@@ -363,7 +377,7 @@ function westYard(b) {
 // ───────────────────────── 1층 ─────────────────────────
 function level1(b) {
   b.setLevel('1F', 0); b.H = 3.7;
-  const stairHole = R(33.0, ZN, 37.9, 20.95), pit = [[9.58, ZO + 0.08], [XO - 0.08, ZO + 0.08], [XO - 0.08, PE], [38.1, PE], [38.1, 0.35], [9.58, 0.35]];   // pit = 지하 실외 통로 + 바깥 계단 (위가 뚫린 곳)
+  const stairHole = R(32.95, ZN, 37.9, 20.95), pit = [[9.58, ZO + 0.08], [XO - 0.08, ZO + 0.08], [XO - 0.08, PE], [38.1, PE], [38.1, 0.35], [9.58, 0.35]];   // pit = 지하 실외 통로 + 바깥 계단 (위가 뚫린 곳)
   // 땅 (건물 밖도 걸을 수 있다)
   const gy = GY - 0.02, rail = { glass: false, y0: GY };
   b.floor('asphalt', R(-120, -60, 130, 100), GY - 0.03, { holes: [pit, F0], walk: false });
@@ -373,11 +387,11 @@ function level1(b) {
   b.poly('grass', R(-6, 31, 46, 34), gy).poly('grass', R(-8, -6, 46, ZO - 0.08), gy);
   b.railing('z', XO - 0.02, ZO, BR[0] - 0.15, rail).railing('z', XO - 0.02, BR[1] + 0.15, PE, rail).railing('x', ZO, 9.5, XO - 0.02, rail).railing('z', 9.5, ZO, 0.3, rail);
   // 건물 아랫도리 (화강석 기단)
-  for (const [x0, z0, x1, z1] of [[0.26, 1.46, 0.6, 13.69], [0.26, 1.46, 9.3, 1.8], [9.11, 0.26, 9.45, 1.8], [0.26, 13.35, 2.3, 13.69], [2.11, 13.5, 2.45, 21.19], [2.11, 20.85, 24.79, 21.19], [24.45, 19.2, 24.79, 21.19], [32.71, 19.2, 33.05, 21.19], [37.85, 15.2, 38.19, 21.19], [32.71, 20.85, 38.19, 21.19]]) b.box('granite', x0, GY, z0, x1, -0.002, z1);
+  for (const [x0, z0, x1, z1] of [[0.26, 1.46, 0.6, 13.69], [0.26, 1.46, 9.3, 1.8], [9.11, 0.26, 9.45, 1.8], [0.26, 13.35, 2.3, 13.69], [2.11, 13.5, 2.45, 21.19], [2.11, 20.85, 24.79, 21.19], [24.45, 19.2, 24.79, 21.19], [32.71, 19.2, 32.97, 21.19], [38.0, 15.2, 38.19, 21.19], [32.71, 21.0, 38.19, 21.19]]) b.box('granite', x0, GY, z0, x1, -0.002, z1);
   b.box('granite', 32.72, 0, 21.0, 38.18, 0.55, 21.18).box('granite', 32.72, 0, 19.36, 32.9, 0.55, 21.0);
   // 남쪽 입구 — 화강석 단 + 계단 세 칸 (2층 가는 바깥 계단도 이 단에서 오른다) + 차양 + 게시판
   const step = (x0, z0, x1, z1, y) => { b.box('granite', x0, GY, z0, x1, y, z1); b.floor(null, R(x0, z0, x1, z1), y, { thick: 0.2 }); };
-  step(24.4, 19.36, 33.5, SE, 0); step(24.4, SE, 33.5, SE + 0.36, -0.15); step(24.4, SE + 0.36, 33.5, SE + 0.72, -0.3);
+  step(24.4, 19.36, 32.72, 21.0, 0); step(24.4, 21.0, 33.5, SE, 0); step(24.4, SE, 33.5, SE + 0.36, -0.15); step(24.4, SE + 0.36, 33.5, SE + 0.72, -0.3);
   b.floor(null, R(24.6, 19.1, 32.9, 19.4), 0);
   step(33.5, 21.19, 33.86, SE + 0.36, -0.15); step(33.86, 21.19, 34.22, SE + 0.72, -0.3); step(33.5, SE + 0.36, 33.86, SE + 0.72, -0.3);
   b.box('wallGray', 24.76, 2.8, 19.36, 32.74, 3.4, 21.3).box('dark', 24.76, 2.74, 19.36, 32.74, 2.8, 21.3);
@@ -418,13 +432,13 @@ function level1(b) {
   b.wallX(21, 16.2, 24.6, { out: 1, h: 8, open: [{ a: 18.4, b: 22.8, sill: 4.7, top: 6.9, fill: 'glass', cols: 3, rows: 2 }] });
   b.wallZ(24.6, 19.35, 21, { out: 1, h: 8 });
   b.box('brickWhite', 24.25, 0, 18.85, 24.95, 7.7, 19.55); b.collide(24.6, 19.2, 24.6, 19.2, 0, 7.7, 0.38);
-  b.wallZ(32.9, 19.2, 21, { out: -1, h: 4 });
-  b.wallX(21, 32.9, 38, { out: 1, h: 4, open: slit(false) });
+  b.wallZ(32.9, 19.2, 21, { out: -1, h: 4, base: false, under: true });
+  b.wallX(21, 32.9, 38, { out: 1, h: 4, base: false, under: true, open: slit(false) });
   // 동쪽: 매장 쪽은 통로 위로 튀어나온 짙은 유리 상자, 복도 끝 문은 안쪽, 계단실은 벽돌 + 세로 창
   b.wallZ(38, 0.45, 13.5, { out: 1, h: 4, outMat: 'facade', open: [W(1.4, 7.6, { cols: 6, sill: 0.95, top: 2.85, fill: 'tint' })] });
-  b.box('facade', 37.92, -0.7, 0.3, 38.06, 0, 13.5).box('facade', XW + 0.1, -0.7, 0.3, 38, 0, 0.39).box('wallGray', 37.8, 4.0, 0.3, 38.08, 4.12, 13.5);
+  b.box('facade', 37.92, -0.71, 0.3, 38.06, -0.004, 13.5).box('facade', XW + 0.1, -0.71, 0.3, 38, -0.004, 0.39).box('wallGray', 37.8, 4.0, 0.3, 38.08, 4.115, 13.5);
   b.wallX(13.5, XE, 38, { out: 1, h: 4 }).wallZ(XE, 13.5, 15.3, { out: 1, h: 4, open: [{ a: 13.75, b: 15.1, top: 2.3, door: 'glass2', swing: -1 }] });
-  b.wallZ(38, 15.3, 21, { out: 1, h: 4, open: [tower(1.1, 4)] });
+  b.wallZ(38, 15.3, ZN, { out: 1, h: 4 }).wallZ(38, ZN, 21, { out: 1, h: 4, base: false, open: [tower(1.1, 4)] });
   relief(b, 38.15, 1, 17.4, 0.3, 18);
   // 출입구 — 유리문(자동문) + 위쪽 검은 띠
   b.glassX(19.2, 24.95, 32.9, { h: 2.6, every: 1.33, frame: 'steel', band: [0.95, 0.22], open: [{ a: 26.3, b: 28.2, top: 2.4, door: 'slide' }, { a: 29.7, b: 31.6, top: 2.4, door: 'slide' }] });
@@ -437,7 +451,7 @@ function level1(b) {
   b.wallX(13.5, 2.3, 9.75, { open: [{ a: 3.45, b: 4.3, door: 'wood' }, { a: 6.6, b: 7.45, door: 'wood', hinge: 'b' }] });
   // 북쪽 회의실 · 사무실 (불투명 유리 앞면)
   b.glassX(3.0, 9.75, 28.9, { h: 3.2, every: 1.2, band: [0.0, 2.3], open: [{ a: 14.2, b: 15.2, top: 2.2, door: 'glass' }, { a: 20.7, b: 21.7, top: 2.2, door: 'glass' }, { a: 23.2, b: 24.2, top: 2.2, door: 'glass' }] });
-  b.wallX(3.0, 9.75, 28.9, { y0: 3.2, h: 0.5, base: false });
+  b.wallX(3.0, 9.75, 28.9, { y0: 3.21, h: 0.49, base: false });
   b.wallZ(15.9, 0.45, 3.0).wallZ(22.5, 0.45, 3.0);
   // E-mart24 · 매장
   b.wallZ(28.9, 0.45, 8.6, { open: [{ a: 5.4, b: 7.8, top: 2.4 }] });
@@ -445,10 +459,10 @@ function level1(b) {
   b.wallX(8.6, 28.9, 38);
   // 라운지 둘레 — 서쪽·남쪽은 유리 (로고 띠)
   b.glassZ(11.85, 3.0, 13.5, { h: 3.2, every: 1.5, band: [0.95, 0.25] });
-  b.wallZ(11.85, 3.0, 13.5, { y0: 3.2, h: 0.5, base: false });
+  b.wallZ(11.85, 3.0, 13.5, { y0: 3.21, h: 0.49, base: false });
   b.box('wallGray', 11.55, 0, 7.5, 12.15, 3.2, 8.5).box('wallGray', 11.55, 0, 2.9, 12.15, 3.2, 3.4);
   b.glassX(13.5, 11.85, 25.0, { h: 3.2, every: 1.5, band: [0.95, 0.25], open: [{ a: 13.7, b: 14.8, top: 2.3, door: 'glass' }] });
-  b.wallX(13.5, 11.85, 27.5, { y0: 3.2, h: 0.5, base: false });
+  b.wallX(13.5, 11.85, 27.5, { y0: 3.21, h: 0.49, base: false });
   b.box('wallGray', 24.9, 0, 13.3, 25.2, 3.2, 13.7).box('wallGray', 27.3, 0, 13.3, 27.6, 3.2, 13.7);
   b.wallX(13.5, 27.5, XE, { mat: 'wallGray' });
   // 화장실 · 서쪽 출입 홀
@@ -544,10 +558,10 @@ function level2(b) {
   b.wallX(15.9, 15.4, 16.2, { out: 1, h: 4, mat: 'brick' });
   b.wallZ(16.2, 15.9, 21, { out: -1, h: 4, mat: 'louver', base: false });
   b.wallZ(XM, 0.45, 13.5, { out: 1, h: 4, open: [W(1.2, 3.4, { sill: 1.6, top: 2.6, trim: true }), W(5.2, 8.0, { sill: 1.6, top: 2.6, trim: true }), W(9.4, 12.4, { sill: 1.6, top: 2.6, trim: true })] });
-  b.wallZ(XE, 13.5, 15.3, { out: 1, h: 4, open: [W(13.7, 15.1, { sill: 0.9, top: 2.9, cols: 4, bars: [1.35, 2.4] })] }).wallX(15.3, XE, 38, { out: -1, h: 4 }).wallZ(38, 15.3, 21, { out: 1, h: 4, open: [tower(0, 4)] });
+  b.wallZ(XE, 13.5, 15.3, { out: 1, h: 4, open: [W(13.7, 15.1, { sill: 0.9, top: 2.9, cols: 4, bars: [1.35, 2.4] })] }).wallX(15.3, XE, 38, { out: -1, h: 4 }).wallZ(38, 15.3, ZN, { out: 1, h: 4 }).wallZ(38, ZN, 21, { out: 1, h: 4, base: false, open: [tower(0, 4)] });
   relief(b, 38.15, 1, 17.4, 0.4, 18);
-  b.wallX(21, 32.9, 38, { out: 1, h: 4, open: slit(true) });
-  b.wallZ(32.9, 19.2, 21, { out: -1, h: 4 }).wallZ(32.9, 15.9, 19.2, { h: 4, base: false });
+  b.wallX(21, 32.9, 38, { out: 1, h: 4, base: false, open: slit(true) });
+  b.wallZ(32.9, 19.2, 21, { out: -1, h: 4, base: false }).wallZ(32.9, 15.9, 19.2, { h: 4, base: false });
   // 로비 위쪽 큰 창 (격자) + 뚫린 공간 천장(검은 루버)
   b.glassX(19.2, 24.95, 32.9, { y0: -0.6, h: 4.3, every: 1.33, rows: [1.08, 2.15, 3.22], ft: 0.1 });
   b.ceiling('louver', R(16.2, 15.9, 32.9, 19.2), 3.7).ceiling('louver', R(16.2, 19.2, 24.6, 21), 3.7);
@@ -561,7 +575,7 @@ function level2(b) {
   b.wallZ(10.7, 9.7, 13.5).wallX(12.0, 10.7, 17.8).wallZ(17.8, 9.7, 13.5, { open: [{ a: 12.4, b: 13.2, door: 'wood' }] });
   b.wallZ(21.9, 0.45, 6.5, { open: [{ a: 2.9, b: 3.8, door: 'wood' }, { a: 5.3, b: 6.2, door: 'wood' }] });
   // 미팅룸3 앞은 불투명 유리, 그 남쪽 좁은 길로 들어가면 ㄱ 자 미팅룸4 (도면)
-  b.glassZ(21.9, 6.5, 8.43, { h: 3.0, every: 1.0, frame: 'white', band: [0.1, 2.5], open: [{ a: 7.5, b: 8.27, top: 2.2, door: 'glass' }] }).wallZ(21.9, 6.5, 9.25, { y0: 3.0, h: 0.7, base: false });
+  b.glassZ(21.9, 6.5, 8.43, { h: 3.0, every: 1.0, frame: 'white', band: [0.1, 2.5], open: [{ a: 7.5, b: 8.27, top: 2.2, door: 'glass' }] }).wallZ(21.9, 6.5, 9.25, { y0: 3.01, h: 0.69, base: false });
   b.wallZ(21.9, 9.17, 13.5, { open: [{ a: 9.6, b: 10.5, door: 'wood' }, { a: 11.8, b: 12.7, door: 'wood' }] });
   b.wallX(4.2, 21.9, 28.6).wallX(6.5, 21.9, 28.6).wallZ(24.9, 6.5, 8.35).wallX(8.35, 21.9, 24.98).wallX(9.25, 21.9, 28.6).wallX(11.2, 21.9, 28.6).wallZ(25.3, 11.2, 13.5);
   b.wallZ(28.6, 0.45, 13.5, { open: [{ a: 12.15, b: 13.2, top: 2.2 }] }).wallX(4.2, 28.6, XM, { open: [{ a: 29.3, b: 30.2, door: 'wood' }] });
@@ -575,7 +589,7 @@ function level2(b) {
   b.railing('x', ZN, 35.45, 35.5, { glass: false });
 
   // 천장 · 등
-  b.ceiling('ceil', NB, 3.0).ceiling('ceil', R(15.4, 13.5, 32.9, 15.9), 3.0).ceiling('ceilPlain', SL, 3.7);
+  b.ceiling('ceil', NB, 3.0).ceiling('ceil', R(15.4, 13.5, 32.9, 15.9), 3.0).ceiling('ceilPlain', SL, 3.68);
   panelLights(b, 4.4, 1, 21.6, 9.5, 3.0, 2.9, 2.8); panelLights(b, 0.8, 10, 10.4, 13.2, 3.0, 3.2, 3); panelLights(b, 22.3, 0.9, 28.3, 13.2, 3.0, 3, 2.5); panelLights(b, 29, 0.9, 36.3, 13.2, 3.0, 2.9, 3.1);
   panelLights(b, 0.8, 2, 3.7, 9.4, 3.0, 3, 2.4); panelLights(b, 11, 10, 17.5, 13.3, 3.0, 3.2, 1.7); downlights(b, 15.8, 14.1, 32.6, 15.5, 3.0, 2.3); downlights(b, 18.2, 10.2, 21.5, 13.2, 3.0, 1.8);
 
@@ -667,10 +681,10 @@ function level3(b) {
   b.wallZ(16.2, 15.9, 21, { out: -1, h: 4, open: [W(16.5, 17.3, { sill: 1.6, top: 2.5 }), W(19.7, 20.5, { sill: 1.6, top: 2.5 })] }).wallX(21, 16.2, 24.6, { out: 1, h: 4, open: [W(17.2, 19.4, { sill: 1.8, top: 2.6 }), W(21.4, 23.6, { sill: 1.8, top: 2.6 })] });
   b.wallZ(24.6, 19.2, 21, { out: 1, h: 4 });
   b.wallX(19.2, 24.6, 32.9, { out: 1, h: 4, mat: 'wallCream', open: [{ a: 25.3, b: 32.3, sill: 0.9, top: 2.9, fill: 'glass', cols: 9, rows: 2 }] });
-  b.wallZ(32.9, 19.2, 21, { out: -1, h: 4 }).wallZ(32.9, 15.9, 19.2, { h: 4, mat: 'wallCream' });
-  b.wallX(21, 32.9, 38, { out: 1, h: 4, open: slit(true) });
+  b.wallZ(32.9, 19.2, 21, { out: -1, h: 4, base: false }).wallZ(32.9, 15.9, 19.2, { h: 4, mat: 'wallCream', base: -1 });
+  b.wallX(21, 32.9, 38, { out: 1, h: 4, base: false, open: slit(true) });
   b.wallZ(XM, 0.45, 13.5, { out: 1, h: 4, mat: 'wallCream', open: [W(1.2, 4.4, { trim: true, top: 2.9 }), W(5.4, 8.6, { trim: true, top: 2.9 }), W(9.6, 12.8, { trim: true, top: 2.9 })] });
-  b.wallZ(XE, 13.5, 15.3, { out: 1, h: 4, open: [W(13.7, 15.1, { sill: 0.9, top: 2.9, cols: 4, bars: [1.35, 2.4] })] }).wallX(15.3, XE, 38, { out: -1, h: 4 }).wallZ(38, 15.3, 21, { out: 1, h: 4, open: [tower(0, 3.6)] });
+  b.wallZ(XE, 13.5, 15.3, { out: 1, h: 4, open: [W(13.7, 15.1, { sill: 0.9, top: 2.9, cols: 4, bars: [1.35, 2.4] })] }).wallX(15.3, XE, 38, { out: -1, h: 4 }).wallZ(38, 15.3, ZN, { out: 1, h: 4 }).wallZ(38, ZN, 21, { out: 1, h: 4, base: false, open: [tower(0, 3.6)] });
   relief(b, 38.15, 1, 17.4, 0.4, 18);
 
   // 강당 · 홀
@@ -702,7 +716,7 @@ function level3(b) {
   b.railing('x', ZN, 35.45, 35.5, { glass: false });
 
   // 천장 · 등
-  b.ceiling('ceil', NB, 3.7).ceiling('ceil', R(15.4, 13.5, 32.9, 15.9), 3.0).ceiling('ceil', R(24.6, 15.9, 32.9, 19.2), 3.0).ceiling('ceil', R(16.2, 15.9, 24.6, 21), 3.0).ceiling('ceilPlain', SL, 3.7);
+  b.ceiling('ceil', NB, 3.7).ceiling('ceil', R(15.4, 13.5, 32.9, 15.9), 3.0).ceiling('ceil', R(24.6, 15.9, 32.9, 19.2), 3.0).ceiling('ceil', R(16.2, 15.9, 24.6, 21), 3.0).ceiling('ceilPlain', SL, 3.68);
   panelLights(b, 1, 2, 34.6, 13.2, 3.7, 3.4, 2.8); panelLights(b, 16, 14, 32.6, 15.6, 3.0, 3.3, 2); panelLights(b, 25, 16.4, 32.6, 18.8, 3.0, 3.8, 2.4); panelLights(b, 16.6, 16.4, 24.2, 20.6, 3.0, 3.8, 2.2);
 
   // 강당 의자
@@ -728,9 +742,9 @@ function levelRoof(b) {
   b.wallX(13.5, 0.45, 15.4, { out: 1, ...P }).wallZ(15.4, 13.5, 15.9, { out: -1, ...P }).wallX(15.9, 15.4, 16.2, { out: 1, ...P }).wallZ(16.2, 15.9, 21, { out: -1, ...P });
   b.wallX(21, 16.2, 24.6, { out: 1, ...P }).wallZ(24.6, 19.2, 21, { out: 1, ...P }).wallX(19.2, 24.6, 32.9, { out: 1, ...P });
   // 계단 옥탑
-  b.wallZ(32.9, 15.3, 21, { out: -1, h: 3 }).wallX(15.3, 32.9, 38, { out: -1, h: 3, open: [{ a: 34.3, b: 35.2, door: 'brown', swing: -1 }] });
-  b.wallZ(38, 15.3, 21, { out: 1, h: 3 }).wallX(21, 32.9, 38, { out: 1, h: 3, open: [{ a: 35.25, b: 35.65, sill: 0, top: 1.4, fill: 'glass', cols: 1, rows: 2, block: true }] });
-  b.box('concrete', 32.75, 3.0, 15.15, 38.15, 3.2, 21.15);
+  b.wallZ(32.9, 15.3, ZN, { out: -1, h: 3 }).wallZ(32.9, ZN, 21, { out: -1, h: 3, base: false, under: true }).wallX(15.3, 32.9, 38, { out: -1, h: 3, open: [{ a: 34.3, b: 35.2, door: 'brown', swing: -1 }] });
+  b.wallZ(38, 15.3, ZN, { out: 1, h: 3 }).wallZ(38, ZN, 21, { out: 1, h: 3, base: false }).wallX(21, 32.9, 38, { out: 1, h: 3, base: false, open: [{ a: 35.25, b: 35.65, sill: 0, top: 1.4, fill: 'glass', cols: 1, rows: 2, block: true }] });
+  b.box('concrete', 32.75, 3.0, 15.15, 38.15, 3.2, 21.15); b.poly('ceilPlain', R(32.9, 15.3, 38, 21), 2.99, { up: false });
   b.railing('x', ZN, 33.0, 35.5, { glass: false });
   panelLights(b, 34, 15.5, 37, 16.7, 3.0, 3, 2.4);
   // 옥탑 위 — X 자 철골을 두른 상자 + 덮개 + 사다리 + 통신 안테나 (옥상3 사진)

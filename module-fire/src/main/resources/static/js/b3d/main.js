@@ -8,9 +8,9 @@
  * ========================================================================= */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { makeMaterials, Builder, Walker } from './kit.js?v=20261217c';
-import { buildBokji } from './bokji.js?v=20261217c';
-import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261217c';
+import { makeMaterials, Builder, Walker } from './kit.js?v=20261218f';
+import { buildBokji } from './bokji.js?v=20261218f';
+import { STATUS, makeProp, mountOf, depthOf } from './props.js?v=20261218f';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = { 복지관: buildBokji };
@@ -84,7 +84,7 @@ const builder = new Builder(M);
 const buildingName = new URLSearchParams(location.search).get('buildingName') || '복지관';
 const model = (MODELS[buildingName] || buildBokji)(builder);
 const groups = builder.build();
-for (const g of groups.values()) scene.add(g.body, g.ceil);
+for (const g of groups.values()) scene.add(g.body, g.ceil, g.inner);
 const walker = new Walker(builder);
 const state = { mode: 'walk', cut: model.levels[model.levels.length - 1].id, labels: [], showLabels: true, floorCull: true };
 
@@ -352,20 +352,36 @@ function resize() {
   if (!w || !h) return;
   renderer.setSize(w, h, false); tagView.w = w; tagView.h = h; camera.aspect = w / h; camera.updateProjectionMatrix();
 }
+const INNER_R = 14;   // 다른 층 집기를 그리는 거리(m)
 function applyVisibility() {
   const walk = state.mode === 'walk';
-  const cutOrder = model.levels.find((l) => l.id === state.cut)?.order ?? 99;
+  const cutLv = model.levels.find((l) => l.id === state.cut), cutOrder = cutLv?.order ?? 99, cutIdx = model.levels.indexOf(cutLv);
   // 걷기: 실내(머리 위에 천장)에서는 지금 층에서 두 층 넘게 떨어진 층은 그리지 않는다(지하 1층 ↔ 3층·옥상).
   // 바로 위·아래 층까지만 두면 로비 트인 곳·지하 바깥 창으로 보이던 벽이 빠져서 두 층까지 둔다.
   // 밖(천장 없음: 마당·테라스·바깥 계단)에서는 건물 전체를 그린다.
   const here = walk ? model.levels.indexOf(currentLevel()) : -1;
-  const indoors = walk && state.floorCull && walker.ceilingAt(walker.x, walker.z, walker.feet) !== null;
+  const above = walk ? walker.ceilingAt(walker.x, walker.z, walker.feet) : null;
+  const indoors = walk && state.floorCull && above !== null;
+  const open = above === null || above > walker.feet + 4.3;   // 머리 위가 트였다: 바깥 · 계단실
   for (const [id, g] of groups) {
     const lv = model.levels.find((l) => l.id === id);
-    if (!lv) { g.body.visible = true; g.ceil.visible = true; continue; }
-    const near = !indoors || Math.abs(model.levels.indexOf(lv) - here) <= 2;
+    if (!lv) { g.body.visible = true; g.ceil.visible = true; g.inner.visible = true; continue; }
+    const idx = model.levels.indexOf(lv), near = !indoors || Math.abs(idx - here) <= 2;
     g.body.visible = walk ? near : lv.order <= cutOrder;
     g.ceil.visible = walk ? near : lv.order < cutOrder;
+    // 집기(inner): 지금 층은 전부. 바로 위·아래 층은 머리 위가 트인 곳(계단실·바깥)에 있을 때만 가까운 칸을 그린다. 그보다 먼 층은 그리지 않는다.
+    // 위에서 보기: 자른 층과 그 바로 아래 층만 (더 아래는 바닥에 가려 안 보인다)
+    const gap = walk ? Math.abs(idx - here) : cutIdx - idx;
+    g.inner.visible = g.body.visible && (gap === 0 || (gap === 1 && (!walk || open)));
+    const part = walk && gap === 1;
+    if (g.inner.visible && (part || g.innerPart)) {
+      for (const o of g.inner.children) {
+        if (!part) { o.visible = true; continue; }
+        const bx = o.userData.box, dx = Math.max(bx[0] - walker.x, 0, walker.x - bx[2]), dz = Math.max(bx[1] - walker.z, 0, walker.z - bx[3]);
+        o.visible = dx * dx + dz * dz < INNER_R * INNER_R;
+      }
+      g.innerPart = part;
+    }
   }
   const feet = walker.feet;
   for (const sp of state.labels) {
@@ -383,6 +399,7 @@ function applyVisibility() {
     const full = state.selected === g || (walk && dist < 5);
     if (u.full !== full) { u.full = full; u.tagEl.classList.toggle('full', full); }
     u.beam.visible = u.beamOn && !walk; u.pin.visible = !walk;   // 빛기둥·공은 위에서 볼 때만
+    u.ring.visible = !walk || dist < 14 || state.selected === g;   // 바닥 고리는 가까이서만 (멀면 점으로도 안 보인다)
   }
   for (const [order, mesh] of state.overlays) if (mesh) mesh.visible = state.showPlan && !walk && model.levels.find((l) => l.id === state.cut)?.order === Number(order);
   if (state.showPlan && !walk) { const o = model.levels.find((l) => l.id === state.cut)?.order; if (o != null) planOverlay(o); }
@@ -397,8 +414,8 @@ function setMode(mode) {
   if (mode === 'over') {
     const lv = model.levels.find((l) => l.id === state.cut);
     orbit.target.set(model.center[0], lv.y, model.center[2]);
-    camera.fov = 50; camera.position.set(model.center[0] - 6, lv.y + 46, model.center[2] + 38); camera.updateProjectionMatrix();
-  } else { camera.fov = 72; camera.updateProjectionMatrix(); }
+    camera.fov = 50; camera.near = 1; camera.position.set(model.center[0] - 6, lv.y + 46, model.center[2] + 38); camera.updateProjectionMatrix();
+  } else { camera.fov = 72; camera.near = 0.12; camera.updateProjectionMatrix(); }
   renderFloors(); applyVisibility();
 }
 function currentLevel() {

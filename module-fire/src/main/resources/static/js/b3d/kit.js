@@ -182,6 +182,7 @@ export function makeMaterials(envMap) {
 const R = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 export { R };
 
+const WAIST = 0.2;   // 계단 밑 경사 판 두께(수직)
 export class Builder {
   constructor(M) {
     this.M = M;
@@ -192,6 +193,9 @@ export class Builder {
     this.ramps = [];              // { x0, x1, z0, z1, axis, a, b, ya, yb }
     this.labels = [];             // { text, x, y, z, level }
     this.level = 'site'; this.part = 'body'; this.Y = 0; this.H = 3.7;
+    this.struct = 0;              // 벽·바닥·난간·계단을 만드는 동안 > 0 (그 밖은 '집기' 로 모은다)
+    this.levelY = { site: 0 };    // 층 바닥 높이
+    this._cap = 0;                // 상자 윗면을 이만큼 낮춰 만든다 (벽 윗면이 위층 바닥과 겹쳐 깜빡이지 않게)
     this.zf = null; this.xf = null; this._loc = false;
   }
   /**
@@ -212,10 +216,12 @@ export class Builder {
     try { fn(); } finally { this.zf = f; this.xf = g; this._loc = false; }
     return this;
   }
-  setLevel(level, y = 0, part = 'body') { this.level = level; this.Y = y; this.part = part; return this; }
+  setLevel(level, y = 0, part = 'body') { this.level = level; this.Y = y; this.part = part; this.levelY[level] = y; return this; }
   setPart(part) { this.part = part; return this; }
+  /** fn 안에서 만든 것은 집기가 아니라 뼈대로 둔다 (다른 층에서도 보여야 하는 것) */
+  shell(fn) { this.struct++; try { fn(); } finally { this.struct--; } return this; }
   _b(mat) {
-    const k = `${this.level}|${this.part}|${mat}`;
+    const k = `${this.level}|${this.part === 'body' && !this.struct ? 'obj' : this.part}|${mat}`;
     let b = this.batches.get(k);
     if (!b) { if (!this.M[mat]) throw new Error(`재질 없음: ${mat}`); b = { pos: [], nor: [], uv: [] }; this.batches.set(k, b); }
     return b;
@@ -240,8 +246,9 @@ export class Builder {
       const uvOf = (p) => (uvKind === 'y' ? [p[0], p[2]] : (Math.abs(nn[0]) > Math.abs(nn[2]) ? [p[2], p[1]] : [p[0], p[1]]));
       for (const p of [p0, p1, p2, p0, p2, p3]) { b.pos.push(p[0], p[1], p[2]); b.nor.push(nn[0], nn[1], nn[2]); const t = uvOf(p); b.uv.push(t[0], t[1]); }
     };
-    face([-hx, hy, -hz], [0, 0, sz], [sx, 0, 0], [0, 1, 0], 'y');
-    if (Math.abs(cy - hy) > 0.004) face([-hx, -hy, -hz], [sx, 0, 0], [0, 0, sz], [0, -1, 0], 'y');   // 바닥에 놓인 것의 밑면은 보이지 않으니 만들지 않는다
+    const bar = sx <= 0.055 && sz <= 0.055 && sy >= 0.3;   // 가는 세로 막대: 마구리는 늘 다른 것에 가려진다
+    if (!bar) face([-hx, hy - this._cap, -hz], [0, 0, sz], [sx, 0, 0], [0, 1, 0], 'y');
+    if (!bar && Math.abs(cy - hy) > 0.004) face([-hx, -hy, -hz], [sx, 0, 0], [0, 0, sz], [0, -1, 0], 'y');   // 바닥에 놓인 것의 밑면은 보이지 않으니 만들지 않는다
     face([hx, -hy, hz], [0, 0, -sz], [0, sy, 0], [1, 0, 0]);
     face([-hx, -hy, -hz], [0, 0, sz], [0, sy, 0], [-1, 0, 0]);
     face([-hx, -hy, hz], [sx, 0, 0], [0, sy, 0], [0, 0, 1]);
@@ -306,12 +313,12 @@ export class Builder {
   }
   ceiling(mat, pts, y, { holes = [] } = {}) {
     const part = this.part; this.part = 'ceil';
-    this.ceilings.push({ pts: this._pts(pts), holes: holes.map((h) => this._pts(h)), y: this.Y + y });
+    this.ceilings.push({ pts: this._pts(pts), holes: holes.map((h) => this._pts(h)), y: this.Y + y, level: this.level });
     this.poly(mat, pts, y, { holes, up: false });
     this.part = part; return this;
   }
   /** a→b 로 선 세로 벽. 아랫변 y0, 윗변은 a 에서 ya · b 에서 yb (경사 가능). 계단 옆 난간벽용 */
-  slopeWall(mat, ax, az, bx, bz, y0, ya, yb, t = 0.25, y0b = y0) {
+  slopeWall(mat, ax, az, bx, bz, y0, ya, yb, t = 0.25, y0b = y0, bottom = false) {
     ax = this._x(ax); bx = this._x(bx); az = this._z(az); bz = this._z(bz);
     const b = this._b(mat), Y = this.Y, dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, h = t / 2;
     const P = (s, y, side) => [s ? bx + nx * h * side : ax + nx * h * side, Y + y, s ? bz + nz * h * side : az + nz * h * side];
@@ -324,6 +331,7 @@ export class Builder {
     quad(P(0, ya, 1), P(0, ya, -1), P(1, yb, -1), P(1, yb, 1), [-(yb - ya) / sl * (dx / L), L / sl, -(yb - ya) / sl * (dz / L)], [[0, 0], [t, 0], [t, L], [0, L]]);
     quad(P(0, y0, -1), P(0, ya, -1), P(0, ya, 1), P(0, y0, 1), [-dx / L, 0, -dz / L], [[0, y0], [0, ya], [t, ya], [t, y0]]);
     quad(P(1, y0b, 1), P(1, yb, 1), P(1, yb, -1), P(1, y0b, -1), [dx / L, 0, dz / L], [[0, y0b], [0, yb], [t, yb], [t, y0b]]);
+    if (bottom) { const bl = Math.hypot(L, y0b - y0) || 1; quad(P(0, y0, -1), P(0, y0, 1), P(1, y0b, 1), P(1, y0b, -1), [(y0b - y0) / bl * (dx / L), -L / bl, (y0b - y0) / bl * (dz / L)], [[0, 0], [t, 0], [t, bl], [0, bl]]); }
     return this;
   }
   collide(ax, az, bx, bz, y0, y1, r = 0.1) { this.colliders.push({ ax: this._x(ax), az: this._z(az), bx: this._x(bx), bz: this._z(bz), r, y0: this.Y + y0, y1: this.Y + y1 }); return this; }
@@ -350,31 +358,35 @@ export class Builder {
   _wall(axis, c, a0, a1, o = {}) {
     if (a1 < a0) [a0, a1] = [a1, a0];
     const y0 = o.y0 ?? 0, h = o.h ?? this.H, y1 = y0 + h, t = o.t ?? (o.out ? 0.3 : 0.16);
+    const yu = o.under ? y0 - 0.006 : y0;   // under: 밑이 뚫린 곳(계단 구멍) 위의 벽 — 밑면도 만든다
     const mat = o.mat ?? 'wall';
     const opens = (o.open || []).map((p) => ({ sill: 0, top: 2.1, ...p })).filter((p) => p.b > a0 && p.a < a1).sort((p, q) => p.a - q.a);
     const solid = (s0, s1, ya, yb) => {
       if (s1 - s0 < 0.01 || yb - ya < 0.01) return;
+      this._cap = 0.004;
       if (o.out) {
         const ot = 0.12, it = t - ot;
         this._slab(axis, c - o.out * ot / 2, s0, s1, ya, yb, it, mat);
         this._slab(axis, c + o.out * it / 2, s0, s1, ya, yb, ot, o.outMat ?? 'brick');
       } else this._slab(axis, c, s0, s1, ya, yb, t, mat);
+      this._cap = 0;
     };
     let cur = a0;
     const spans = [];
     for (const op of opens) {
-      solid(cur, op.a, y0, y1); spans.push([cur, op.a]);
-      if (op.sill > y0) solid(op.a, op.b, y0, op.sill);
+      solid(cur, op.a, yu, y1); spans.push([cur, op.a]);
+      if (op.sill > y0) solid(op.a, op.b, yu, op.sill);
       if (op.top < y1) solid(op.a, op.b, op.top, y1);
       if (op.sill > 0.3 || op.block) spans.push([op.a, op.b]);
       this._opening(axis, c, op, t, o);
       cur = op.b;
     }
-    solid(cur, a1, y0, y1); spans.push([cur, a1]);
+    solid(cur, a1, yu, y1); spans.push([cur, a1]);
     for (const [s0, s1] of spans) {
       if (s1 - s0 < 0.01) continue;
       if (axis === 'x') this.collide(s0, c, s1, c, y0, y1, t / 2); else this.collide(c, s0, c, s1, y0, y1, t / 2);
-      if (o.base !== false && y0 === 0 && !o.out) this._slab(axis, c, s0, s1, 0, 0.1, t + 0.02, 'base');
+      if ((o.base === 1 || o.base === -1) && y0 === 0 && !o.out) this._slab(axis, c + o.base * (t / 4 + 0.005), s0, s1, 0, 0.1, t / 2 + 0.01, 'base');   // base: ±1 = 그쪽 면에만
+      else if (o.base !== false && y0 === 0 && !o.out) this._slab(axis, c, s0, s1, 0, 0.1, t + 0.02, 'base');
       else if (o.base !== false && y0 === 0 && o.out) this._slab(axis, c - o.out * (0.06 + 0.005), s0, s1, 0, 0.1, t - 0.12 + 0.01, 'base');
     }
     return this;
@@ -398,7 +410,7 @@ export class Builder {
       const rows = op.rows ?? 1;
       for (let j = 1; j < rows; j++) { const y = op.sill + ((op.top - op.sill) * j) / rows; this._slab(axis, c, op.a, op.b, y - fw / 2, y + fw / 2, ft, fr); }
       for (const y of op.bars || []) this._slab(axis, c, op.a, op.b, y - fw / 2, y + fw / 2, ft, fr);
-      if (op.trim) this._slab(axis, c, op.a - 0.08, op.b + 0.08, op.top, op.top + 0.12, t + 0.1, 'white');
+      if (op.trim) this._slab(axis, c, op.a - 0.08, op.b + 0.08, op.top - 0.004, op.top + 0.12, t + 0.1, 'white');
       if (op.sill > 0.2) this._slab(axis, c, op.a - 0.03, op.b + 0.03, op.sill - 0.04, op.sill, t + 0.08, 'white');
       return;
     }
@@ -493,9 +505,10 @@ export class Builder {
       const dx = (x1 - x0) / n, r = (yb - ya) / n, sgn = Math.sign(dx), zl = Math.min(z0, z1), zh = Math.max(z0, z1);
       for (let i = 0; i < n; i++) {
         const xa = x0 + dx * i, xb = xa + dx, top = ya + r * (i + 1);
-        this.box(mat, xa, solid ? ya : top - r - 0.16, zl, xb, top, zh);
+        this.box(mat, xa, solid ? ya : top - r, zl, xb, top, zh);
         this.box('nosing', xa, top, zl, xa + sgn * 0.04, top + 0.006, zh);
       }
+      if (!solid) this.slopeWall(mat === 'stair' ? 'wall' : mat, x0, (zl + zh) / 2, x1, (zl + zh) / 2, ya - WAIST, ya, yb, zh - zl - 0.02, yb - WAIST, true);
       this.ramps.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: zl, z1: zh, axis: 'x', a: x0, b: x1, ya: this.Y + ya, yb: this.Y + yb });
       for (const z of rails) {
         this.beam('steel', x0, ya + 0.95, z, x1, yb + 0.95, z, 0.05);
@@ -507,9 +520,10 @@ export class Builder {
     const dz = (z1 - z0) / n, r = (yb - ya) / n, sgn = Math.sign(dz);
     for (let i = 0; i < n; i++) {
       const za = z0 + dz * i, zb = za + dz, top = ya + r * (i + 1);
-      this.box(mat, x0, solid ? ya : top - r - 0.16, Math.min(za, zb), x1, top, Math.max(za, zb));
+      this.box(mat, x0, solid ? ya : top - r, Math.min(za, zb), x1, top, Math.max(za, zb));
       this.box('nosing', x0, top, za, x1, top + 0.006, za + sgn * 0.04);
     }
+    if (!solid) this.slopeWall(mat === 'stair' ? 'wall' : mat, (x0 + x1) / 2, z0, (x0 + x1) / 2, z1, ya - WAIST, ya, yb, Math.abs(x1 - x0) - 0.02, yb - WAIST, true);   // 밑면: 톱니가 아니라 매끈한 칠한 면
     this.ramps.push({ x0, x1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), a: z0, b: z1, ya: this.Y + ya, yb: this.Y + yb });
     for (const x of rails) {
       // 기울어진 손잡이 두 줄 + 기둥
@@ -534,35 +548,96 @@ export class Builder {
    * 큰 묶음은 바닥 평면에서 cell m 칸으로 나눈다 — 층 하나가 통째로 한 덩어리면 카메라 뒤쪽까지 늘 그리게 되므로,
    * 칸으로 나눠 두면 three 가 시야 밖 칸을 알아서 건너뛴다(보이는 화면은 똑같다).
    */
-  build({ cell = 18, minSplit = 3000 } = {}) {
+  /**
+   * 묶음을 메시로. 층마다 body(구조: 벽·바닥·난간·계단·바깥 것) · ceil(천장) · inner(집기: 천장 밑 실내에 놓인 것) 세 무리.
+   * inner 는 그 층에 있을 때만 다 그리고 다른 층에서는 가까운 칸만 그리므로(main.js) 칸으로 잘게 나눠 둔다.
+   * 네모 면은 꼭짓점 4개 + 색인으로 담는다 (꼭짓점 1/3 줄임).
+   * 무늬 없는 단색 재질(강철·검정·흰색 … 40여 가지)은 꼭짓점 색을 입혀 한 메시로 모은다 → 그리기 호출이 재질 수만큼 줄어든다.
+   */
+  build({ cell = 18, minSplit = 3000, cellIn = 12, minSplitIn = 500 } = {}) {
     const groups = new Map();
-    const add = (level, part, mat, pos, nor, uv) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      const mesh = new THREE.Mesh(g, this.M[mat]);
-      if (this.M[mat].transparent) mesh.renderOrder = 2;
-      if (!groups.has(level)) groups.set(level, { body: new THREE.Group(), ceil: new THREE.Group() });
-      groups.get(level)[part === 'ceil' ? 'ceil' : 'body'].add(mesh);
+    const grp = (level) => { let g = groups.get(level); if (!g) { g = { body: new THREE.Group(), ceil: new THREE.Group(), inner: new THREE.Group() }; for (const x of Object.values(g)) x.matrixAutoUpdate = false; groups.set(level, g); } return g; };
+    const same = (b, i, j) => b.pos[i * 3] === b.pos[j * 3] && b.pos[i * 3 + 1] === b.pos[j * 3 + 1] && b.pos[i * 3 + 2] === b.pos[j * 3 + 2]
+      && b.nor[i * 3] === b.nor[j * 3] && b.nor[i * 3 + 1] === b.nor[j * 3 + 1] && b.nor[i * 3 + 2] === b.nor[j * 3 + 2] && b.uv[i * 2] === b.uv[j * 2] && b.uv[i * 2 + 1] === b.uv[j * 2 + 1];
+    const chunks = new Map();   // `${level}|${part}|${mat}|${칸}` → { pos, nor, uv, idx, n, col }
+    // 단색 재질 → 같은 성질끼리 한 재질(꼭짓점 색)
+    const plain = (m) => !(m.map || m.alphaMap || m.emissiveMap || m.envMap || m.lightMap || m.aoMap || m.specularMap || m.transparent || m.opacity !== 1 || m.alphaTest || !m.depthWrite || !m.depthTest
+      || m.polygonOffset || m.wireframe || m.vertexColors || (m.emissive && m.emissive.getHex())) && (m.type === 'MeshLambertMaterial' || m.type === 'MeshBasicMaterial');
+    const shared = new Map(), tint = {};   // 성질 → 모은 재질 / 재질 이름 → { key, r, g, b }
+    for (const [name, m] of Object.entries(this.M)) {
+      if (!plain(m)) continue;
+      const sig = `#${m.type}|${m.side}|${m.toneMapped}|${m.flatShading ? 1 : 0}|${m.fog}`;
+      if (!shared.has(sig)) shared.set(sig, new THREE[m.type]({ vertexColors: true, side: m.side, toneMapped: m.toneMapped, flatShading: m.flatShading, fog: m.fog }));
+      tint[name] = { key: sig, r: Math.round(m.color.r * 65535), g: Math.round(m.color.g * 65535), b: Math.round(m.color.b * 65535) };
+    }
+    this.shared = shared;
+    const QUAD = [0, 1, 2, 5], TRI = [0, 1, 2];
+    const put = (key, b, v0, quad, t) => {
+      let c = chunks.get(key); if (!c) { c = { pos: [], nor: [], uv: [], idx: [], n: 0, col: t ? [] : null }; chunks.set(key, c); }
+      if (t) for (let i = quad ? 4 : 3; i > 0; i--) c.col.push(t.r, t.g, t.b);
+      for (const s of quad ? QUAD : TRI) { const v = v0 + s; c.pos.push(b.pos[v * 3], b.pos[v * 3 + 1], b.pos[v * 3 + 2]); c.nor.push(b.nor[v * 3], b.nor[v * 3 + 1], b.nor[v * 3 + 2]); c.uv.push(b.uv[v * 2], b.uv[v * 2 + 1]); }
+      if (quad) { c.idx.push(c.n, c.n + 1, c.n + 2, c.n, c.n + 2, c.n + 3); c.n += 4; } else { c.idx.push(c.n, c.n + 1, c.n + 2); c.n += 3; }
     };
+    const ceilBy = {}; for (const c of this.ceilings) (ceilBy[c.level] ||= []).push(c);
+    const jobs = [], total = new Map();   // 나누기는 (층 · 갈래 · 재질) 합계로 정한다
     for (const [key, b] of this.batches) {
       if (!b.pos.length) continue;
-      const [level, part, mat] = key.split('|');
-      const tris = b.pos.length / 9;
-      if (tris < minSplit) { add(level, part, mat, b.pos, b.nor, b.uv); continue; }
-      const cells = new Map();
-      for (let t = 0; t < tris; t++) {
-        const p = t * 9, cx = (b.pos[p] + b.pos[p + 3] + b.pos[p + 6]) / 3, cz = (b.pos[p + 2] + b.pos[p + 5] + b.pos[p + 8]) / 3;
-        const k = `${Math.floor(cx / cell)}|${Math.floor(cz / cell)}`;
-        let c = cells.get(k); if (!c) { c = { pos: [], nor: [], uv: [] }; cells.set(k, c); }
-        for (let i = 0; i < 9; i++) { c.pos.push(b.pos[p + i]); c.nor.push(b.nor[p + i]); }
-        for (let i = 0; i < 6; i++) c.uv.push(b.uv[t * 6 + i]);
+      const [level, part0, mat] = key.split('|');
+      const cs = part0 === 'obj' ? ceilBy[level] : null, y0 = (this.levelY[level] ?? 0) + 0.001, nv = b.pos.length / 3, t = tint[mat] || null;
+      // 조각(네모 = 삼각형 2장, 아니면 1장)마다 가운데 점과 갈래(body · ceil · in)
+      const prim = [];
+      for (let v = 0; v < nv;) {
+        const quad = v + 5 < nv && same(b, v + 3, v) && same(b, v + 4, v + 2);
+        let cx, cy, cz;
+        if (quad) { cx = (b.pos[v * 3] + b.pos[v * 3 + 6]) / 2; cy = (b.pos[v * 3 + 1] + b.pos[v * 3 + 7]) / 2; cz = (b.pos[v * 3 + 2] + b.pos[v * 3 + 8]) / 2; }
+        else { cx = (b.pos[v * 3] + b.pos[v * 3 + 3] + b.pos[v * 3 + 6]) / 3; cy = (b.pos[v * 3 + 1] + b.pos[v * 3 + 4] + b.pos[v * 3 + 7]) / 3; cz = (b.pos[v * 3 + 2] + b.pos[v * 3 + 5] + b.pos[v * 3 + 8]) / 3; }
+        let part = part0 === 'obj' ? 'body' : part0;
+        if (cs && cy > y0) for (const c of cs) if (cy < c.y + 0.02 && inPoly(cx, cz, c.pts) && !c.holes.some((h) => inPoly(cx, cz, h))) { part = 'in'; break; }
+        prim.push(v, quad, part, cx, cz);
+        const tk = `${level}|${part}|${t ? t.key : mat}`; total.set(tk, (total.get(tk) || 0) + (quad ? 2 : 1));
+        v += quad ? 6 : 3;
       }
-      for (const c of cells.values()) add(level, part, mat, c.pos, c.nor, c.uv);
+      jobs.push({ level, mat: t ? t.key : mat, b, prim, t });
+    }
+    for (const { level, mat, b, prim, t } of jobs) {
+      for (let i = 0; i < prim.length; i += 5) {
+        const part = prim[i + 2], inner = part === 'in', size = inner ? cellIn : cell, base = `${level}|${part}|${mat}`;
+        const cut = total.get(base) >= (inner ? minSplitIn : minSplit) ? `${Math.floor(prim[i + 3] / size)},${Math.floor(prim[i + 4] / size)}` : '';
+        put(`${base}|${cut}`, b, prim[i], prim[i + 1], t);
+      }
+    }
+    // 칸으로 나눴더니 너무 작은 조각(삼각형 240장 아래)은 그리기 호출만 늘리므로 재질별로 다시 한데 모은다
+    for (const [key, c] of [...chunks]) {
+      const at = key.lastIndexOf('|');
+      if (at === key.length - 1 || c.idx.length >= 720) continue;
+      const rk = key.slice(0, at) + '|~';
+      let r = chunks.get(rk); if (!r) { r = { pos: [], nor: [], uv: [], idx: [], n: 0, col: c.col ? [] : null }; chunks.set(rk, r); }
+      for (const v of c.pos) r.pos.push(v); for (const v of c.nor) r.nor.push(v); for (const v of c.uv) r.uv.push(v); for (const v of c.idx) r.idx.push(v + r.n);
+      if (c.col) for (const v of c.col) r.col.push(v);
+      r.n += c.n; chunks.delete(key);
+    }
+    for (const [key, c] of chunks) {
+      const [level, part] = key.split('|'), mat = key.slice(level.length + part.length + 2, key.lastIndexOf('|'));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2));
+      g.setIndex(c.n > 65535 ? new THREE.Uint32BufferAttribute(c.idx, 1) : new THREE.Uint16BufferAttribute(c.idx, 1));
+      if (c.col) g.setAttribute('color', new THREE.Uint16BufferAttribute(c.col, 3, true));
+      const material = shared.get(mat) || this.M[mat];
+      const mesh = new THREE.Mesh(g, material);
+      mesh.matrixAutoUpdate = false;   // 움직이지 않는다
+      if (material.transparent) mesh.renderOrder = 2;
+      if (part === 'in') { g.computeBoundingBox(); const bb = g.boundingBox; mesh.userData.box = [bb.min.x, bb.min.z, bb.max.x, bb.max.z]; }
+      grp(level)[part === 'ceil' ? 'ceil' : part === 'in' ? 'inner' : 'body'].add(mesh);
     }
     return groups;
   }
+}
+// 구조를 만드는 함수들: 이 안에서 만든 것은 '집기' 로 빠지지 않고 늘 그 층의 뼈대(body)에 남는다
+for (const m of ['wall', 'poly', 'slopeWall', 'glassWall', 'railing', 'flight', 'ramp']) {
+  const f = Builder.prototype[m];
+  Builder.prototype[m] = function (...a) { this.struct++; try { return f.apply(this, a); } finally { this.struct--; } };
 }
 
 // ───────────────────────── 걷기 ─────────────────────────

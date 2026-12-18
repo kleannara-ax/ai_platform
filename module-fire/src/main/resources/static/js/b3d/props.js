@@ -104,6 +104,7 @@ const M = {
   cassette: B(0xffffff, { map: cassette }), standFront: L(0xffffff, { map: standFront }),
   wallFront: L(0xffffff, { map: wallFront }), waterFront: L(0xffffff, { map: waterFront }),
   tapRed: L(0xd84040), tapBlue: L(0x3a86d6), tray: L(0x3a434a),
+  tint: L(0xffffff, { vertexColors: true }),   // 단색 조각을 한 메시로 모을 때 (색은 꼭짓점에)
 };
 const STATUS_MAT = Object.fromEntries(Object.entries(STATUS).map(([k, s]) => [k, {
   ring: B(s.color, { transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
@@ -228,11 +229,19 @@ function shapeOf(kind, mount, ceil) {
   else if (kind === 'hyd') r = hydrant(g);
   else if (kind === 'water') r = water(g);
   else r = mount === 'ceiling' ? aircCeiling(g, ceil) : mount === 'wall' ? aircWall(g) : aircStand(g);
+  // 무늬 없는 단색 조각(빨강 몸통 · 검정 손잡이 · 흰 상자 …)은 꼭짓점 색을 입혀 한 메시로 — 설비 한 대가 메시 5~6개에서 2~3개로 준다
   const byMat = new Map();
   for (const m of g.children) {
     m.updateMatrix();
     const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
     for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
+    if (m.material.isMeshLambertMaterial && !m.material.map && !m.material.transparent) {
+      const n = geo.attributes.position.count, col = new Float32Array(n * 3), c = m.material.color;
+      for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      if (!byMat.has(M.tint)) byMat.set(M.tint, []);
+      byMat.get(M.tint).push(geo); continue;
+    }
     if (!byMat.has(m.material)) byMat.set(m.material, []);
     byMat.get(m.material).push(geo);
   }
