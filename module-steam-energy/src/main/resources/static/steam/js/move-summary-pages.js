@@ -22,7 +22,6 @@
 
   const $ = (id) => document.getElementById(id);
   const PERIOD_KEY = "steamlog:shared-period";
-  const COMPARE_KEY = "steamlog:move-summary-compare";
   const fin = Number.isFinite;
   const esc = (s) => String(s === null || s === undefined ? "" : s)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -205,10 +204,12 @@
     return month > 1 ? { year, month: month - 1 } : { year: year - 1, month: 12 };
   }
 
-  /** 비교 월 — '전월'(자동)이면 당월의 앞 달, 아니면 고른 연 · 월 */
+  /** 비교 월 — '전년 동월'·'전월'(자동)이면 당월을 따라가고, 아니면 고른 연 · 월 */
+  const AUTO_COMPARE = new Set(["lastYear", "auto"]);
   function comparePeriod() {
     const year = Number(yearSelect.value);
     const month = Number(monthSelect.value);
+    if (cmpMonthSelect.value === "lastYear") return { year: year - 1, month };
     if (cmpMonthSelect.value === "auto") return previousOf(year, month);
     return { year: Number(cmpYearSelect.value), month: Number(cmpMonthSelect.value) };
   }
@@ -216,7 +217,6 @@
   function populatePeriod() {
     const read = (key) => { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; } };
     const saved = read(PERIOD_KEY);
-    const savedCmp = read(COMPARE_KEY);
     const now = new Date();
     const currentYear = now.getFullYear();
     const savedYear = saved.year || String(currentYear);
@@ -225,31 +225,33 @@
       yearSelect.add(new Option(String(year), String(year), false, String(year) === savedYear));
       cmpYearSelect.add(new Option(String(year), String(year)));
     }
+    cmpMonthSelect.add(new Option("전년 동월", "lastYear"));
     cmpMonthSelect.add(new Option("전월", "auto"));
     for (let month = 1; month <= 12; month += 1) {
       const value = String(month).padStart(2, "0");
       monthSelect.add(new Option(`${month}월`, value, false, value === savedMonth));
       cmpMonthSelect.add(new Option(`${month}월`, value));
     }
-    const fixed = /^(0[1-9]|1[0-2])$/.test(String(savedCmp.month || "")) && savedCmp.year;
-    cmpMonthSelect.value = fixed ? savedCmp.month : "auto";
-    if (fixed) cmpYearSelect.value = String(savedCmp.year);
+    // 처음 들어오면 비교 월은 늘 전년 동월 (겨울·여름 원단위 차이 때문에 작년 같은 달과 본다). 들어온 뒤에는 바꿀 수 있다.
+    cmpMonthSelect.value = "lastYear";
     syncCompare();
   }
 
-  /** '전월'이면 연도 칸을 잠그고 당월의 앞 달 연도를 보여 준다 */
+  /** '전년 동월' · '전월'이면 연도 칸을 잠그고 그 달의 연도를 보여 준다 */
   function syncCompare() {
-    // 고른 값이 목록에 없으면(저장해 둔 연도가 목록 밖 등) 전월로 돌린다
-    if (cmpMonthSelect.value !== "auto" && (!cmpMonthSelect.value || !cmpYearSelect.value)) cmpMonthSelect.value = "auto";
-    const auto = cmpMonthSelect.value === "auto";
+    // 고른 값이 목록에 없으면 전년 동월로 돌린다
+    if (!AUTO_COMPARE.has(cmpMonthSelect.value) && (!cmpMonthSelect.value || !cmpYearSelect.value)) cmpMonthSelect.value = "lastYear";
+    const auto = AUTO_COMPARE.has(cmpMonthSelect.value);
     cmpYearSelect.disabled = auto;
+    const year = Number(yearSelect.value);
+    const month = Number(monthSelect.value);
+    const prev = previousOf(year, month);
+    cmpMonthSelect.options[0].textContent = `전년 동월 (${year - 1}.${month}월)`;
+    cmpMonthSelect.options[1].textContent = `전월 (${prev.month}월)`;
     if (auto) {
-      const prev = previousOf(Number(yearSelect.value), Number(monthSelect.value));
-      if (![...cmpYearSelect.options].some((o) => o.value === String(prev.year))) cmpYearSelect.add(new Option(String(prev.year), String(prev.year)));
-      cmpYearSelect.value = String(prev.year);
-      cmpMonthSelect.options[0].textContent = `전월 (${prev.month}월)`;
-    } else {
-      cmpMonthSelect.options[0].textContent = "전월";
+      const p = comparePeriod();
+      if (![...cmpYearSelect.options].some((o) => o.value === String(p.year))) cmpYearSelect.add(new Option(String(p.year), String(p.year)));
+      cmpYearSelect.value = String(p.year);
     }
   }
 
@@ -311,8 +313,6 @@
     const cmp = comparePeriod();
     try {
       localStorage.setItem(PERIOD_KEY, JSON.stringify({ year: yearSelect.value, month: monthSelect.value }));
-      localStorage.setItem(COMPARE_KEY, JSON.stringify(cmpMonthSelect.value === "auto" ? { month: "auto" }
-        : { year: cmpYearSelect.value, month: cmpMonthSelect.value }));
     } catch (e) { /* 저장 못 해도 화면은 쓴다 */ }
     const seq = ++loadSeq;
     setShown(null);
