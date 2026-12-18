@@ -519,7 +519,7 @@
       else {
         // 계획일 필요 스팀량 — 더블클릭 · Enter 로 직접 고친다 (비우면 생산계획 × 원단위)
         const fixedDemand = x.demandFixed !== null && x.demandFixed !== undefined;
-        const title = fixedDemand ? `직접 넣은 필요 스팀량 ${fmt0(x.demand)}톤 (계산값 ${fmt0(x.demandModel)}톤) — 더블클릭 · Enter 로 고치고, 지우면 계산값`
+        const title = fixedDemand ? `직접 넣은 필요 스팀량 ${fmt0(x.demand)}톤 (계산값 ${fmt0(x.demandModel)}톤) — Enter 로 고치고, 더블클릭하면 계산값으로 (누른 채 끌면 여러 날)`
           : "생산계획 × 원단위로 계산한 필요 스팀량 — 더블클릭 · Enter 로 직접 고칩니다";
         cells.push(`<td class="computed mp-num mp-demand mp-edit-pick${fixedDemand ? " mp-cell-fixed" : ""}" tabindex="0" data-day="${x.day}" data-focus-key="${x.day}-planDemand"`
           + ` data-edit="planDemand" data-edit-value="${x.noPlan ? "" : plain(x.demand, 1)}" data-edit-label="${x.day}일 필요 스팀량"`
@@ -564,7 +564,7 @@
         if (fixed) {
           text = fmt0(value);
           cls += " mp-cell-fixed";
-          title = `직접 넣은 계획값 ${fmt0(value)}톤 — '계획값 입력'을 눌러 고치거나 비웁니다`;
+          title = `직접 넣은 계획값 ${fmt0(value)}톤 — 더블클릭하면 자동 배분으로 (누른 채 끌면 여러 날), Enter 로 고침`;
         }
         // 정비가 아닌 칸은 누르면 자체 운휴(24시간)로 바뀐다
         if (status !== "maint" && !x.noPlan) {
@@ -573,7 +573,7 @@
           // 계획일 돌릴 수 있는 칸은 더블클릭 · Enter 로 스팀량(톤)을 직접 고친다 (비우면 자동 배분)
           let edit = "";
           if (!x.isActual && x.runHours[b.code] > 0) {
-            title += " · 더블클릭 · Enter 로 스팀량 직접 입력";
+            if (!fixed) title += " · 더블클릭 · Enter 로 스팀량 직접 입력";
             edit = ` tabindex="0" data-focus-key="${x.day}-${b.plan}" data-edit="${b.plan}" data-edit-value="${plain(value, 1)}" data-edit-label="${x.day}일 ${esc(b.label)} 스팀량"`;
           }
           cells.push(`<td class="${cls}" data-day="${x.day}" data-field="${b.idle}"${edit} title="${esc(title)}">${text}</td>`);
@@ -832,7 +832,16 @@
     //   처음 누른 칸이 이미 들어가 있으면 끈 칸 전부 해제.
     //   한 칸만 누르고 놓으면 지금처럼 24시간이 되고 글자가 선택돼 숫자를 치면 그 시간으로 바뀐다.
     let drag = null;
+    // 직접 넣은 값(파란 칸) 되돌리기: 더블클릭하면 자동으로, 두 번째 누름을 끌면 같은 열의 파란 칸을 한 번에
+    let reset = null;
+    let resetDoneAt = 0;
     const dayTable = $("mpDayTable");
+    const editTarget = (target) => {
+      if (!(target instanceof Element)) return null;
+      const td = target.closest("td.mp-edit-pick, td.mp-idle-pick");
+      return td && td.dataset.edit ? { td, day: Number(td.dataset.day), field: td.dataset.edit, fixed: td.classList.contains("mp-cell-fixed") } : null;
+    };
+    const fixedCellOf = (day, field) => dayTable.querySelector(`td.mp-cell-fixed[data-day="${day}"][data-edit="${field}"]`);
     const dragTarget = (target) => {
       if (!(target instanceof Element)) return null;
       const pick = target.closest(".mp-idle-pick");
@@ -847,6 +856,13 @@
     };
     const paintDrag = () => {
       dayTable.querySelectorAll(".mp-drag-sel").forEach((td) => td.classList.remove("mp-drag-sel", "mp-drag-off"));
+      if (reset) {
+        for (let d = Math.min(reset.from, reset.to); d <= Math.max(reset.from, reset.to); d += 1) {
+          const td = fixedCellOf(d, reset.field);
+          if (td) td.classList.add("mp-drag-sel", "mp-drag-off");
+        }
+        return;
+      }
       if (!drag) return;
       const lo = Math.min(drag.from, drag.to);
       const hi = Math.max(drag.from, drag.to);
@@ -857,16 +873,32 @@
     };
     dayTable.addEventListener("mousedown", (event) => {
       if (event.button !== 0) return;
+      // 파란 칸(직접 넣은 값) 더블클릭 = 자동으로 되돌리기 — 누른 채 끌면 같은 열의 파란 칸 여러 개
+      if (event.detail >= 2) {
+        const e = editTarget(event.target);
+        if (e && e.fixed) {
+          event.preventDefault();
+          if (pendingClick) { clearTimeout(pendingClick.timer); pendingClick = null; }
+          reset = { field: e.field, from: e.day, to: e.day };
+          paintDrag();
+          return;
+        }
+      }
       const t = dragTarget(event.target);
       if (!t) return;
       event.preventDefault();
       // 두 번째 누름 = 더블클릭: 운휴로 바꾸지 않고 그 칸의 수치를 직접 고친다
       if (event.detail >= 2 && BOILER_IDLE_FIELDS.has(t.field)) {
         if (pendingClick) { clearTimeout(pendingClick.timer); pendingClick = null; }
-        // 첫 누름이 이미 운휴로 바꿨으면(느린 더블클릭) 되돌린다
+        // 첫 누름이 이미 운휴로 바꿨으면(느린 더블클릭) 되돌린다 — 파란 칸이었으면 직접 넣은 값도 자동으로
         if (lastToggle && lastToggle.day === t.day && lastToggle.field === t.field && Date.now() - lastToggle.at < 800) {
           const undo = lastToggle;
           lastToggle = null;
+          if (undo.fixedEdit) {
+            resetDoneAt = Date.now();
+            saveDays([{ day: undo.day, field: undo.field, hours: undo.before }, { day: undo.day, field: undo.fixedEdit, hours: null }]);
+            return;
+          }
           saveDay(undo.day, undo.field, undo.before, null);
           setTimeout(() => editCell(t.day, t.field), 0);
           return;
@@ -877,10 +909,18 @@
       // 다른 칸에 치던 시간이 있으면 먼저 저장한다 (표를 다시 그리면 치던 값이 사라지므로).
       const active = document.activeElement;
       if (active instanceof HTMLInputElement && active.classList.contains("mp-hours")) active.blur();
-      drag = { field: t.field, from: t.day, to: t.day, on: !isOn(t.day, t.field), focusKey: t.focusKey || `${t.day}-${t.field}` };
+      drag = { field: t.field, from: t.day, to: t.day, on: !isOn(t.day, t.field), focusKey: t.focusKey || `${t.day}-${t.field}`,
+        fixedEdit: t.td.classList.contains("mp-cell-fixed") ? t.td.dataset.edit || null : null };
       paintDrag();
     });
     dayTable.addEventListener("mouseover", (event) => {
+      if (reset) {
+        const e = editTarget(event.target);
+        if (!e || e.field !== reset.field || e.day === reset.to) return;
+        reset.to = e.day;
+        paintDrag();
+        return;
+      }
       if (!drag) return;
       const t = dragTarget(event.target);
       if (!t || t.field !== drag.field || t.day === drag.to) return;
@@ -888,6 +928,18 @@
       paintDrag();
     });
     document.addEventListener("mouseup", () => {
+      if (reset) {
+        const r = reset;
+        reset = null;
+        paintDrag();
+        const updates = [];
+        for (let day = Math.min(r.from, r.to); day <= Math.max(r.from, r.to); day += 1) {
+          if (fixedCellOf(day, r.field)) updates.push({ day, field: r.field, hours: null });
+        }
+        resetDoneAt = Date.now();   // 뒤따르는 dblclick 이 되돌린 칸에 입력칸을 열지 않게
+        saveDays(updates);
+        return;
+      }
       if (!drag) return;
       const d = drag;
       drag = null;
@@ -896,7 +948,7 @@
       const hi = Math.max(d.from, d.to);
       if (lo === hi) {
         const toggle = () => {
-          lastToggle = { day: lo, field: d.field, before: num(((current.yd.days.get(iso(current.year, current.month, lo)) || {})[d.field])), at: Date.now() };
+          lastToggle = { day: lo, field: d.field, before: num(((current.yd.days.get(iso(current.year, current.month, lo)) || {})[d.field])), at: Date.now(), fixedEdit: d.fixedEdit };
           saveDay(lo, d.field, d.on ? 24 : offValue(lo, d.field), d.on ? `${lo}-${d.field}` : null);
         };
         // 보일러 칸은 더블클릭(스팀량 직접 입력)과 가리려고 잠깐 기다렸다가 운휴로 바꾼다
@@ -912,6 +964,7 @@
     });
     // 더블클릭 (필요 스팀량 칸 — 누르기 동작이 없는 칸)
     dayTable.addEventListener("dblclick", (event) => {
+      if (Date.now() - resetDoneAt < 600) return;
       const td = event.target instanceof Element ? event.target.closest("td.mp-edit-pick") : null;
       if (td && !td.classList.contains("mp-idle-pick")) openEditor(td);
     });
