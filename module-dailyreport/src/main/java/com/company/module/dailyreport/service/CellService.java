@@ -897,8 +897,8 @@ public class CellService {
         List<DailyReportTable> targets = tableRepository.findSameMonthTablesAfterDate(
                 tableCode, fromDate, fromMonth.atDay(1), fromMonth.atEndOfMonth());
 
+        boolean anyChanged = false;
         for (DailyReportTable targetTable : targets) {
-            boolean changed = false;
             for (DailyReportCell cell : targetTable.getCells()) {
                 if (cell.getRowIndex() == null || cell.getColIndex() == null) {
                     continue;
@@ -912,15 +912,21 @@ public class CellService {
                 // 무관하게 "가장 마지막에 수정한 값"이 항상 이긴다(표1~4와의 핵심 차이).
                 if (!Objects.equals(cell.getCellValue(), newValue)) {
                     cell.carryOverValue(newValue);
-                    changed = true;
+                    anyChanged = true;
                 }
             }
-            // ★ 과거월 롤링 헤더(예: "'26년 12월")가 이미 생성된 미래 일보에도 즉시
-            // 반영되도록, 기존 메서드를 그대로 재사용(변경이 있었을 때만 호출).
-            if (changed) {
-                propagateRollingHeadersForward(targetTable.getDailyReport().getReportDate(),
-                        tableCode, SAFETY_INCIDENT_SUBTOTAL_COL);
-            }
+        }
+        // ★★ 2026-12 성능 수정 — propagateRollingHeadersForward()는 호출 1번당
+        // "fromDate 이후 최대 2개월치 미래 일보 전체"를 훑는 무거운 메서드이다.
+        // 당초 targets(대상 날짜) 루프 "안"에서 매번 호출하도록 되어 있어, 당월에
+        // 남은 날짜 수만큼(예: 20일이면 20회) 이 무거운 재계산이 중첩 실행되어
+        // 저장 API가 지연/타임아웃(500)되는 운영 버그가 있었다. targets 자체가
+        // 이미 "fromDate 이후 전체 날짜"이므로, 변경이 하나라도 있었으면 원본
+        // 수정일(fromDate) 기준으로 딱 1번만 호출해도 동일하게 전체 범위가
+        // 재계산된다 — 표1~4(propagateValueForward 쪽)는 애초에 이 호출을
+        // hop 루프 "안"에서 매 hop 1번씩만 하도록 설계되어 있어 이 버그와 무관.
+        if (anyChanged) {
+            propagateRollingHeadersForward(fromDate, tableCode, SAFETY_INCIDENT_SUBTOTAL_COL);
         }
     }
 
