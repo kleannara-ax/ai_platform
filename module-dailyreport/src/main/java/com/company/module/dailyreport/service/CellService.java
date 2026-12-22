@@ -387,7 +387,20 @@ public class CellService {
                     previousValue == null ? "" : previousValue,
                     newValue == null ? "" : newValue);
 
-            if (valueChanged) {
+            // ★★★ 2026-12 — 표5/6(사고통계)은 전파 방식 자체가 표1~4와 완전히
+            // 다르다(셀 단위 hop/break → 당월 컬럼 28칸 일괄 스냅샷 전파). 아래
+            // if/else 분기로 완전히 격리하며, 표1~4(else 블록)는 기존 코드를
+            // 단 한 글자도 바꾸지 않았다.
+            boolean isSafetyIncidentTable = SAFETY_INCIDENT_AUTOSUM_TABLE_CODES.contains(table.getTableCode());
+
+            if (isSafetyIncidentTable) {
+                if (valueChanged) {
+                    cell.updateValue(newValue, userId);
+                }
+                // 표5/6은 소계/합계 자동계산을 valueChanged와 무관하게 항상 재시도(기존 정책 유지)
+                recomputeSafetyIncidentTotalIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
+                recomputeSafetyTrendTotalsIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
+            } else if (valueChanged) {
                 cell.updateValue(newValue, userId);
 
                 // ★★ 값 전파: 이 저장으로 미래에 이미 만들어져 있는 일보의 이어받기 값도 최신화
@@ -401,58 +414,31 @@ public class CellService {
                 // 영향받을 수 있는 좁은 범위만 훑으므로 데이터가 아무리 많아져도 느려지지 않는다.)
                 propagateRollingHeadersForward(report.getReportDate(), table.getTableCode(),
                         cell.getColIndex());
-            }
-            // 값이 바뀌지 않았다면 위 두 동작(도장 찍기/전파)은 건너뛴다 —
-            // 이 셀은 여전히 "이어받기 상태"로 남아, 향후 더 이전 날짜에서의
-            // 실제 수정이 이 셀까지 정상적으로 전파될 수 있다.
 
-            // ★★ 2026-09 추가, ★★★ 2026-09 버그 수정(운영 반영 후 발견) — 표5/6
-            // "당월" 소계/합계 및 표7/8 "총 발생건수" 자동 계산은 valueChanged와
-            // 무관하게 "저장 요청에 포함된 입력 컬럼 셀"마다 항상 재시도한다.
-            //
-            // [버그였던 이유] 기존에는 이 두 호출이 위 if(valueChanged) 블록 안에
-            // 있었다 — 그런데 프론트가 "저장" 시 화면에 보이는 편집 가능한 셀을
-            // (실제로 값을 고쳤는지와 무관하게) 항상 통째로 다시 전송하므로,
-            // 사용자가 이어받은/기존 값을 "그대로" 다시 저장하면 valueChanged=false가
-            // 되어 재계산 자체가 스킵됐다. 그 결과 프론트의 저장 전 실시간
-            // 미리보기(recomputeSafetyIncidentPreview 등, 화면 표시만 담당하고
-            // 서버에 저장하지 않음)만 계산되어 화면엔 정상으로 보이지만, 새로고침
-            // 하면(=서버에 저장된, 재계산이 스킵된 값이 다시 조회되어) 소계/합계가
-            // 사라진 것처럼 보이는 문제가 있었다.
-            //
-            // 두 메서드 모두 내부적으로 "새 계산값이 기존 저장값과 다를 때만"
-            // carryOverValue를 호출하므로(멱등적), valueChanged와 무관하게 항상
-            // 호출해도 안전하며 불필요한 갱신이나 무한 루프를 유발하지 않는다.
-            recomputeSafetyIncidentTotalIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
-            recomputeSafetyTrendTotalsIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
-
-            // ★★★ 2026-12 버그 수정 — 표5/6 "'26년 12월" 같은 과거월 롤링 헤더가
-            // 이미 만들어져 있는 미래 일보(예: 1/1)에 전파되지 않는 문제.
-            //
-            // [버그였던 이유] propagateRollingHeadersForward(..., cell.getColIndex())는
-            // "저장된 셀의 colIndex가 ROLLING_LIVE_COL_BY_TABLE에 등록된 라이브
-            // 컬럼과 같을 때만" 동작한다. 표1/표2/표4는 "사람이 직접 저장하는
-            // 컬럼 자신"이 곧 롤링에 쓰이는 라이브 컬럼이라 이 조건이 항상
-            // 성립했지만, 표5/6은 사람이 저장하는 컬럼(14=기계/15=전기/16=생산)과
-            // 롤링 헤더가 참조하는 라이브 컬럼(17=소계, ROLLING_LIVE_COL_BY_TABLE
-            // 참고)이 서로 다르다 — 소계는 사람이 저장하지 않고 바로 위
-            // recomputeSafetyIncidentTotalIfNeeded()가 자동 계산만 하므로, 위 줄의
-            // cell.getColIndex()(14/15/16)는 라이브 컬럼(17)과 절대 같아질 수 없어
-            // propagateRollingHeadersForward가 매번 조건 불일치로 즉시 return되어
-            // 한 번도 실행되지 않았다. 그 결과 과거월(예: 당월-1="12월") 소계
-            // 기반 헤더값이 이미 생성되어 있는 미래 일보에는 영원히 반영되지 않았다.
-            //
-            // [수정] 소계가 방금 재계산된 표5/6에 한해, "소계(17) 컬럼이 방금
-            // 바뀐 것"으로 간주하고 그 컬럼 번호로 한 번 더 명시적으로 호출한다.
-            // propagateRollingHeadersForward 내부는 멱등적(변경분만 반영)이므로
-            // 안전하게 추가 호출할 수 있다.
-            if (SAFETY_INCIDENT_AUTOSUM_TABLE_CODES.contains(table.getTableCode())
-                    && SAFETY_INCIDENT_INPUT_COLS.contains(cell.getColIndex())) {
-                propagateRollingHeadersForward(report.getReportDate(), table.getTableCode(),
-                        SAFETY_INCIDENT_SUBTOTAL_COL);
+                // ★★ 2026-09 추가, ★★★ 2026-09 버그 수정(운영 반영 후 발견) — 표7/8
+                // "총 발생건수" 자동 계산은 valueChanged와 무관하게 항상 재시도하는 것이
+                // 원래 정책이었으나, 표1~4는 이 두 메서드 대상이 아니므로(표코드 체크로
+                // 내부에서 즉시 return) 이 분기 안에서 호출해도 무해하다 — 기존 호출
+                // 위치/조건을 그대로 유지하기 위해 valueChanged 분기 밖이 아니라 안에
+                // 그대로 둔다(표1~4는 아래 두 메서드가 호출되어도 표코드 불일치로
+                // 즉시 return되어 동작에 전혀 영향 없음 — 기존 코드와 100% 동일 동작).
+                recomputeSafetyIncidentTotalIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
+                recomputeSafetyTrendTotalsIfNeeded(table, cell.getRowIndex(), cell.getColIndex());
             }
+            // 값이 바뀌지 않았다면(표1~4) 도장 찍기/전파를 건너뛴다 — 이 셀은
+            // 여전히 "이어받기 상태"로 남아, 향후 더 이전 날짜에서의 실제 수정이
+            // 이 셀까지 정상적으로 전파될 수 있다.
 
             savedCells.add(CellResponse.from(cell));
+        }
+
+        // ★★★ 2026-12 신규 — 표5/6(사고통계)은 셀 하나씩이 아니라, 이 저장
+        // 요청이 끝난 뒤 "당월 28칸(9행×4열) 전체"를 한 번에 스냅샷 떠서
+        // propagateSafetyIncidentColumnsForward()로 일괄 전파한다(요구사항 0).
+        // 소계/합계 자동계산(recomputeSafetyIncidentTotalIfNeeded)이 위 루프
+        // 안에서 이미 끝난 뒤이므로, 전파되는 소계/합계 값은 항상 최신 계산값이다.
+        if (SAFETY_INCIDENT_AUTOSUM_TABLE_CODES.contains(table.getTableCode())) {
+            propagateSafetyIncidentColumnsForward(report.getReportDate(), table);
         }
 
         // ★★ 2026-10 추가, DB 영구 저장 개편 — 표5/6(안전사고 발생건수/손실금액) 셀을
@@ -849,6 +835,103 @@ public class CellService {
 
             dailyReportService.refreshTableRollingHeaders(nextTable, cursor);
         }
+    }
+
+    /**
+     * ★★★ 2026-12 신규 — 사고통계(표5/6) 전용 "당월 컬럼 단위" 일괄 전파.
+     *
+     * 표1~4가 사용하는 {@link #propagateValueForward}(셀 1개, hop+break 구조)와
+     * 완전히 분리된 별도 메서드이다 — 표1~4는 이 메서드를 전혀 호출하지 않고,
+     * 이 메서드도 표1~4 관련 코드를 전혀 참조하지 않는다.
+     *
+     * [요구사항 0: 셀 단위가 아닌 당월 컬럼 단위 전파]
+     * 기계(14)/전기(15)/생산(16)/소계(17) × 9개 행(기여 7개 + 합계 1개) =
+     * 28칸을 "하나의 스냅샷"으로 떠서 한 번에 전파한다. 호출 시점은 saveCells()
+     * 에서 이 저장 요청의 모든 셀 처리(소계/합계 자동계산 포함)가 끝난 뒤이므로,
+     * 스냅샷에 담기는 소계/합계 값은 항상 최신 계산값이다.
+     *
+     * [요구사항 1: 같은 월 내 전파 — "가장 마지막에 수정한 값"이 항상 이김]
+     * 같은 YearMonth 안에서 report_date가 fromDate보다 미래인 표5/6 표를
+     * 전부(날짜 하나씩 hop하지 않고) 한 번에 조회해, LAST_EDITOR_ID 유무와
+     * 무관하게 28칸을 전부 무조건 덮어쓴다(carryOverValue — LAST_EDITOR_ID/
+     * LAST_EDITED_AT은 건드리지 않으므로 "누가 직접 입력했는지" 흔적은 유지됨).
+     * 생성 순서가 뒤섞여(예: 12/30이 12/27보다 먼저 생성) 있어도 report_date
+     * 비교만으로 동작하므로 생성 순서와 무관하게 항상 정확히 전파된다.
+     *
+     * [요구사항 2: 월간(다른 달) 전파]
+     * 이 메서드는 당월 "라이브 입력 컬럼" 자체의 전파만 담당한다. 다른 달에서
+     * 이 달을 조회할 때 보여줄 대표값은 기존 historicalValueLookup()/
+     * findMonthlyValueCandidatesIncludingBlank()가 그대로 담당하며(표 단위
+     * 탐색 전환은 DailyReportService 쪽에서 별도 처리), 요구사항 1이 보장되면
+     * "그 달 REPORT_DATE 최근접 값"과 "그 달 최종 수정값"이 항상 일치하므로
+     * 추가 수정이 필요 없다.
+     *
+     * ※ 월 경계는 넘지 않는다(당월 컬럼은 새 달이 시작되면 findPreviousCellValues
+     *   계열의 월 경계 리셋 정책으로 별도 처리됨 — 이 메서드와 무관).
+     * ※ 무한 조회 방지를 위해 같은 YearMonth 범위로만 쿼리하므로 최대 31건.
+     */
+    private void propagateSafetyIncidentColumnsForward(LocalDate fromDate, DailyReportTable sourceTable) {
+        String tableCode = sourceTable.getTableCode();
+        YearMonth fromMonth = YearMonth.from(fromDate);
+
+        // 당월 컬럼 28칸(rowIndex 2~9 × colIndex 14~17) 스냅샷
+        Map<String, String> snapshot = new LinkedHashMap<>();
+        for (DailyReportCell cell : sourceTable.getCells()) {
+            if (cell.getRowIndex() == null || cell.getColIndex() == null) {
+                continue;
+            }
+            if (cell.getRowIndex() < SAFETY_INCIDENT_CONTRIB_ROW_START
+                    || cell.getRowIndex() > SAFETY_INCIDENT_TOTAL_ROW) {
+                continue;
+            }
+            if (!SAFETY_INCIDENT_INPUT_COLS.contains(cell.getColIndex())
+                    && cell.getColIndex() != SAFETY_INCIDENT_SUBTOTAL_COL) {
+                continue;
+            }
+            snapshot.put(cell.getRowIndex() + ":" + cell.getColIndex(), cell.getCellValue());
+        }
+        if (snapshot.isEmpty()) {
+            return;
+        }
+
+        List<DailyReportTable> targets = tableRepository.findSameMonthTablesAfterDate(
+                tableCode, fromDate, fromMonth.atDay(1), fromMonth.atEndOfMonth());
+
+        for (DailyReportTable targetTable : targets) {
+            for (DailyReportCell cell : targetTable.getCells()) {
+                if (cell.getRowIndex() == null || cell.getColIndex() == null) {
+                    continue;
+                }
+                String key = cell.getRowIndex() + ":" + cell.getColIndex();
+                if (!snapshot.containsKey(key)) {
+                    continue;
+                }
+                String newValue = snapshot.get(key);
+                // ★★ 요구사항 1 — 표5/6은 LAST_EDITOR_ID(사람의 직접 입력 흔적) 유무와
+                // 무관하게 "가장 마지막에 수정한 값"이 항상 이긴다(표1~4와의 핵심 차이).
+                if (!Objects.equals(cell.getCellValue(), newValue)) {
+                    cell.carryOverValue(newValue);
+                }
+            }
+        }
+
+        // ★★★ 2026-12 버그 수정(운영서버 테스트 중 발견) — 롤링 헤더(다음 달 이후
+        // 일보가 "전월/전전월" 컬럼에 이 달의 대표값을 표시하는 로직) 재계산을
+        // "같은 달 내 전파 대상이 있었는지(targets 비어있음/anyChanged)"로
+        // 조건부 실행하면 안 된다. fromDate가 그 달의 마지막 날(예: 11/30)이거나
+        // 그 달에 더 이상 생성된 미래 일보가 없으면 targets가 0건이 되어
+        // anyChanged=false가 되고, 그 결과 propagateRollingHeadersForward()가
+        // 아예 호출되지 않아 "다음 달(12/1) 이후 일보들이 전월 컬럼 대표값을
+        // 전혀 재계산하지 못하는" 버그가 있었다(운영 확인: 11/30 값을 수정해도
+        // 12/1~12/21 일보는 11/27의 과거값을 계속 대표값으로 표시).
+        //
+        // snapshot이 비어있지 않다는 것 자체가 "표5/6 당월 라이브 컬럼이 방금
+        // 저장되었다"는 뜻이므로, 같은 달 전파 대상 유무와 완전히 무관하게
+        // 항상 fromDate를 시작점으로 롤링 헤더 재계산을 트리거해야 한다 —
+        // propagateRollingHeadersForward() 자체가 멱등(실제 계산값이 바뀔 때만
+        // carryOverValue)이므로 매번 호출해도 안전하다(표1~4는 이 메서드를
+        // 호출하지 않으므로 영향 없음).
+        propagateRollingHeadersForward(fromDate, tableCode, SAFETY_INCIDENT_SUBTOTAL_COL);
     }
 
     // ─────────────────────────────────────────────

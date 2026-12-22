@@ -1379,11 +1379,142 @@ public class DailyReportService {
 
     /** 8개 기본 표 구조 생성 (신규 일보 자동 생성 시) */
     private void createDefaultTables(DailyReport report, Map<String, String> previousValues) {
+        // ★★★ 2026-12 — 표5/6(사고통계)만 "표 단위" 이어받기 값으로 override.
+        // 표1~4/7/8의 previousValues는 전혀 손대지 않는다(기존 findPreviousCellValues
+        // 결과 그대로 사용) — 표5/6 key만 덮어쓰거나(override) 새로 추가한다.
+        Map<String, String> effectiveValues = mergeWithSafetyIncidentCarryOver(
+                previousValues, report.getReportDate());
         for (int i = 0; i < TABLE_DEFINITIONS.length; i++) {
             DailyReportTable table = buildDefaultTable(TABLE_DEFINITIONS[i], i + 1);
             report.addTable(table);
-            populateAndSyncNewTable(table, report.getReportDate(), previousValues);
+            populateAndSyncNewTable(table, report.getReportDate(), effectiveValues);
         }
+    }
+
+    /**
+     * ★★★ 2026-12 신규 — previousValues(표1~4/7/8 포함 기존 일보 단위 이어받기
+     * 결과) 맵에서 표5/6(TBL_SAFETY_INCIDENT_COUNT/AMOUNT) 관련 key만
+     * findPreviousCellValuesForSafetyIncident()의 "표 단위" 결과로 교체한다.
+     *
+     * - 원본 previousValues 맵 자체는 변경하지 않고 새 맵을 반환한다(불변성 유지,
+     *   호출측이 같은 previousValues를 다른 곳에서 재사용해도 안전).
+     * - 표1~4/7/8 key는 100% 원본 그대로 유지된다.
+     */
+    private Map<String, String> mergeWithSafetyIncidentCarryOver(
+            Map<String, String> previousValues, LocalDate reportDate) {
+        Map<String, String> merged = new LinkedHashMap<>(previousValues);
+        for (String tableCode : SAFETY_INCIDENT_LATEST_VALUE_TABLE_CODES) {
+            merged.keySet().removeIf(key -> key.startsWith(tableCode + ":"));
+        }
+        merged.putAll(findPreviousCellValuesForSafetyIncident(reportDate));
+        return merged;
+    }
+
+    /**
+     * ★★★ 2026-12 신규 — 사고통계(표5/6) 전용 "표 단위" 값 이어받기.
+     *
+     * 표1~4/7/8(및 기존 findPreviousCellValues 전체 흐름)은 이 메서드를 전혀
+     * 거치지 않는다 — 기존 코드는 1바이트도 수정하지 않았다. populateAndSyncNewTable()
+     * 호출 직후, 표5/6 2개 표에 한해서만 이 메서드의 결과로 해당 2개 표코드의
+     * carry-over 값을 덮어쓴다(override).
+     *
+     * [일보 단위 → 표 단위 전환] 기존 findPreviousCellValues()는 daily_report
+     * 테이블만 보고 "REPORT_DATE가 가장 가까운 직전 일보" 1건을 확정한 뒤 그
+     * 일보 안에 표가 있는지 찾는다 — 그 일보에 하필 표5/6이 아직 없으면(구
+     * 일보에 표가 뒤늦게 백필된 경우 등) 더 과거로 재탐색하지 않고 그대로
+     * 누락된다(2026-12 운영 확인: 12/30·12/31 공란 버그의 근본 원인). 이
+     * 메서드는 daily_report_table을 직접 기준으로 "이 tableCode의 표가 실제로
+     * 존재하는 가장 가까운 과거 표" 1건을 바로 찾아 이 결함을 제거한다.
+     *
+     * [REPORT_DATE 최근접 → LAST_EDITED_AT 최근접 전환] "같은 월 내 전파"
+     * 설계(표5/6은 '가장 마지막에 수정한 값'이 항상 이김, 날짜 순서 무관)에
+     * 따라, 찾아낸 직전 표가 reportDate와 같은 YearMonth에 속한다면
+     * REPORT_DATE가 아니라 그 표 안에서 "LAST_EDITED_AT이 가장 최근인 DATA
+     * 셀의 입력 시각"을 기준으로 소스를 재확정한다 — 생성 순서가 뒤섞여도
+     * (예: 12/19가 12/27보다 먼저 생성) 항상 "가장 최근에 사람이 수정한 값"을
+     * 이어받도록 보장한다. 월이 다르면(직전 표가 reportDate의 전월 이전)
+     * 기존 월 경계 리셋 정책(MONTH_RESET_LIVE_COORDS)을 그대로 적용한다.
+     *
+     * @return key = "tableCode:excelCoord", value = 이어받을 값. 표가 전혀
+     *         존재하지 않으면 빈 맵.
+     */
+    private Map<String, String> findPreviousCellValuesForSafetyIncident(LocalDate reportDate) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (String tableCode : SAFETY_INCIDENT_LATEST_VALUE_TABLE_CODES) {
+            DailyReportTable sourceTable = tableRepository
+                    .findTopByTableCodeAndDailyReport_ReportDateLessThanOrderByDailyReport_ReportDateDesc(
+                            tableCode, reportDate)
+                    .orElse(null);
+            if (sourceTable == null) {
+                continue; // 이 tableCode의 표가 과거에 전혀 존재하지 않음 — 이어받을 값 없음
+            }
+
+            boolean sameMonth = YearMonth.from(sourceTable.getDailyReport().getReportDate())
+                    .equals(YearMonth.from(reportDate));
+            if (sameMonth) {
+                // ★ 같은 월이면 "그 달에서 LAST_EDITED_AT이 가장 최근인 표"를
+                //   한번 더 찾아 소스를 교체한다(생성 순서 역전 방어).
+                DailyReportTable latestEditedTable = findLatestEditedSafetyIncidentTableInMonth(
+                        tableCode, reportDate, YearMonth.from(reportDate));
+                if (latestEditedTable != null) {
+                    sourceTable = latestEditedTable;
+                }
+            }
+
+            boolean monthChanged = !YearMonth.from(sourceTable.getDailyReport().getReportDate())
+                    .equals(YearMonth.from(reportDate));
+            for (DailyReportCell cell : sourceTable.getCells()) {
+                if (!"DATA".equals(cell.getCellType())) {
+                    continue;
+                }
+                if (cell.getCellValue() == null || cell.getCellValue().isBlank()) {
+                    continue;
+                }
+                if (cell.getExcelCoord() == null) {
+                    continue;
+                }
+                if (monthChanged && DefaultCellTemplate.MONTH_RESET_LIVE_COORDS
+                        .contains(DefaultCellTemplate.monthResetKey(tableCode, cell.getColIndex()))) {
+                    continue; // 월이 바뀌었고 "당월" 라이브 컬럼이면 이어받지 않음(0으로 시작)
+                }
+                result.put(carryOverKey(tableCode, cell.getExcelCoord()), cell.getCellValue());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * ★★★ 2026-12 신규 — targetMonth(YearMonth) 범위 내에서, tableCode의 표 중
+     * "DATA 셀의 LAST_EDITED_AT이 가장 최근인" 표를 찾는다(reportDate 미포함,
+     * 그보다 이전 날짜만 대상 — 아직 생성되지 않은 미래 자신은 제외).
+     *
+     * [판단 기준] 표 전체에서 하나라도 사람이 직접 입력한 흔적(LAST_EDITOR_ID
+     * 존재)이 있는 DATA 셀의 LAST_EDITED_AT 중 최댓값을 그 표의 "최종 수정
+     * 시각"으로 간주한다. 아무도 직접 입력한 적 없는(이어받기만 된) 표는
+     * LAST_EDITED_AT이 전부 null이므로 비교 대상에서 제외된다 — 이 경우
+     * REPORT_DATE 최근접 결과(호출측의 sourceTable)를 그대로 사용한다.
+     *
+     * @return 가장 최근에 수정된 표. 비교 가능한 표가 하나도 없으면 null
+     *         (호출측이 기존 REPORT_DATE 최근접 결과를 유지).
+     */
+    private DailyReportTable findLatestEditedSafetyIncidentTableInMonth(
+            String tableCode, LocalDate reportDate, YearMonth targetMonth) {
+        List<DailyReportTable> candidates = tableRepository.findSameMonthTablesAfterDate(
+                tableCode, targetMonth.atDay(1).minusDays(1), targetMonth.atDay(1), reportDate.minusDays(1));
+        DailyReportTable best = null;
+        LocalDateTime bestEditedAt = null;
+        for (DailyReportTable candidate : candidates) {
+            for (DailyReportCell cell : candidate.getCells()) {
+                if (!"DATA".equals(cell.getCellType()) || cell.getLastEditedAt() == null) {
+                    continue;
+                }
+                if (bestEditedAt == null || cell.getLastEditedAt().isAfter(bestEditedAt)) {
+                    bestEditedAt = cell.getLastEditedAt();
+                    best = candidate;
+                }
+            }
+        }
+        return best;
     }
 
     /**
@@ -1398,6 +1529,10 @@ public class DailyReportService {
         Set<String> existingCodes = report.getTables().stream()
                 .map(DailyReportTable::getTableCode)
                 .collect(Collectors.toSet());
+        // ★★★ 2026-12 — createDefaultTables()와 동일하게, 표5/6만 "표 단위"
+        // 이어받기 값으로 override한다(표1~4/7/8 previousValues는 무수정).
+        Map<String, String> effectiveValues = mergeWithSafetyIncidentCarryOver(
+                previousValues, report.getReportDate());
         boolean added = false;
         for (int i = 0; i < TABLE_DEFINITIONS.length; i++) {
             String code = TABLE_DEFINITIONS[i][0];
@@ -1406,7 +1541,7 @@ public class DailyReportService {
             }
             DailyReportTable table = buildDefaultTable(TABLE_DEFINITIONS[i], i + 1);
             report.addTable(table);
-            populateAndSyncNewTable(table, report.getReportDate(), previousValues);
+            populateAndSyncNewTable(table, report.getReportDate(), effectiveValues);
             added = true;
         }
         return added;
