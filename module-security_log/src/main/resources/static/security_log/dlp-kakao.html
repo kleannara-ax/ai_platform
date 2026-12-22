@@ -35,7 +35,7 @@
         <span class="kk-dept-hint" id="dpHint">펼치기</span>
       </button>
       <div id="dpPanel" class="hidden">
-        <div class="table-responsive"><table class="table rp-tbl align-middle">
+        <div class="table-responsive"><table class="table rp-tbl align-middle" id="dpTbl">
           <thead><tr><th>사업부</th><th>부서</th><th>사용 중 인원</th><th>7일 내 만료</th><th class="text-start">사용 중 인원 (이름 · 종료일)</th></tr></thead>
           <tbody id="dpBody"></tbody>
         </table></div>
@@ -481,6 +481,7 @@
     colApply(t, colLoad(t));
   }
   colInit($('lgTbl'));
+  colInit($('dpTbl'));
 
   loadLedger();
 })();
