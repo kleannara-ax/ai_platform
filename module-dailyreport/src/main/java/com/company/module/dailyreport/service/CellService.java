@@ -897,7 +897,6 @@ public class CellService {
         List<DailyReportTable> targets = tableRepository.findSameMonthTablesAfterDate(
                 tableCode, fromDate, fromMonth.atDay(1), fromMonth.atEndOfMonth());
 
-        boolean anyChanged = false;
         for (DailyReportTable targetTable : targets) {
             for (DailyReportCell cell : targetTable.getCells()) {
                 if (cell.getRowIndex() == null || cell.getColIndex() == null) {
@@ -912,22 +911,27 @@ public class CellService {
                 // 무관하게 "가장 마지막에 수정한 값"이 항상 이긴다(표1~4와의 핵심 차이).
                 if (!Objects.equals(cell.getCellValue(), newValue)) {
                     cell.carryOverValue(newValue);
-                    anyChanged = true;
                 }
             }
         }
-        // ★★ 2026-12 성능 수정 — propagateRollingHeadersForward()는 호출 1번당
-        // "fromDate 이후 최대 2개월치 미래 일보 전체"를 훑는 무거운 메서드이다.
-        // 당초 targets(대상 날짜) 루프 "안"에서 매번 호출하도록 되어 있어, 당월에
-        // 남은 날짜 수만큼(예: 20일이면 20회) 이 무거운 재계산이 중첩 실행되어
-        // 저장 API가 지연/타임아웃(500)되는 운영 버그가 있었다. targets 자체가
-        // 이미 "fromDate 이후 전체 날짜"이므로, 변경이 하나라도 있었으면 원본
-        // 수정일(fromDate) 기준으로 딱 1번만 호출해도 동일하게 전체 범위가
-        // 재계산된다 — 표1~4(propagateValueForward 쪽)는 애초에 이 호출을
-        // hop 루프 "안"에서 매 hop 1번씩만 하도록 설계되어 있어 이 버그와 무관.
-        if (anyChanged) {
-            propagateRollingHeadersForward(fromDate, tableCode, SAFETY_INCIDENT_SUBTOTAL_COL);
-        }
+
+        // ★★★ 2026-12 버그 수정(운영서버 테스트 중 발견) — 롤링 헤더(다음 달 이후
+        // 일보가 "전월/전전월" 컬럼에 이 달의 대표값을 표시하는 로직) 재계산을
+        // "같은 달 내 전파 대상이 있었는지(targets 비어있음/anyChanged)"로
+        // 조건부 실행하면 안 된다. fromDate가 그 달의 마지막 날(예: 11/30)이거나
+        // 그 달에 더 이상 생성된 미래 일보가 없으면 targets가 0건이 되어
+        // anyChanged=false가 되고, 그 결과 propagateRollingHeadersForward()가
+        // 아예 호출되지 않아 "다음 달(12/1) 이후 일보들이 전월 컬럼 대표값을
+        // 전혀 재계산하지 못하는" 버그가 있었다(운영 확인: 11/30 값을 수정해도
+        // 12/1~12/21 일보는 11/27의 과거값을 계속 대표값으로 표시).
+        //
+        // snapshot이 비어있지 않다는 것 자체가 "표5/6 당월 라이브 컬럼이 방금
+        // 저장되었다"는 뜻이므로, 같은 달 전파 대상 유무와 완전히 무관하게
+        // 항상 fromDate를 시작점으로 롤링 헤더 재계산을 트리거해야 한다 —
+        // propagateRollingHeadersForward() 자체가 멱등(실제 계산값이 바뀔 때만
+        // carryOverValue)이므로 매번 호출해도 안전하다(표1~4는 이 메서드를
+        // 호출하지 않으므로 영향 없음).
+        propagateRollingHeadersForward(fromDate, tableCode, SAFETY_INCIDENT_SUBTOTAL_COL);
     }
 
     // ─────────────────────────────────────────────
