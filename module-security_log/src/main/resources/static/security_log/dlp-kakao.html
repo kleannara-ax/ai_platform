@@ -55,7 +55,7 @@
         <button type="button" class="btn-m btn-primary-m btn-xs hidden" id="lgAddBtn"><i class="fas fa-plus"></i>등록</button>
       </div>
       <div id="lgImportResult" class="kk-import-result hidden" role="status" aria-live="polite"></div>
-      <div class="table-responsive"><table class="table rp-tbl align-middle">
+      <div class="table-responsive"><table class="table rp-tbl align-middle" id="lgTbl">
         <thead><tr><th>사업부</th><th>부서</th><th>이름</th><th>신청 시작일</th><th>신청 종료일</th><th>최신여부</th><th>상태</th><th>전자결재 문서번호</th><th>사유</th><th></th></tr></thead>
         <tbody id="lgBody"></tbody>
       </table></div>
@@ -424,6 +424,63 @@
     $('dpPanel').classList.toggle('hidden', !open);
     $('dpHint').textContent = open ? '접기' : '펼치기';
   };
+
+  // ---------------- 표 칸 너비 마우스 조절 (보고서 화면과 같은 방식): 머리글 칸 사이 경계선을 끌면 왼쪽·오른쪽 칸 너비가 서로 바뀜
+  //      이 브라우저에만 저장(localStorage) · 경계선 더블클릭 = 왼쪽 칸 원래대로
+  const COLW_KEY = 'seclog_dlp_kakao_colw_';
+  const COLW_MIN = 40;
+  const colThs = (t) => [...t.tHead.rows[0].cells];
+  function colApply(t, w) {
+    const cs = colThs(t);
+    if (!w || !Array.isArray(w.pct) || w.pct.length !== cs.length) {
+      t.classList.remove('rp-colfix'); t.style.width = ''; cs.forEach(c => { c.style.width = ''; }); return;
+    }
+    t.classList.add('rp-colfix'); t.style.width = (Math.max(1, Number(w.ratio) || 1) * 100) + '%';
+    cs.forEach((c, i) => { c.style.width = w.pct[i] + '%'; });
+  }
+  function colLoad(t) { try { return JSON.parse(localStorage.getItem(COLW_KEY + t.id) || 'null'); } catch (e) { return null; } }
+  function colSave(t, w) { try { localStorage.setItem(COLW_KEY + t.id, JSON.stringify(w)); } catch (e) { /* 저장 불가 → 이 화면에서만 유지 */ } }
+  function colMeasure(t) {
+    const px = colThs(t).map(c => c.getBoundingClientRect().width);
+    const tw = px.reduce((a, b) => a + b, 0) || 1;
+    return { px, tw, ratio: Math.max(1, tw / (t.parentElement.clientWidth || tw)) };
+  }
+  const colToW = (px, tw, ratio) => ({ pct: px.map(v => +(v / tw * 100).toFixed(3)), ratio: +ratio.toFixed(4) });
+  function colDrag(e, t, i) {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const m = colMeasure(t); const px = m.px.slice(); const x0 = e.clientX; const a0 = px[i]; const b0 = px[i + 1];
+    const lo = Math.min(COLW_MIN, a0) - a0; const hi = b0 - Math.min(COLW_MIN, b0);
+    const h = e.currentTarget; h.setPointerCapture(e.pointerId); document.body.classList.add('rp-col-resizing');
+    colApply(t, colToW(px, m.tw, m.ratio));
+    const move = (ev) => { const d = Math.max(lo, Math.min(hi, ev.clientX - x0)); px[i] = a0 + d; px[i + 1] = b0 - d; colApply(t, colToW(px, m.tw, m.ratio)); };
+    const up = () => {
+      h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+      document.body.classList.remove('rp-col-resizing'); colSave(t, colToW(px, m.tw, m.ratio));
+    };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  }
+  function colOne(t, i) { // 왼쪽 칸만 원래(자동) 너비로, 차이는 오른쪽 칸에서 맞춤
+    if (!t.classList.contains('rp-colfix')) return;
+    const keep = colLoad(t); colApply(t, null); const nat = colMeasure(t); colApply(t, keep);
+    const cur = colMeasure(t); const px = cur.px.slice();
+    const want = nat.px[i] / nat.tw * cur.tw; const d = Math.min(want - px[i], px[i + 1] - COLW_MIN);
+    px[i] += d; px[i + 1] -= d;
+    const w = colToW(px, cur.tw, cur.ratio); colApply(t, w); colSave(t, w);
+  }
+  function colInit(t) {
+    const cs = colThs(t);
+    cs.forEach((c, i) => {
+      if (i === cs.length - 1 || c.querySelector('.rp-col-rs')) return;
+      const h = document.createElement('span');
+      h.className = 'rp-col-rs'; h.title = '끌어서 칸 너비 조절 · 더블클릭 = 이 칸 원래대로'; h.setAttribute('aria-hidden', 'true');
+      h.addEventListener('pointerdown', (e) => colDrag(e, t, i));
+      h.addEventListener('dblclick', (e) => { e.preventDefault(); colOne(t, i); });
+      c.appendChild(h);
+    });
+    colApply(t, colLoad(t));
+  }
+  colInit($('lgTbl'));
 
   loadLedger();
 })();
