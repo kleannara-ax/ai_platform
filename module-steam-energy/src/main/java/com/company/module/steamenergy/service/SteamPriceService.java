@@ -117,7 +117,7 @@ public class SteamPriceService {
      *   <li>lng_unit → LNG 일일 사용량의 보일러·버너 단가</li>
      *   <li>fluid_steam → 유동상 단가, waste2_steam → 폐합성소각로 단가 (스팀 구매 일일 사용량)</li>
      *   <li>fluid_steam → 유동상 세부 운영내역 KNE 스팀단가, fluid_fixed_hr → KNE 운휴시간 단가</li>
-     *   <li>comb_bsc · comb_bsc_factor · comb_bsc_guarantee · comb_asc · comb_asc_factor → SRF 인보이스 Summary(VK) 의 그 달 행</li>
+     *   <li>comb_bsc · comb_bsc_factor · comb_bsc_guarantee · comb_asc · comb_asc_factor · comb_bsc2 · comb_bsc2_guarantee → SRF 인보이스 Summary(VK) 의 그 달 행</li>
      *   <li>waste2_steam → 소각로 도급내역 2호기 운영단가·실 2호기 단가, waste1_fixed_hr / waste2_fixed_hr → 1·2호기 운휴시간당 고정비</li>
      * </ul>
      * 그 밖의 항목은 연동할 화면이 없는 단가라 hasDailyTarget=false 로 돌려준다.
@@ -151,7 +151,23 @@ public class SteamPriceService {
             // SRF 인보이스 Summary(VK): 그 달 한 행의 단가·계수·물량 칸
             case "comb_bsc" -> applied = applySummary(year, month, "bscRate", value);
             case "comb_bsc_factor" -> applied = applySummary(year, month, "bscFactor", value);
-            case "comb_bsc_guarantee" -> applied = applySummary(year, month, "bscSteamAmount", value);
+            // 보증량: 새 계약 양식(2026-11~)에서는 comb_bsc_guarantee 가 BSCⅠ+BSCⅡ 합계라 BSCⅡ 몫을 빼고 넣는다
+            case "comb_bsc_guarantee", "comb_bsc2_guarantee" -> {
+                if (!SrfInvoiceContract.isNew(year, month)) {
+                    if (request.getItemCode().equals("comb_bsc2_guarantee")) {
+                        return SteamPriceApplyResponse.of(request.getItemCode(), year, month, value, false, 0);
+                    }
+                    applied = applySummary(year, month, "bscSteamAmount", value);
+                } else {
+                    applied = applyNewContractGuarantee(year, month);
+                }
+            }
+            case "comb_bsc2" -> {
+                if (!SrfInvoiceContract.isNew(year, month)) {
+                    return SteamPriceApplyResponse.of(request.getItemCode(), year, month, value, false, 0);
+                }
+                applied = applySummary(year, month, "bsc2Rate", value);
+            }
             case "comb_asc" -> applied = applySummary(year, month, "ascRate", value);
             case "comb_asc_factor" -> applied = applySummary(year, month, "ascFactor", value);
             case "waste1_fixed_hr" -> applied = SteamTableFieldApplier.applyToEveryDay(incineratorContract, year, month, Map.of("u1Fixed", value));
@@ -167,6 +183,22 @@ public class SteamPriceService {
     private int applySummary(int year, int month, String field, java.math.BigDecimal value) {
         SteamTableFieldApplier.applyToMonth(srfSummary, year, month, Map.of(field, value));
         return 1;
+    }
+
+    /** 새 계약 양식의 BSCⅠ · BSCⅡ 공급량 칸 — BSCⅠ = BSC 보증량(합계) − BSCⅡ 보증량 */
+    private int applyNewContractGuarantee(int year, int month) {
+        java.math.BigDecimal total = priceValue(year, month, "comb_bsc_guarantee");
+        java.math.BigDecimal second = priceValue(year, month, "comb_bsc2_guarantee");
+        Map<String, Object> values = new java.util.HashMap<>();
+        if (total != null) values.put("bscSteamAmount", second == null ? total : total.subtract(second));
+        if (second != null) values.put("bsc2SteamAmount", second);
+        SteamTableFieldApplier.applyToMonth(srfSummary, year, month, values);
+        return 1;
+    }
+
+    private java.math.BigDecimal priceValue(int year, int month, String itemCode) {
+        return priceRepository.findByYearNoAndMonthNoAndItemCode(year, month, itemCode)
+                .map(SteamPrice::getPriceValue).orElse(null);
     }
 
     private SteamPrice findOrThrow(Long id) {

@@ -19,7 +19,7 @@ public class SteamSrfInvoiceAdjustmentSaveRequest {
     @Min(2000) @Max(2999)
     private Integer yearNo;
 
-    @NotNull(message = "표 구분 (afbsc / afbsc-rebase / afasc)(section)은(는) 필수입니다.")
+    @NotNull(message = "표 구분 (afbsc / afbsc-rebase / afasc, 2026-11 새 계약: afbsc-new / afasc-new)(section)은(는) 필수입니다.")
     private String section;
 
     @NotNull(message = "항목 (a, b, c, d, e, e-bottom, e-fly, f, g, h)(itemCode)은(는) 필수입니다.")

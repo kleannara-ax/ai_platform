@@ -22,6 +22,8 @@ public class SteamSrfInvoiceSummaryResponse {
     private BigDecimal bscFactor;
     private BigDecimal afbscrBsc;
     private BigDecimal bscSteamAmount;
+    private BigDecimal bsc2Rate;
+    private BigDecimal bsc2SteamAmount;
     private BigDecimal ascRate;
     private BigDecimal ascFactor;
     private BigDecimal ascSteamAmount;
@@ -29,6 +31,7 @@ public class SteamSrfInvoiceSummaryResponse {
     private BigDecimal others1;
     private BigDecimal others2;
     private BigDecimal others3;
+    private BigDecimal others4;
     private BigDecimal payableAdjust;
     private BigDecimal liquidatedDamage;
     private BigDecimal ascRefundAnnual;
@@ -52,6 +55,8 @@ public class SteamSrfInvoiceSummaryResponse {
                 .bscFactor(e.getBscFactor())
                 .afbscrBsc(e.getAfbscrBsc())
                 .bscSteamAmount(e.getBscSteamAmount())
+                .bsc2Rate(e.getBsc2Rate())
+                .bsc2SteamAmount(e.getBsc2SteamAmount())
                 .ascRate(e.getAscRate())
                 .ascFactor(e.getAscFactor())
                 .ascSteamAmount(e.getAscSteamAmount())
@@ -59,6 +64,7 @@ public class SteamSrfInvoiceSummaryResponse {
                 .others1(e.getOthers1())
                 .others2(e.getOthers2())
                 .others3(e.getOthers3())
+                .others4(e.getOthers4())
                 .payableAdjust(e.getPayableAdjust())
                 .liquidatedDamage(e.getLiquidatedDamage())
                 .ascRefundAnnual(e.getAscRefundAnnual())

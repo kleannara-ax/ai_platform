@@ -47,6 +47,12 @@ public class SteamSrfInvoiceSummary {
     @Column(name = "BSC_STEAM_AMOUNT", precision = 18, scale = 6)
     private BigDecimal bscSteamAmount;
 
+    @Column(name = "BSC2_RATE", precision = 18, scale = 6)
+    private BigDecimal bsc2Rate;
+
+    @Column(name = "BSC2_STEAM_AMOUNT", precision = 18, scale = 6)
+    private BigDecimal bsc2SteamAmount;
+
     @Column(name = "ASC_RATE", precision = 18, scale = 6)
     private BigDecimal ascRate;
 
@@ -67,6 +73,9 @@ public class SteamSrfInvoiceSummary {
 
     @Column(name = "OTHERS_3", precision = 18, scale = 6)
     private BigDecimal others3;
+
+    @Column(name = "OTHERS_4", precision = 18, scale = 6)
+    private BigDecimal others4;
 
     @Column(name = "PAYABLE_ADJUST", precision = 18, scale = 6)
     private BigDecimal payableAdjust;
@@ -121,11 +130,13 @@ public class SteamSrfInvoiceSummary {
     }
 
     /** 행 전체 값 갱신. null 은 빈 값으로 저장한다. */
-    public void update(BigDecimal bscRate, BigDecimal bscFactor, BigDecimal afbscrBsc, BigDecimal bscSteamAmount, BigDecimal ascRate, BigDecimal ascFactor, BigDecimal ascSteamAmount, BigDecimal others0, BigDecimal others1, BigDecimal others2, BigDecimal others3, BigDecimal payableAdjust, BigDecimal liquidatedDamage, BigDecimal ascRefundAnnual, BigDecimal utilitiesDeduction, BigDecimal otherDeduction1, BigDecimal otherDeduction2, Long updatedBy) {
+    public void update(BigDecimal bscRate, BigDecimal bscFactor, BigDecimal afbscrBsc, BigDecimal bscSteamAmount, BigDecimal bsc2Rate, BigDecimal bsc2SteamAmount, BigDecimal ascRate, BigDecimal ascFactor, BigDecimal ascSteamAmount, BigDecimal others0, BigDecimal others1, BigDecimal others2, BigDecimal others3, BigDecimal others4, BigDecimal payableAdjust, BigDecimal liquidatedDamage, BigDecimal ascRefundAnnual, BigDecimal utilitiesDeduction, BigDecimal otherDeduction1, BigDecimal otherDeduction2, Long updatedBy) {
         this.bscRate = bscRate;
         this.bscFactor = bscFactor;
         this.afbscrBsc = afbscrBsc;
         this.bscSteamAmount = bscSteamAmount;
+        this.bsc2Rate = bsc2Rate;
+        this.bsc2SteamAmount = bsc2SteamAmount;
         this.ascRate = ascRate;
         this.ascFactor = ascFactor;
         this.ascSteamAmount = ascSteamAmount;
@@ -133,6 +144,7 @@ public class SteamSrfInvoiceSummary {
         this.others1 = others1;
         this.others2 = others2;
         this.others3 = others3;
+        this.others4 = others4;
         this.payableAdjust = payableAdjust;
         this.liquidatedDamage = liquidatedDamage;
         this.ascRefundAnnual = ascRefundAnnual;
@@ -144,7 +156,7 @@ public class SteamSrfInvoiceSummary {
 
     /** 값만 비운다 — 엑셀 가져오기에서 파일에 없는 행. */
     public void clearValues(Long updatedBy) {
-        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
+        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
     }
 
     public void delete(Long deletedBy) {

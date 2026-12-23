@@ -40,6 +40,16 @@ mysql -u {user} -p --default-character-set=utf8mb4 {database} < 07_operation_opt
 - 메뉴 — 그룹 `STEAM_GRP_OPTIMIZE`(운영 최적화)를 만들고, 상위 바로 아래에 있던 `STEAM_MOVE_PLAN` 을 그 아래 '최적화'로 옮기고, `STEAM_MOVE_SUMMARY`(연료비 요약)를 넣는다. 세 메뉴에 6개 역할 권한
 - 환경변수 변경 없음. 데이터 이관 없음
 
+### 복합보일러 새 계약(2026-11~)을 더할 때 (2026-12-23)
+
+`01_schema.sql` → `migration/2026-12-23_combo_new_contract_prices.sql` 순서로 실행한다. 둘 다 다시 실행해도 안전하다.
+
+- 컬럼 5개 추가 — `steam_srf_invoice_summary` 의 `BSC2_RATE` · `BSC2_STEAM_AMOUNT` · `OTHERS_4`, `steam_srf_invoice_accumulated` 의 `CONTRACT_BSC2_VOLUME` · `BSC2_VOLUME`. 새 프로그램보다 **먼저** 있어야 한다
+- 데이터 — 2026년 11월부터의 단가(BSCⅠ 25,311 · BSCⅡ 18,000 · ASC 16,194, 계수 1)와 계약 물량. 2026년 10월까지는 바뀌지 않고, 화면에서 고친 값도 덮어쓰지 않는다
+- 새 단가 항목 `comb_bsc2`(BSCⅡ 단가) · `comb_bsc2_guarantee`(BSC 보증량 중 BSCⅡ 몫), 새 Adjustment Factor 구분 `afbsc-new` · `afasc-new` (표 추가 없음)
+- 엑셀 내려받기 — 11월부터의 달은 새 양식 서식 파일(`KleanNara SRF Boiler AOT invoice(11월).xls`)을 서버의 `원본` 폴더에 직접 넣어야 한다 (저장소에 올리지 않는다). 옛 서식 파일도 그대로 둔다
+- 환경변수 변경 없음
+
 ### 옛 셀 저장소를 쓰던 DB 를 옮길 때 (개발서버 등)
 
 `steam_cell_value` 에 데이터가 있는 DB 는 `01_schema.sql` 을 실행한 뒤 `migration/` 의 이관 SQL 을 **한 번씩** 돌린다.

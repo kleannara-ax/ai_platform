@@ -364,6 +364,11 @@
     // 복합보일러를 정비로 세운 시간은 보일러 쪽 사정이라 그만큼 보증량을 줄인다 (자체 운휴가 아니면 기본 금액이 없다).
     const comboMaintHours = sumOf((x) => 24 - x.availHours.COMBO);
     const guarantee = hasGuarantee ? guaranteeFull * (1 - comboMaintHours / (dim * 24)) : null;
+    // 새 계약(2026-11~): 보증량 = BSCⅠ + BSCⅡ. BSCⅡ 몫은 단가가 따로이고, 정비로 보증량이 줄면 같은 비율로 준다.
+    const bsc2Price = num(settings.comboBsc2Price);
+    const bsc2Full = hasGuarantee && bsc2Price !== null ? Math.min(guaranteeFull, Math.max(0, num(settings.comboBsc2Ton) || 0)) : 0;
+    const bsc2Tons = bsc2Full > 0 ? bsc2Full * (guarantee / guaranteeFull) : 0;
+    const bscTons = hasGuarantee ? guarantee : comboTons;
     const combo = {
       tons: comboTons,
       guaranteeFull: hasGuarantee ? guaranteeFull : null,
@@ -371,9 +376,9 @@
       guarantee: hasGuarantee ? guarantee : null,
       shortfall: hasGuarantee ? Math.max(0, guarantee - comboTons) : 0,   // 보증량 미달 — 쓰지 않아도 내는 양
       excess: hasGuarantee ? Math.max(0, comboTons - guarantee) : 0,
-      bscTons: hasGuarantee ? guarantee : comboTons,
-      bscPrice, ascPrice,
-      bscCost: bscPrice === null ? null : bscPrice * (hasGuarantee ? guarantee : comboTons),
+      bscTons, bsc2Tons,
+      bscPrice, bsc2Price, ascPrice,
+      bscCost: bscPrice === null ? null : bscPrice * (bscTons - bsc2Tons) + (bsc2Tons > 0 ? bsc2Price * bsc2Tons : 0),
       ascCost: !hasGuarantee ? 0 : (ascPrice === null ? null : ascPrice * Math.max(0, comboTons - guarantee)),
     };
 
@@ -398,6 +403,7 @@
         steamCost = combo.bscCost === null || combo.ascCost === null ? null : combo.bscCost + combo.ascCost;
         billTons = combo.bscTons + combo.excess;
         if (combo.maintHours > EPS && hasGuarantee) notes.push(`보일러 정비 ${fmt(combo.maintHours)}시간만큼 보증량을 줄임 (${fmt(combo.guaranteeFull)} → ${fmt(combo.guarantee)}톤)`);
+        if (combo.bsc2Tons > EPS) notes.push(`BSCⅠ ${fmt(combo.bscTons - combo.bsc2Tons)}톤 + BSCⅡ ${fmt(combo.bsc2Tons)}톤`);
         if (combo.shortfall > EPS) notes.push(`보증량 ${fmt(combo.guarantee)}톤에 ${fmt(combo.shortfall)}톤 미달 — 보증량만큼 정산`);
         else if (combo.excess > EPS) notes.push(`보증량 초과 ${fmt(combo.excess)}톤은 ASC 단가`);
       } else if (b.lng) {

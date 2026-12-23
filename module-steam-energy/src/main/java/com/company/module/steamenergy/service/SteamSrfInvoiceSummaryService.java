@@ -83,13 +83,13 @@ public class SteamSrfInvoiceSummaryService {
     private Upsert upsert(SteamSrfInvoiceSummarySaveRequest r) {
         SteamSrfInvoiceSummary active = repository.findActive(r.getYearNo(), r.getMonthNo()).orElse(null);
         if (active != null) {
-            active.update(r.getBscRate(), r.getBscFactor(), r.getAfbscrBsc(), r.getBscSteamAmount(), r.getAscRate(), r.getAscFactor(), r.getAscSteamAmount(), r.getOthers0(), r.getOthers1(), r.getOthers2(), r.getOthers3(), r.getPayableAdjust(), r.getLiquidatedDamage(), r.getAscRefundAnnual(), r.getUtilitiesDeduction(), r.getOtherDeduction1(), r.getOtherDeduction2(), null);
+            active.update(r.getBscRate(), r.getBscFactor(), r.getAfbscrBsc(), r.getBscSteamAmount(), r.getBsc2Rate(), r.getBsc2SteamAmount(), r.getAscRate(), r.getAscFactor(), r.getAscSteamAmount(), r.getOthers0(), r.getOthers1(), r.getOthers2(), r.getOthers3(), r.getOthers4(), r.getPayableAdjust(), r.getLiquidatedDamage(), r.getAscRefundAnnual(), r.getUtilitiesDeduction(), r.getOtherDeduction1(), r.getOtherDeduction2(), null);
             return new Upsert(active, true);
         }
         SteamSrfInvoiceSummary deleted = repository.findAnyByKey(r.getYearNo(), r.getMonthNo()).orElse(null);
         if (deleted != null) {
             deleted.restore(null);
-            deleted.update(r.getBscRate(), r.getBscFactor(), r.getAfbscrBsc(), r.getBscSteamAmount(), r.getAscRate(), r.getAscFactor(), r.getAscSteamAmount(), r.getOthers0(), r.getOthers1(), r.getOthers2(), r.getOthers3(), r.getPayableAdjust(), r.getLiquidatedDamage(), r.getAscRefundAnnual(), r.getUtilitiesDeduction(), r.getOtherDeduction1(), r.getOtherDeduction2(), null);
+            deleted.update(r.getBscRate(), r.getBscFactor(), r.getAfbscrBsc(), r.getBscSteamAmount(), r.getBsc2Rate(), r.getBsc2SteamAmount(), r.getAscRate(), r.getAscFactor(), r.getAscSteamAmount(), r.getOthers0(), r.getOthers1(), r.getOthers2(), r.getOthers3(), r.getOthers4(), r.getPayableAdjust(), r.getLiquidatedDamage(), r.getAscRefundAnnual(), r.getUtilitiesDeduction(), r.getOtherDeduction1(), r.getOtherDeduction2(), null);
             return new Upsert(deleted, true);
         }
         SteamSrfInvoiceSummary created = repository.save(SteamSrfInvoiceSummary.builder()
@@ -99,6 +99,8 @@ public class SteamSrfInvoiceSummaryService {
                 .bscFactor(r.getBscFactor())
                 .afbscrBsc(r.getAfbscrBsc())
                 .bscSteamAmount(r.getBscSteamAmount())
+                .bsc2Rate(r.getBsc2Rate())
+                .bsc2SteamAmount(r.getBsc2SteamAmount())
                 .ascRate(r.getAscRate())
                 .ascFactor(r.getAscFactor())
                 .ascSteamAmount(r.getAscSteamAmount())
@@ -106,6 +108,7 @@ public class SteamSrfInvoiceSummaryService {
                 .others1(r.getOthers1())
                 .others2(r.getOthers2())
                 .others3(r.getOthers3())
+                .others4(r.getOthers4())
                 .payableAdjust(r.getPayableAdjust())
                 .liquidatedDamage(r.getLiquidatedDamage())
                 .ascRefundAnnual(r.getAscRefundAnnual())

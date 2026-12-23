@@ -24,7 +24,7 @@ import java.util.function.Function;
 public class SteamSrfInvoiceSummaryAdapter implements SteamTableAdapter {
 
     private static final List<String> KEY_FIELDS = List.of("yearNo", "monthNo");
-    private static final List<String> VALUE_FIELDS = List.of("bscRate", "bscFactor", "afbscrBsc", "bscSteamAmount", "ascRate", "ascFactor", "ascSteamAmount", "others0", "others1", "others2", "others3", "payableAdjust", "liquidatedDamage", "ascRefundAnnual", "utilitiesDeduction", "otherDeduction1", "otherDeduction2");
+    private static final List<String> VALUE_FIELDS = List.of("bscRate", "bscFactor", "afbscrBsc", "bscSteamAmount", "bsc2Rate", "bsc2SteamAmount", "ascRate", "ascFactor", "ascSteamAmount", "others0", "others1", "others2", "others3", "others4", "payableAdjust", "liquidatedDamage", "ascRefundAnnual", "utilitiesDeduction", "otherDeduction1", "otherDeduction2");
 
     private static final Map<String, Class<?>> TYPES = Map.ofEntries(
             Map.entry("yearNo", Integer.class),
@@ -33,6 +33,8 @@ public class SteamSrfInvoiceSummaryAdapter implements SteamTableAdapter {
             Map.entry("bscFactor", BigDecimal.class),
             Map.entry("afbscrBsc", BigDecimal.class),
             Map.entry("bscSteamAmount", BigDecimal.class),
+            Map.entry("bsc2Rate", BigDecimal.class),
+            Map.entry("bsc2SteamAmount", BigDecimal.class),
             Map.entry("ascRate", BigDecimal.class),
             Map.entry("ascFactor", BigDecimal.class),
             Map.entry("ascSteamAmount", BigDecimal.class),
@@ -40,6 +42,7 @@ public class SteamSrfInvoiceSummaryAdapter implements SteamTableAdapter {
             Map.entry("others1", BigDecimal.class),
             Map.entry("others2", BigDecimal.class),
             Map.entry("others3", BigDecimal.class),
+            Map.entry("others4", BigDecimal.class),
             Map.entry("payableAdjust", BigDecimal.class),
             Map.entry("liquidatedDamage", BigDecimal.class),
             Map.entry("ascRefundAnnual", BigDecimal.class),
@@ -55,6 +58,8 @@ public class SteamSrfInvoiceSummaryAdapter implements SteamTableAdapter {
             Map.entry("bscFactor", r -> r.getBscFactor()),
             Map.entry("afbscrBsc", r -> r.getAfbscrBsc()),
             Map.entry("bscSteamAmount", r -> r.getBscSteamAmount()),
+            Map.entry("bsc2Rate", r -> r.getBsc2Rate()),
+            Map.entry("bsc2SteamAmount", r -> r.getBsc2SteamAmount()),
             Map.entry("ascRate", r -> r.getAscRate()),
             Map.entry("ascFactor", r -> r.getAscFactor()),
             Map.entry("ascSteamAmount", r -> r.getAscSteamAmount()),
@@ -62,6 +67,7 @@ public class SteamSrfInvoiceSummaryAdapter implements SteamTableAdapter {
             Map.entry("others1", r -> r.getOthers1()),
             Map.entry("others2", r -> r.getOthers2()),
             Map.entry("others3", r -> r.getOthers3()),
+            Map.entry("others4", r -> r.getOthers4()),
             Map.entry("payableAdjust", r -> r.getPayableAdjust()),
             Map.entry("liquidatedDamage", r -> r.getLiquidatedDamage()),
             Map.entry("ascRefundAnnual", r -> r.getAscRefundAnnual()),
@@ -77,6 +83,8 @@ public class SteamSrfInvoiceSummaryAdapter implements SteamTableAdapter {
             Map.entry("bscFactor", (r, v) -> r.setBscFactor((BigDecimal) v)),
             Map.entry("afbscrBsc", (r, v) -> r.setAfbscrBsc((BigDecimal) v)),
             Map.entry("bscSteamAmount", (r, v) -> r.setBscSteamAmount((BigDecimal) v)),
+            Map.entry("bsc2Rate", (r, v) -> r.setBsc2Rate((BigDecimal) v)),
+            Map.entry("bsc2SteamAmount", (r, v) -> r.setBsc2SteamAmount((BigDecimal) v)),
             Map.entry("ascRate", (r, v) -> r.setAscRate((BigDecimal) v)),
             Map.entry("ascFactor", (r, v) -> r.setAscFactor((BigDecimal) v)),
             Map.entry("ascSteamAmount", (r, v) -> r.setAscSteamAmount((BigDecimal) v)),
@@ -84,6 +92,7 @@ public class SteamSrfInvoiceSummaryAdapter implements SteamTableAdapter {
             Map.entry("others1", (r, v) -> r.setOthers1((BigDecimal) v)),
             Map.entry("others2", (r, v) -> r.setOthers2((BigDecimal) v)),
             Map.entry("others3", (r, v) -> r.setOthers3((BigDecimal) v)),
+            Map.entry("others4", (r, v) -> r.setOthers4((BigDecimal) v)),
             Map.entry("payableAdjust", (r, v) -> r.setPayableAdjust((BigDecimal) v)),
             Map.entry("liquidatedDamage", (r, v) -> r.setLiquidatedDamage((BigDecimal) v)),
             Map.entry("ascRefundAnnual", (r, v) -> r.setAscRefundAnnual((BigDecimal) v)),

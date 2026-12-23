@@ -52,9 +52,10 @@
    * 인보이스 화면과 같은 순서로 — 저장값이 있으면 저장값, 없으면 계산값.
    *
    * @param {Map<string,string>} stored  "행|열" → 저장값
+   * @param {boolean} newContract  2026-11 부터의 새 계약 양식(BSCⅠ · BSCⅡ · ASC)인가
    * @returns {number|null} 입력이 하나도 없으면 null
    */
-  function srfTotalServiceCharges(stored) {
+  function srfTotalServiceCharges(stored, newContract) {
     const raw = (row, col) => {
       const key = `${row}|${col}`;
       if (stored.has(key)) return stored.get(key);
@@ -69,12 +70,20 @@
       return Number.isFinite(value) ? String(value) : "";
     };
     function calculated(row, col) {
+      if (newContract) {
+        if (row === 13 && col === 3) return blankable([15, 17, 19, 21], () => (round(n(15, 3) * n(17, 3), 0) + n(19, 3)) * n(21, 3));
+        if (row === 24 && col === 3) return blankable([26, 28], () => round(n(26, 3) * n(28, 3), 0));
+        if (row === 31 && col === 3) return blankable([33, 35, 37], () => round(n(33, 3) * n(35, 3), 0) * n(37, 3));
+        if (row === 40 && col === 3) return blankable([42, 43, 44, 45], () => n(42, 3) + n(43, 3) + n(44, 3) + n(45, 3));
+        if (row === 48 && col === 5) return blankable([13, 24, 31, 40], () => roundup(n(13, 3) + n(24, 3) + n(31, 3) + n(40, 3), 0));
+        return null;
+      }
       if (row === 13 && col === 3) return blankable([15, 17, 19, 21], () => (round(n(15, 3) * n(17, 3), 0) + n(19, 3)) * n(21, 3));
       if (row === 24 && col === 3) return blankable([26, 28, 30], () => round(n(26, 3) * n(28, 3), 0) * n(30, 3));
       if (row === 39 && col === 5) return blankable([13, 24, 33, 35], () => roundup(n(13, 3) + n(24, 3) + n(33, 3) + n(35, 3), 0));
       return null;
     }
-    return parseNumber(raw(39, 5));   // TOTAL SERVICE CHARGES FOR THE MONTH
+    return parseNumber(raw(newContract ? 48 : 39, 5));   // TOTAL SERVICE CHARGES FOR THE MONTH
   }
 
   // ── SRF Boiler Client Invoice ───────────────────────────────────────────
@@ -201,14 +210,16 @@
         months.forEach((monthNo) => {
           const stored = byMonth.get(monthNo) || new Map();
           const client = clientByMonth.get(monthNo) || new Map();
-          [[33, 0], [35, 1]].forEach(([rowIndex, line]) => {
+          // 새 계약 양식은 4. OTHERS 1) 이 첫째 줄을 뺀다 (원본 D43 =-'Client Invoice'!F24)
+          const newContract = window.SrfStore.isNewContract(year, monthNo);
+          (newContract ? [[42, 0, -1]] : [[33, 0, 1], [35, 1, 1]]).forEach(([rowIndex, line, sign]) => {
             const key = `${rowIndex}|3`;
             if (parseNumber(stored.get(key)) !== null) return;
             const qty = parseNumber(client.get(`other-in|${line}|qty`));
             const price = parseNumber(client.get(`other-in|${line}|price`));
-            if (qty !== null && price !== null) stored.set(key, String(qty * price));
+            if (qty !== null && price !== null) stored.set(key, String(sign * qty * price));
           });
-          const won = srfTotalServiceCharges(stored);
+          const won = srfTotalServiceCharges(stored, newContract);
           if (won !== null) out[monthNo] = won / 1000000;   // 원 → 백만원
         });
       }

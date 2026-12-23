@@ -189,6 +189,16 @@ test("복합보일러를 정비로 세운 시간만큼 보증량을 줄인다 (�
   near(r.combo.bscCost, (41200 / 2) * 19910, 1, "BSC");
 });
 
+test("새 계약: 보증량 중 BSCⅡ 몫은 BSCⅡ 단가로 낸다 (2026-11 인보이스 11.37억)", () => {
+  const contract = Object.assign({}, SETTINGS, { comboGuaranteeTon: 45263, comboBscPrice: 25311, comboAscPrice: 16194, comboBsc2Ton: 3263, comboBsc2Price: 18000 });
+  const low = flatMonth(500, { settings: contract });
+  assert.equal(low.combo.bscCost, 42000 * 25311 + 3263 * 18000);
+  assert.equal(low.combo.ascCost, 0);
+  const high = flatMonth(2400, { settings: contract });
+  assert.equal(high.combo.bscCost, 1063062000 + 58734000);
+  near(high.combo.ascCost, (high.combo.tons - 45263) * 16194, 1, "ASC");
+});
+
 test("실적일의 운휴시간 — 도급내역에 적힌 값이 있으면 그 값으로 고정비를 계산한다", () => {
   const actuals = {
     1: { COMBO: 1700, WASTE2: 0, FLUID: 0, idleHours: { WASTE2: 0, FLUID: 5 } },     // 기록: 2호기 고정비 없음, 유동상 5시간

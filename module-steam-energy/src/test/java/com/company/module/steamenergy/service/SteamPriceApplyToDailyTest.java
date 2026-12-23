@@ -21,6 +21,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -156,5 +158,26 @@ class SteamPriceApplyToDailyTest {
         org.junit.jupiter.api.Assertions.assertEquals(0, new BigDecimal("18100").compareTo(captor.getValue().getBscRate()));
         org.junit.jupiter.api.Assertions.assertEquals(2, captor.getValue().getMonthNo());
         org.junit.jupiter.api.Assertions.assertNull(captor.getValue().getAscRate());
+    }
+
+    @Test
+    @DisplayName("새 계약(2026-11~): BSC 보증량에서 BSCⅡ 몫을 뺀 값이 BSCⅠ 공급량으로 들어간다. 10월까지는 보증량 그대로")
+    void newContractSplitsGuarantee() {
+        when(priceRepository.findByYearNoAndMonthNoAndItemCode(anyInt(), anyInt(), eq("comb_bsc_guarantee")))
+                .thenReturn(Optional.of(price("comb_bsc_guarantee", "45263")));
+        when(priceRepository.findByYearNoAndMonthNoAndItemCode(anyInt(), anyInt(), eq("comb_bsc2_guarantee")))
+                .thenReturn(Optional.of(price("comb_bsc2_guarantee", "3263")));
+        ArgumentCaptor<com.company.module.steamenergy.entity.SteamSrfInvoiceSummary> saved =
+                ArgumentCaptor.forClass(com.company.module.steamenergy.entity.SteamSrfInvoiceSummary.class);
+
+        service.applyToDaily(request(2026, 11, "comb_bsc_guarantee"));
+        service.applyToDaily(request(2026, 10, "comb_bsc_guarantee"));
+        assertFalse(service.applyToDaily(request(2026, 10, "comb_bsc2_guarantee")).isHasDailyTarget());
+
+        verify(summaryRepository, times(2)).save(saved.capture());
+        assertEquals(new BigDecimal("42000"), saved.getAllValues().get(0).getBscSteamAmount());
+        assertEquals(new BigDecimal("3263"), saved.getAllValues().get(0).getBsc2SteamAmount());
+        assertEquals(new BigDecimal("45263"), saved.getAllValues().get(1).getBscSteamAmount());
+        assertNull(saved.getAllValues().get(1).getBsc2SteamAmount());
     }
 }

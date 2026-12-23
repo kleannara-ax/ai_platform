@@ -81,6 +81,19 @@ public final class OriginalWorkbookFiles {
         }
     }
 
+    /** 서식 폴더에서 조건에 맞는 파일 전부 — 엑셀 임시 파일은 빼고 이름 내림차순. */
+    public static java.util.List<Path> findAll(Predicate<String> nameMatches) throws IOException {
+        try (Stream<Path> paths = Files.list(dir())) {
+            return paths.filter(Files::isRegularFile)
+                    .filter(path -> {
+                        String name = path.getFileName().toString();
+                        return !name.startsWith("~$") && nameMatches.test(name);
+                    })
+                    .sorted(Comparator.comparing((Path path) -> path.getFileName().toString()).reversed())
+                    .toList();
+        }
+    }
+
     private OriginalWorkbookFiles() {
     }
 }

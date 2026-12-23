@@ -82,6 +82,9 @@
     { code: "comb_bsc", label: "Invoice Summary(VK) BASE SERVICE CHARGE", daily: true, monthly: true },
     { code: "comb_bsc_factor", label: "Invoice Summary(VK) BSC ESCALATION FACTOR", daily: true, monthly: true },
     { code: "comb_bsc_guarantee", label: "Invoice Summary(VK) BSC STEAM SUPPLY AMOUNT", daily: true, monthly: true },
+    //   2026-11 새 계약: 1. BSCⅠ 공급량 = BSC 보증량 − BSCⅡ 보증량,  2. BSCⅡ = ROUND(BSCⅡ 단가 x BSCⅡ 보증량)
+    { code: "comb_bsc2", label: "Invoice Summary(VK) 2. BSCⅡ 단가 (2026년 11월부터)", daily: true, monthly: true },
+    { code: "comb_bsc2_guarantee", label: "Invoice Summary(VK) BSCⅠ·BSCⅡ STEAM SUPPLY AMOUNT (2026년 11월부터)", daily: true, monthly: true },
     { code: "comb_asc", label: "Invoice Summary(VK) ADDITIONAL SERVICE CHARGE", daily: true, monthly: true },
     { code: "comb_asc_factor", label: "Invoice Summary(VK) ASC ESCALATION FACTOR", daily: true, monthly: true },
     { code: "fluid_steam", label: "유동상 단가 · 세부 운영내역 KNE 스팀단가", daily: true },

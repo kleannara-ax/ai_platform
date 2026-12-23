@@ -12,6 +12,11 @@
  *   srf_boiler_invoice_bsc          (YYYY)     rate                                    → steam_srf_invoice_bsc
  *   srf_boiler_invoice_adjustment   (YYYY)     {표}|{항목}|{coef,base,present}          → steam_srf_invoice_adjustment
  *
+ *   srf_boiler_invoice_accumulated_new (YYYY = 11월이 속한 해) {칸}|{contract,contract2,bsc,bsc2,asc} → 같은 표 (새 계약, 11월~10월)
+ *
+ * 계약: 2026-10 까지는 BSC · ASC, 2026-11 부터는 BSCⅠ · BSCⅡ · ASC 양식이다 (서버 기준은 SrfInvoiceContract.java — 바꾸면 같이 바꾼다).
+ *   Summary 는 달에 따라 엑셀 행이 다르고, Adjustment Factor 의 새 계약 표는 afbsc-new · afasc-new 로 따로 저장한다.
+ *
  * 칸 번호(회계연도): 0~6 → 그 해 6~12월, 7~11 → 다음 해 1~5월.
  *
  * 필요: steam-energy-api.js, steam-row-store.js
@@ -22,6 +27,7 @@
   var RS = global.SteamRowStore;
   var SUMMARY = "srf_boiler_invoice_summary", CLIENT = "srf_boiler_invoice_client", OPERATION = "srf_boiler_invoice_operation",
       MONTHLY = "srf_boiler_invoice_monthly", ACCUMULATED = "srf_boiler_invoice_accumulated",
+      ACCUMULATED_NEW = "srf_boiler_invoice_accumulated_new",
       BSC = "srf_boiler_invoice_bsc", ADJUSTMENT = "srf_boiler_invoice_adjustment";
 
   // Summary(VK): [엑셀 행, col_index, 필드]
@@ -32,6 +38,17 @@
     [44, 6, "payableAdjust"], [51, 4, "liquidatedDamage"], [53, 4, "ascRefundAnnual"],
     [55, 4, "utilitiesDeduction"], [57, 4, "otherDeduction1"], [59, 4, "otherDeduction2"],
   ];
+  // 새 계약 양식(2026-11~) — "4. OTHERS" 는 1)~4) 의 합계라 칸이 없다
+  var SUMMARY_ITEMS_NEW = [
+    [16, 4, "bscRate"], [18, 4, "bscFactor"], [20, 4, "afbscrBsc"], [22, 4, "bscSteamAmount"],
+    [27, 4, "bsc2Rate"], [29, 4, "bsc2SteamAmount"],
+    [34, 4, "ascRate"], [36, 4, "ascFactor"], [38, 4, "ascSteamAmount"],
+    [43, 4, "others1"], [44, 4, "others2"], [45, 4, "others3"], [46, 4, "others4"],
+    [53, 6, "payableAdjust"], [60, 4, "liquidatedDamage"], [62, 4, "ascRefundAnnual"],
+    [64, 4, "utilitiesDeduction"], [66, 4, "otherDeduction1"], [68, 4, "otherDeduction2"],
+  ];
+  function isNewContract(year, month) { return Number(year) * 100 + Number(month) >= 202611; }
+  function summaryItems(p) { return isNewContract(p.year, p.month) ? SUMMARY_ITEMS_NEW : SUMMARY_ITEMS; }
   var CLIENT_FIELDS = { qty: "qty", price: "unitPrice", note: "note", label: "itemLabel", unit: "unitLabel" };
   var CLIENT_TEXT = { note: 1, itemLabel: 1, unitLabel: 1 };
   var MONTHLY_FIELDS = {
@@ -43,6 +60,7 @@
     "etc|over7": "etcOver7", "etc|airOver": "etcAirOver", "etc|waste": "etcWaste",
   };
   var ACC_FIELDS = { contract: "contractVolume", bsc: "bscVolume", asc: "ascVolume" };
+  var ACC_NEW_FIELDS = { contract: "contractVolume", contract2: "contractBsc2Volume", bsc: "bscVolume", bsc2: "bsc2Volume", asc: "ascVolume" };
   var ADJ_FIELDS = { coef: "coefficient", base: "baseValue", present: "presentValue" };
 
   var stores = {
@@ -70,6 +88,15 @@
     if (year === fiscalYear + 1 && month <= 5) return month + 6;
     return -1;
   }
+  /** 새 계약 연도(11월 시작) 칸 번호 ↔ 실제 연/월 — 0·1 → 그 해 11·12월, 2~11 → 다음 해 1~10월 */
+  function contractToCalendar(contractYear, idx) {
+    return idx <= 1 ? { year: contractYear, month: idx + 11 } : { year: contractYear + 1, month: idx - 1 };
+  }
+  function calendarToContractIdx(contractYear, year, month) {
+    if (year === contractYear && month >= 11) return month - 11;
+    if (year === contractYear + 1 && month <= 10) return month + 1;
+    return -1;
+  }
   async function fiscalRows(path, fiscalYear) {
     var pair = await Promise.all([RS.cachedGet(path, fiscalYear), RS.cachedGet(path, fiscalYear + 1)]);
     return pair[0].concat(pair[1]);
@@ -82,7 +109,7 @@
     if (table === SUMMARY && p) {
       (await RS.cachedGet("srf-invoice-summaries", p.year)).forEach(function (row) {
         if (row.monthNo !== p.month) return;
-        SUMMARY_ITEMS.forEach(function (item) { out.push({ rowKey: "summary-vk-r" + item[0], col: item[1], value: row[item[2]] }); });
+        summaryItems(p).forEach(function (item) { out.push({ rowKey: "summary-vk-r" + item[0], col: item[1], value: row[item[2]] }); });
       });
     } else if (table === CLIENT && p) {
       (await RS.cachedGet("srf-invoice-client-items", p.year)).forEach(function (row) {
@@ -110,6 +137,12 @@
         if (idx < 0) return;
         Object.keys(ACC_FIELDS).forEach(function (f) { out.push({ rowKey: idx + "|" + f, col: 1, value: row[ACC_FIELDS[f]] }); });
       });
+    } else if (table === ACCUMULATED_NEW && y) {
+      (await fiscalRows("srf-invoice-accumulateds", y)).forEach(function (row) {
+        var idx = calendarToContractIdx(y, row.yearNo, row.monthNo);
+        if (idx < 0) return;
+        Object.keys(ACC_NEW_FIELDS).forEach(function (f) { out.push({ rowKey: idx + "|" + f, col: 1, value: row[ACC_NEW_FIELDS[f]] }); });
+      });
     } else if (table === BSC && y) {
       (await RS.cachedGet("srf-invoice-bscs", y)).forEach(function (row) { out.push({ rowKey: "rate", col: 1, value: row.bscRate }); });
     } else if (table === ADJUSTMENT && y) {
@@ -126,9 +159,10 @@
     var p = ym(monthKey), y = yearOf(monthKey), m, i;
     var Api = global.SteamEnergyApi;
     if (table === SUMMARY && p) {
-      for (i = 0; i < SUMMARY_ITEMS.length; i += 1) {
-        if (rowKey === "summary-vk-r" + SUMMARY_ITEMS[i][0] && col === SUMMARY_ITEMS[i][1]) {
-          return { store: stores.summary, scope: { year: p.year }, key: { yearNo: p.year, monthNo: p.month }, field: SUMMARY_ITEMS[i][2] };
+      var items = summaryItems(p);
+      for (i = 0; i < items.length; i += 1) {
+        if (rowKey === "summary-vk-r" + items[i][0] && col === items[i][1]) {
+          return { store: stores.summary, scope: { year: p.year }, key: { yearNo: p.year, monthNo: p.month }, field: items[i][2] };
         }
       }
       return null;
@@ -161,11 +195,17 @@
       var c2 = fiscalToCalendar(y, Number(m[1]));
       return { store: stores.accumulated, scope: { year: c2.year }, key: { yearNo: c2.year, monthNo: c2.month }, field: ACC_FIELDS[m[2]] };
     }
+    if (table === ACCUMULATED_NEW && y) {
+      m = /^(\d+)\|(contract|contract2|bsc|bsc2|asc)$/.exec(rowKey);
+      if (!m || Number(m[1]) > 11) return null;
+      var c3 = contractToCalendar(y, Number(m[1]));
+      return { store: stores.accumulated, scope: { year: c3.year }, key: { yearNo: c3.year, monthNo: c3.month }, field: ACC_NEW_FIELDS[m[2]] };
+    }
     if (table === BSC && y) {
       return rowKey === "rate" ? { store: stores.bsc, scope: { year: y }, key: { yearNo: y }, field: "bscRate" } : null;
     }
     if (table === ADJUSTMENT && y) {
-      m = /^(afbsc|afbsc-rebase|afasc)\|([a-z-]+)\|(coef|base|present)$/.exec(rowKey);
+      m = /^(afbsc|afbsc-rebase|afasc|afbsc-new|afasc-new)\|([a-z-]+)\|(coef|base|present)$/.exec(rowKey);
       if (!m) return null;
       return { store: stores.adjustment, scope: { year: y }, key: { yearNo: y, section: m[1], itemCode: m[2] }, field: ADJ_FIELDS[m[3]] };
     }
@@ -173,8 +213,9 @@
   }
 
   global.SrfStore = RS.cellShim({
-    tables: [SUMMARY, CLIENT, OPERATION, MONTHLY, ACCUMULATED, BSC, ADJUSTMENT],
+    tables: [SUMMARY, CLIENT, OPERATION, MONTHLY, ACCUMULATED, ACCUMULATED_NEW, BSC, ADJUSTMENT],
     rows: rows,
     locate: locate,
   });
+  global.SrfStore.isNewContract = isNewContract;
 })(window);

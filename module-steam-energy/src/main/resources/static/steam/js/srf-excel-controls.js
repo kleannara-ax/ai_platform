@@ -66,7 +66,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function period() {
     const month = parseInt((monthSelectInPage || excelMonthSelect).value, 10) || new Date().getMonth() + 1;
     let year = parseInt(yearSelect.value, 10) || new Date().getFullYear();
-    if (isFiscalPage && month <= 5) year += 1;
+    if (window.SrfExcelYear) year = window.SrfExcelYear.toCalendar(year, month);
+    else if (isFiscalPage && month <= 5) year += 1;
     return { year, month };
   }
 
@@ -110,7 +111,8 @@ document.addEventListener("DOMContentLoaded", () => {
       // 올린 기간으로 공유 기간을 맞춘다 — 다시 불러온 화면이 그 달(회계연도 화면은 그 회계연도)을 보도록
       try {
         localStorage.setItem(PERIOD_KEY, JSON.stringify({
-          year: isFiscalPage ? (result.fiscalYear || result.year) : result.year,
+          year: window.SrfExcelYear ? window.SrfExcelYear.fromCalendar(result.year, result.month)
+            : isFiscalPage ? (result.fiscalYear || result.year) : result.year,
           month: String(result.month).padStart(2, "0"),
         }));
         sessionStorage.setItem(RESULT_KEY, JSON.stringify({ file: file.name, result }));

@@ -1,5 +1,6 @@
 package com.company.module.steamenergy.legacy.service;
 
+import com.company.module.steamenergy.service.SrfInvoiceContract;
 import com.company.module.steamenergy.service.table.ComboCellStore;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,11 @@ public class SrfBoilerInvoiceWorkbookService {
      */
     private static final List<Integer> HIDDEN_OPERATION_COLUMNS = List.of(9, 10);
 
+    /** 새 계약 양식(2026-11~) Summary 의 입력 칸 "줄:열"(0-based) — js/srf-boiler-invoice-pages.js 의 NEW_LAYOUT.inputs 와 같다 */
+    private static final java.util.Set<String> NEW_INPUT_CELLS = java.util.Set.of(
+            "15:3", "17:3", "19:3", "21:3", "26:3", "28:3", "33:3", "35:3", "37:3", "42:3", "43:3", "44:3", "45:3",
+            "52:5", "59:3", "61:3", "63:3", "65:3", "67:3");
+
     private final ComboCellStore comboStore;
     private final SheetMetadataLoader metadataLoader;
 
@@ -32,12 +38,12 @@ public class SrfBoilerInvoiceWorkbookService {
     @SuppressWarnings("unchecked")
     public Map<String, Object> renderSummary(int year, int month) {
         // Excel \uC758\uC874 \uC81C\uAC70 \u2014 \uC2DC\uD2B8 \uBA54\uD0C0\uB370\uC774\uD130\uB294 classpath JSON \uC5D0\uC11C \uB85C\uB4DC, \uB3D9\uC801 \uAC12\uC740 \uC790\uBC14\uC5D0\uC11C \uCC44\uC6C0.
-        Map<String, Object> meta = metadataLoader.load("srf-invoice-summary");
+        Map<String, Object> meta = metadataLoader.load(SrfInvoiceContract.isNew(year, month) ? "srf-invoice-summary-2026-11" : "srf-invoice-summary");
         List<Map<String, Object>> rows = metadataLoader.cloneRows((List<Map<String, Object>>) meta.get("rows"));
 
         for (Map<String, Object> row : rows) {
             int rowIndex = ((Number) row.get("index")).intValue();
-            row.put("titleRow", isWideTitleRow(rowIndex));
+            row.put("titleRow", isWideTitleRow(rowIndex, SrfInvoiceContract.isNew(year, month)));
             List<Map<String, Object>> cells = (List<Map<String, Object>>) row.get("cells");
             for (Map<String, Object> cell : cells) {
                 int columnIndex = ((Number) cell.get("col")).intValue();
@@ -47,7 +53,7 @@ public class SrfBoilerInvoiceWorkbookService {
                 // Excel \uC758 \uC218\uC2DD \uC140 \uC5EC\uBD80\uB294 \uBA54\uD0C0\uB370\uC774\uD130\uC5D4 \uC5C6\uC74C \u2014 \uC815\uC801 \uB8F0\uB85C \uD310\uC815.
                 // \uC785\uB825\uCE78\uACFC \uC790\uB3D9 \uACC4\uC0B0\uCE78\uC758 \uC704\uCE58\uB294 isMarkedInputCell / \uD654\uBA74 \uCE21 calc \uB85C\uC9C1\uC73C\uB85C \uACB0\uC815\uB418\uBA70,
                 // \uC5EC\uAE30\uC11C formula=false \uB85C \uB450\uACE0 \uD074\uB77C\uC774\uC5B8\uD2B8 JS \uC758 calculatedCellValue() \uAC00 \uACC4\uC0B0.
-                boolean editable = isMarkedInputCell(rowIndex, columnIndex);
+                boolean editable = isInputCell(rowIndex, columnIndex, year, month);
                 cell.put("row", rowIndex);
                 cell.put("col", columnIndex);
                 cell.put("value", summaryDisplayValue(staticValue, rowIndex, columnIndex, year, month));
@@ -84,7 +90,7 @@ public class SrfBoilerInvoiceWorkbookService {
         if (rowIndex == 6 && columnIndex == 3) return formatShortDate(firstDay.withDayOfMonth(firstDay.lengthOfMonth()).plusDays(10));
         if (rowIndex == 8 && columnIndex == 3) return String.valueOf(firstDay.lengthOfMonth());
         // \uC0AC\uC6A9\uC790 \uC785\uB825 \uCE78\uC740 \uBE48 \uAC12\uC73C\uB85C \u2014 \uD074\uB77C\uC774\uC5B8\uD2B8\uAC00 DB \uC758 \uC800\uC7A5\uAC12\uC73C\uB85C \uCC44\uC6C0.
-        if (isMarkedInputCell(rowIndex, columnIndex)) return "";
+        if (isInputCell(rowIndex, columnIndex, year, month)) return "";
         return staticValue;
     }
 
@@ -190,6 +196,11 @@ public class SrfBoilerInvoiceWorkbookService {
         return year + "-" + String.format("%02d", month);
     }
 
+    private boolean isInputCell(int rowIndex, int columnIndex, int year, int month) {
+        return SrfInvoiceContract.isNew(year, month)
+                ? NEW_INPUT_CELLS.contains(rowIndex + ":" + columnIndex) : isMarkedInputCell(rowIndex, columnIndex);
+    }
+
     private boolean isMarkedInputCell(int rowIndex, int columnIndex) {
         // 원본에서 다른 시트를 끌어오던 칸(BASE SERVICE CHARGE, 3. OTHERS, 1), UTILITIES/OTHER DEDUCTION)도
         // 입력칸으로 연다. 연동값이 기본으로 채워지고, 여기서 고치면 고친 값이 우선한다.
@@ -213,7 +224,8 @@ public class SrfBoilerInvoiceWorkbookService {
                 || (rowIndex == 52 && columnIndex == 3);
     }
 
-    private boolean isWideTitleRow(int rowIndex) {
+    private boolean isWideTitleRow(int rowIndex, boolean newContract) {
+        if (newContract) return List.of(0, 2, 11, 54, 57, 69, 75).contains(rowIndex);
         return rowIndex == 0 || rowIndex == 2 || rowIndex == 11 || rowIndex == 45 || rowIndex == 48 || rowIndex == 59 || rowIndex == 65;
     }
 

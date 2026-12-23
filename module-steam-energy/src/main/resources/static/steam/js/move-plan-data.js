@@ -353,6 +353,9 @@
       waste2BillCapTon: FALLBACK.waste2BillCapTon,
       comboGuaranteeTon: priceOf("comb_bsc_guarantee", year, month, yd, prev).value,
       comboBscPrice: bsc === null ? null : Math.round(bsc * (bscFactor === null ? 1 : bscFactor)),
+      // 2026-11 새 계약: 보증량 중 BSCⅡ 몫은 BSCⅡ 단가(계수 없음)로 낸다. 그 전 달은 null → 전과 같은 계산
+      comboBsc2Ton: year * 100 + month < 202611 ? null : priceOf("comb_bsc2_guarantee", year, month, yd, prev).value,
+      comboBsc2Price: year * 100 + month < 202611 ? null : priceOf("comb_bsc2", year, month, yd, prev).value,
       comboAscPrice: asc === null ? null : Math.round(asc * (ascFactor === null ? 1 : ascFactor)),
       fluidBillTonHour: stats.fluidBillTonHour !== null ? Number(stats.fluidBillTonHour.toFixed(1)) : FALLBACK.fluidBillTonHour,
       fluidBillFromActual: stats.fluidBillTonHour !== null,
@@ -370,6 +373,8 @@
       comboGuaranteeTon: pickSetting("comboGuaranteeTon"),
       comboBscPrice: pickSetting("comboBscPrice"),
       comboAscPrice: pickSetting("comboAscPrice"),
+      comboBsc2Ton: settingDefaults.comboBsc2Ton,
+      comboBsc2Price: settingDefaults.comboBsc2Price,
       fluidBillTonHour: pickSetting("fluidBillTonHour"),
       fluidImprovementCost: pickSetting("fluidImprovementCost"),
       lngM3PerTon: pickSetting("lngM3PerTon"),

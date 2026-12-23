@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 /**
- * SRF 인보이스 Adjustment Factor — 연도별 · 표 구분 (afbsc / afbsc-rebase / afasc)·항목 (a, b, c, d, e, e-bottom, e-fly, f, g, h)별 한 행 (2026-11 규격 전환, 옛 steam_cell_value 논리 표 대체)
+ * SRF 인보이스 Adjustment Factor — 연도별 · 표 구분 (afbsc / afbsc-rebase / afasc, 2026-11 새 계약: afbsc-new / afasc-new)·항목 (a, b, c, d, e, e-bottom, e-fly, f, g, h)별 한 행 (2026-11 규격 전환, 옛 steam_cell_value 논리 표 대체)
  *
  * <p>화면: SRF Boiler invoice › Adjustment Factor (srf-boiler-invoice-adjustment.html)
  * <p>Table: steam_srf_invoice_adjustment

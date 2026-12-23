@@ -83,20 +83,22 @@ public class SteamSrfInvoiceAccumulatedService {
     private Upsert upsert(SteamSrfInvoiceAccumulatedSaveRequest r) {
         SteamSrfInvoiceAccumulated active = repository.findActive(r.getYearNo(), r.getMonthNo()).orElse(null);
         if (active != null) {
-            active.update(r.getContractVolume(), r.getBscVolume(), r.getAscVolume(), null);
+            active.update(r.getContractVolume(), r.getContractBsc2Volume(), r.getBscVolume(), r.getBsc2Volume(), r.getAscVolume(), null);
             return new Upsert(active, true);
         }
         SteamSrfInvoiceAccumulated deleted = repository.findAnyByKey(r.getYearNo(), r.getMonthNo()).orElse(null);
         if (deleted != null) {
             deleted.restore(null);
-            deleted.update(r.getContractVolume(), r.getBscVolume(), r.getAscVolume(), null);
+            deleted.update(r.getContractVolume(), r.getContractBsc2Volume(), r.getBscVolume(), r.getBsc2Volume(), r.getAscVolume(), null);
             return new Upsert(deleted, true);
         }
         SteamSrfInvoiceAccumulated created = repository.save(SteamSrfInvoiceAccumulated.builder()
                 .yearNo(r.getYearNo())
                 .monthNo(r.getMonthNo())
                 .contractVolume(r.getContractVolume())
+                .contractBsc2Volume(r.getContractBsc2Volume())
                 .bscVolume(r.getBscVolume())
+                .bsc2Volume(r.getBsc2Volume())
                 .ascVolume(r.getAscVolume())
                 .build());
         return new Upsert(created, false);

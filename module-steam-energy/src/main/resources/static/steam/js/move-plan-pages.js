@@ -416,8 +416,10 @@
     $("mpSettingTable").innerHTML = `<thead><tr><th colspan="4">정산 기준 — 비운 칸은 단가 입력·최근 실적 값을 씁니다</th></tr></thead><tbody>
       <tr>${cell("폐합성 2호기 정산 상한(톤/일)", "waste2BillCapTon", fmt0(d.waste2BillCapTon), "도급내역 화면과 같이 하루 이 양까지만 스팀비를 정산합니다")}
           ${cell("복합 보증량(톤/월)", "comboGuaranteeTon", fmt0(d.comboGuaranteeTon), "단가 입력의 BSC 보증량. 이보다 덜 써도 보증량만큼 BSC 를 냅니다")}</tr>
-      <tr>${cell("복합 BSC 적용단가(원/톤)", "comboBscPrice", fmt0(d.comboBscPrice), "단가 입력의 BSC 단가 × FACTOR")}
+      <tr>${cell("복합 BSC 적용단가(원/톤)", "comboBscPrice", fmt0(d.comboBscPrice), d.comboBsc2Price === null ? "단가 입력의 BSC 단가 × FACTOR" : "단가 입력의 BSC 단가 × FACTOR — BSCⅠ 물량(보증량 − BSCⅡ)에 씁니다")}
           ${cell("복합 ASC 적용단가(원/톤)", "comboAscPrice", fmt0(d.comboAscPrice), "보증량을 넘는 양에 쓰는 단가 (ASC 단가 × FACTOR)")}</tr>
+      ${d.comboBsc2Price === null || d.comboBsc2Ton === null ? "" : `<tr><th class="mp-left" title="단가 입력 ▸ 복합보일러에서 고칩니다">복합 BSCⅡ 물량(톤/월, 보증량 중)</th><td class="computed mp-num">${fmt0(d.comboBsc2Ton)}</td>
+          <th class="mp-left" title="단가 입력 ▸ 복합보일러에서 고칩니다">복합 BSCⅡ 단가(원/톤)</th><td class="computed mp-num">${fmt0(d.comboBsc2Price)}</td></tr>`}
       <tr>${cell("유동상 정산 스팀량(톤/시간)", "fluidBillTonHour", fmtN(d.fluidBillTonHour, 1), d.fluidBillFromActual ? "직전 12개월 도급 스팀량 ÷ 가동시간" : "실적이 없어 기본값을 씁니다")}
           ${cell("유동상 설비개선비(원/월)", "fluidImprovementCost", fmt0(d.fluidImprovementCost), improvementTitle(d.fluidImprovementSource))}</tr>
       <tr>${cell("LNG 스팀 톤당 사용량(N㎥/톤)", "lngM3PerTon", fmtN(d.lngM3PerTon, 1), d.lngFromActual ? "직전 12개월 LNG 사용량 ÷ LNG 보일러 스팀량" : "실적이 없어 기본값을 씁니다")}

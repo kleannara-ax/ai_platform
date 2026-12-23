@@ -7,6 +7,7 @@ import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Incident;
 import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Monthly;
 import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Operation;
 import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Summary;
+import com.company.module.steamenergy.service.SrfInvoiceContract;
 import com.company.module.steamenergy.service.table.SteamComboDailyProductionAdapter;
 import com.company.module.steamenergy.service.table.SteamIncidentAdapter;
 import com.company.module.steamenergy.service.table.SteamSrfInvoiceAccumulatedAdapter;
@@ -60,7 +61,10 @@ import static com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.nor
 @RequiredArgsConstructor
 public class SrfInvoiceExcelExportService {
 
-    private static final String FILE_PREFIX = "4.";
+    /** 서식 파일 이름에 들어 있는 글자 — 옛 양식 "4. KleanNara SRF Boiler AOT invoice(10월).xls", 새 계약 양식 "KleanNara … (11월).xls" */
+    private static final String FILE_KEYWORD = "SRF Boiler AOT invoice";
+    /** 다른 파일의 시트를 가리키는 참조("'C:\\…\\[파일.xls]Client Invoice'!", "[1]Client Invoice!")의 앞부분 */
+    private static final java.util.regex.Pattern EXTERNAL_CLIENT = java.util.regex.Pattern.compile("'?[^'!]*\\[[^\\]]*\\]Client Invoice'?!");
 
     private final SteamSrfInvoiceSummaryAdapter summaryTable;
     private final SteamSrfInvoiceClientItemAdapter clientTable;
@@ -72,14 +76,15 @@ public class SrfInvoiceExcelExportService {
     private final SteamIncidentAdapter incidentTable;
     private final SteamComboDailyProductionAdapter comboTable;
 
-    private volatile Path cachedTemplate;
+    /** 새 계약 양식 여부 → 서식 파일 */
+    private final Map<Boolean, Path> cachedTemplates = new java.util.concurrent.ConcurrentHashMap<>();
 
     public String fileName(int year, int month) {
         return "KleanNara SRF Boiler AOT invoice(" + year + "년 " + month + "월).xls";
     }
 
     public byte[] exportWorkbook(int year, int month) throws IOException {
-        Path template = resolveTemplate();
+        Path template = resolveTemplate(SrfInvoiceContract.isNew(year, month));
         try (InputStream input = Files.newInputStream(template);
              Workbook workbook = WorkbookFactory.create(input);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -89,14 +94,26 @@ public class SrfInvoiceExcelExportService {
         }
     }
 
-    private Path resolveTemplate() throws IOException {
-        Path current = cachedTemplate;
+    /**
+     * 그 달의 계약에 맞는 서식 파일 — 이름이 아니라 내용(Summary 에 "2. BSCⅡ" 가 있는지)으로 고른다.
+     * 파일 이름의 월은 받을 때마다 바뀌기 때문이다. 후보가 여럿이면 이름이 큰 것부터 본다.
+     */
+    private Path resolveTemplate(boolean newContract) throws IOException {
+        Path current = cachedTemplates.get(newContract);
         if (current != null && Files.exists(current)) return current;
         // 작업 디렉터리에 기대지 않고 '원본' 폴더를 찾아 올라간다 (OriginalWorkbookFiles 주석 참고)
-        Path resolved = OriginalWorkbookFiles.find(
-                name -> name.startsWith(FILE_PREFIX) && name.endsWith(".xls"), "SRF 보일러 인보이스");
-        cachedTemplate = resolved;
-        return resolved;
+        for (Path candidate : OriginalWorkbookFiles.findAll(name -> name.contains(FILE_KEYWORD) && name.endsWith(".xls"))) {
+            try (InputStream input = Files.newInputStream(candidate); Workbook workbook = WorkbookFactory.create(input)) {
+                Sheet sheet = SrfInvoiceSheets.summarySheet(workbook);
+                if (sheet == null || SrfInvoiceSheets.summary(sheet).newContract != newContract) continue;
+            }
+            cachedTemplates.put(newContract, candidate);
+            return candidate;
+        }
+        throw new IOException("'" + OriginalWorkbookFiles.dir() + "' 에서 SRF 보일러 인보이스 "
+                + (newContract ? "새 계약 양식(2026년 11월부터, 'KleanNara SRF Boiler AOT invoice(11월).xls')"
+                : "옛 양식(2026년 10월까지, '4. KleanNara SRF Boiler AOT invoice(10월).xls')")
+                + " 서식 파일을 찾지 못했습니다.");
     }
 
     /** 서식 통합본에 그 달의 DB 값을 채운다 (시트가 없으면 그 시트만 건너뛴다). */
@@ -108,7 +125,7 @@ public class SrfInvoiceExcelExportService {
         fillMonthly(workbook, filler, year, month);
         fillAccumulated(workbook, filler, year, month);
         fillBsc(workbook, filler, year);
-        fillAdjustment(workbook, filler, year);
+        fillAdjustment(workbook, filler, year, SrfInvoiceContract.isNew(year, month));
         fillIncident(workbook, filler, year);
         filler.finish();
     }
@@ -226,12 +243,21 @@ public class SrfInvoiceExcelExportService {
         if (layout.periodRow >= 0 && layout.periodEndCol >= 0) filler.date(sheet, layout.periodRow, layout.periodEndCol, period.atEndOfMonth());
         Map<String, Object> row = new LinkedHashMap<>();
         for (Map<String, Object> stored : summaryTable.load(year, month)) row.putAll(stored);
-        for (String field : SrfInvoiceSheets.SUMMARY_FIELDS) {
+        for (String field : SrfInvoiceSheets.summaryFields(layout.newContract)) {
             Integer line = layout.rows.get(field);
             if (line == null) continue;
+            relinkClient(layout.cellOf(field));
             filler.number(sheet, line, layout.colOf(field), bd(row.get(field)),
                     SrfInvoiceExcelImportService.CLIENT_LINKED.contains(field));
         }
+    }
+
+    /** 새 계약 서식은 Client Invoice 참조 일부가 작성자 PC 의 다른 파일을 가리킨다 — 같은 통합본의 시트로 바꾼다. */
+    private static void relinkClient(Cell target) {
+        if (!isFormula(target)) return;
+        String formula = target.getCellFormula();
+        String local = EXTERNAL_CLIENT.matcher(formula).replaceAll("'Client Invoice'!");
+        if (!local.equals(formula)) target.setCellFormula(local);
     }
 
     private void fillClient(Workbook workbook, Filler filler, int year, int month) {
@@ -337,20 +363,24 @@ public class SrfInvoiceExcelExportService {
         if (sheet == null) return;
         Accumulated layout = SrfInvoiceSheets.accumulated(sheet);
         if (!layout.found()) return;
-        int fiscalYear = SrfInvoiceSheets.fiscalYearOf(year, month);
+        boolean newContract = layout.newContract();
+        int startYear = newContract ? SrfInvoiceContract.contractYearOf(year, month) : SrfInvoiceSheets.fiscalYearOf(year, month);
         Map<String, Map<String, Object>> stored = new LinkedHashMap<>();
-        for (int y : List.of(fiscalYear, fiscalYear + 1)) {
+        for (int y : List.of(startYear, startYear + 1)) {
             for (Map<String, Object> row : accumulatedTable.load(y, null)) stored.put(row.get("yearNo") + "|" + row.get("monthNo"), row);
         }
+        int first = newContract ? 11 : 6;
+        // 해가 바뀌는 줄에만 YEAR 를 적는다 — 새 계약 서식은 6월 줄에 적혀 있어 그 칸은 서식 자리를 따른다
         layout.monthRows.forEach((m, line) -> {
-            int calendarYear = SrfInvoiceSheets.calendarYear(fiscalYear, m);
-            if (layout.yearCol != null && (m == 6 || m == 1)) {
+            int calendarYear = newContract ? SrfInvoiceContract.calendarYear(startYear, m) : SrfInvoiceSheets.calendarYear(startYear, m);
+            boolean labelled = newContract ? SrfInvoiceSheets.number(sheet, line, layout.yearCol == null ? -1 : layout.yearCol) != null : m == 1;
+            if (layout.yearCol != null && (m == first || labelled)) {
                 filler.number(sheet, line, layout.yearCol, BigDecimal.valueOf(calendarYear));
             }
-            Map<String, Object> row = stored.getOrDefault(calendarYear + "|" + m, Map.of());
-            filler.number(sheet, line, layout.contractCol, bd(row.get("contractVolume")));
-            filler.number(sheet, line, layout.bscCol, bd(row.get("bscVolume")));
-            filler.number(sheet, line, layout.ascCol, bd(row.get("ascVolume")));
+            // 다른 계약의 달은 비워 둔다 (옛 서식의 2026년 11월~ 줄)
+            Map<String, Object> row = SrfInvoiceContract.isNew(calendarYear, m) == newContract
+                    ? stored.getOrDefault(calendarYear + "|" + m, Map.of()) : Map.of();
+            layout.valueCols().forEach((field, col) -> filler.number(sheet, line, col, bd(row.get(field))));
         });
     }
 
@@ -366,7 +396,7 @@ public class SrfInvoiceExcelExportService {
         filler.number(sheet, rateCell[0], rateCell[1], rate);
     }
 
-    private void fillAdjustment(Workbook workbook, Filler filler, int year) {
+    private void fillAdjustment(Workbook workbook, Filler filler, int year, boolean newContract) {
         Sheet sheet = SrfInvoiceSheets.adjustmentSheet(workbook);
         if (sheet == null) return;
         Adjustment layout = SrfInvoiceSheets.adjustment(sheet);
@@ -376,7 +406,8 @@ public class SrfInvoiceExcelExportService {
             int[] cols = layout.cols.get(section);
             items.forEach((code, line) -> {
                 if (!SrfInvoiceExcelImportService.ADJUSTMENT_ITEMS.get(section).contains(code)) return;
-                Map<String, Object> row = stored.getOrDefault(section + "|" + code, Map.of());
+                Map<String, Object> row = stored.getOrDefault(
+                        SrfInvoiceSheets.adjustmentKey(section, newContract) + "|" + code, Map.of());
                 filler.number(sheet, line, cols[0], bd(row.get("coefficient")));
                 filler.number(sheet, line, cols[1], bd(row.get("baseValue")));
                 filler.number(sheet, line, cols[2], bd(row.get("presentValue")));

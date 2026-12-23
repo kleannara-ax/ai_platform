@@ -29,10 +29,14 @@ document.addEventListener("DOMContentLoaded", () => {
         // Invoice Summary(VK) 의 BSC·ASC 블록 — 단가(Won/ton steam)와 ESCALATION FACTOR 를 여기서 넣는다.
         { code: "comb_bsc",          label: "BSC 단가",                    unit: "원/톤", method: "direct" },
         { code: "comb_bsc_factor",   label: "BSC FACTOR",                  unit: "",      method: "direct" },
+        // 2026-11 새 계약: BSC 단가·FACTOR 는 BSCⅠ 에 쓰고, 보증량 중 BSCⅡ 몫은 BSCⅡ 단가로 계산한다 (계수 없음).
+        { code: "comb_bsc2",         label: "BSCⅡ 단가 (2026.11~)",        unit: "원/톤", method: "direct" },
         { code: "comb_asc",          label: "ASC 단가",                    unit: "원/톤", method: "direct" },
         { code: "comb_asc_factor",   label: "ASC FACTOR",                  unit: "",      method: "direct" },
         // 보증량은 달마다 다르므로 월별로만 넣는다. 일괄 칸은 입력이 아니라 12개월 합을 보여 준다.
         { code: "comb_bsc_guarantee",label: "BSC 보증량",                  unit: "",      method: "direct", bulk: "sum" },
+        // BSC 보증량 안에 들어 있는 BSCⅡ 몫. BSCⅠ 물량 = BSC 보증량 − BSCⅡ 보증량
+        { code: "comb_bsc2_guarantee", label: "└ 그중 BSCⅡ (2026.11~)",   unit: "",      method: "direct", bulk: "sum" },
       ],
     },
     // 폐합성소각로 1호기는 고정단가만 등록한다 — 스팀단가는 쓰지 않아 뺐다(2026-10).

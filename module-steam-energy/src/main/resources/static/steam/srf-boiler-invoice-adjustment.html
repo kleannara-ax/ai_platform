@@ -48,6 +48,7 @@
       font:600 clamp(12px, 1.45vh, 14px) Inter, "Apple SD Gothic Neo", sans-serif;
       cursor:pointer; transition:background .15s;
     }
+    .adj-tab[hidden] { display:none; }
     .adj-tab:hover { background:#f0f5ff; }
     .adj-tab.active { background:#1f4f82; color:#fff; border-color:#1f4f82; }
 
@@ -112,7 +113,7 @@
   <script src="/steam/js/platform-iframe-compat.js?v=20260916-auth3"></script>
   <script src="/steam/js/steam-energy-api.js?v=20261120-spec3"></script>
   <script src="/steam/js/steam-row-store.js?v=20261120-spec3"></script>
-  <script src="/steam/js/srf-store.js?v=20261120-spec3"></script>
+  <script src="/steam/js/srf-store.js?v=20261223-bsc2"></script>
   <script src="/steam/js/steam-negative-sign.js?v=20261030-neg1"></script>
   <!-- 표 모양 통일 — 페이지 안 <style> 보다 뒤에 읽혀야 한다 -->
   <link rel="stylesheet" href="/steam/css/steam-table-unified.css?v=20261124-stu1" />
@@ -137,6 +138,9 @@
         <button type="button" class="adj-tab" data-target="afbsc">2. AFBSC</button>
         <button type="button" class="adj-tab" data-target="afbsc-rebase">2-1. AFBSC (rebasing)</button>
         <button type="button" class="adj-tab" data-target="afasc">3. AFASC</button>
+        <!-- 2026-11 새 계약의 기준값 — 연 단위 표라 2026년은 옛 계약 값과 따로 둔다 (scripts 가 연도에 맞춰 보이고 숨긴다) -->
+        <button type="button" class="adj-tab" data-target="afbsc-new" hidden>2. AFBSC (2026.11~)</button>
+        <button type="button" class="adj-tab" data-target="afasc-new" hidden>3. AFASC (2026.11~)</button>
       </div>
 
       <!-- ────────── 1. General ────────── -->
@@ -446,6 +450,17 @@
        - 빈 칸이 하나라도 있는 행은 계산에서 제외 (Δ만 — 로 표시).
        - 모든 결과는 4자리 정밀도 (소수 4째자리). */
 
+    // 새 계약(2026-11~) 표 — 항목과 계산식이 같아 옛 표를 복사해 만든다. rebasing 표는 새 계약에 없다.
+    ["afbsc", "afasc"].forEach((id) => {
+      const copy = document.querySelector(`.adj-section[data-section="${id}"]`).cloneNode(true);
+      copy.dataset.section = `${id}-new`;
+      copy.classList.remove("active");
+      copy.querySelector("h2").textContent += " — 2026년 11월부터";
+      copy.querySelector("table").dataset.form = `${id}-new`;
+      copy.querySelector('tr[data-row="total-rebase"]')?.remove();
+      document.querySelector('.adj-section[data-section="afasc"]').parentElement.appendChild(copy);
+    });
+
     const tabs = document.querySelectorAll(".adj-tab");
     const sections = document.querySelectorAll(".adj-section");
     tabs.forEach((tab) => {
@@ -590,6 +605,17 @@
       return `${section}|${rowId}|${field}`;
     }
 
+    /** 연도에 있는 계약의 탭만 — 2025년까지 옛 계약, 2026년은 둘 다, 2027년부터 새 계약 */
+    function showContractTabs() {
+      tabs.forEach((tab) => {
+        const target = tab.dataset.target;
+        if (target === "general") return;
+        tab.hidden = target.endsWith("-new") ? currentYear < 2026 : currentYear > 2026;
+      });
+      const active = Array.from(tabs).find((tab) => tab.classList.contains("active"));
+      if (active && active.hidden) Array.from(tabs).find((tab) => !tab.hidden).click();
+    }
+
     function eachInput(callback) {
       document.querySelectorAll("section.adj-section").forEach((section) => {
         const sectionId = section.dataset.section;
@@ -604,6 +630,7 @@
     }
 
     async function loadAdj() {
+      showContractTabs();
       // 기존 상태 초기화 (다른 연도로 전환시 빈 값으로 시작)
       storedRows.clear();
       eachInput((input) => { input.value = ""; });
@@ -683,6 +710,6 @@
     });
   </script>
   <script src="/steam/js/excel-upload-errors.js?v=20260608-sticky3"></script>
-  <script src="/steam/js/srf-excel-controls.js?v=20261123-srfx1"></script>
+  <script src="/steam/js/srf-excel-controls.js?v=20261223-bsc2"></script>
 </body>
 </html>

@@ -8,6 +8,7 @@ import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Incident;
 import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Monthly;
 import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Operation;
 import com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.Summary;
+import com.company.module.steamenergy.service.SrfInvoiceContract;
 import com.company.module.steamenergy.service.table.SteamComboDailyProductionAdapter;
 import com.company.module.steamenergy.service.table.SteamIncidentAdapter;
 import com.company.module.steamenergy.service.table.SteamSrfInvoiceAccumulatedAdapter;
@@ -55,6 +56,8 @@ import static com.company.module.steamenergy.legacy.service.SrfInvoiceSheets.tex
  *   <li>시트나 제목을 못 찾으면 그 부분만 건너뛰고 경고로 알린다(이미 저장된 값은 그대로 둔다).</li>
  *   <li>Summary 의 Client Invoice 연동 칸(3. OTHERS, 1), UTILITIES · OTHER DEDUCTION)은 엑셀에서 수식이고
  *       값이 연동값과 같으면 NULL 로 둔다 — 화면이 Client Invoice 를 따라가게. 손으로 넣은 숫자이거나 연동값과 다르면 그 값을 넣는다.</li>
+ *   <li><b>계약 양식이 바뀐 달(2026-11, {@link SrfInvoiceContract})을 넘어 쓰지 않는다</b> — 여러 달이 든 표(월별 운영내역 ·
+ *       Accumulated)는 그 파일 기간과 같은 계약의 달만, Adjustment Factor 는 계약별로 따로 저장한다.</li>
  *   <li>운영내역은 전력량만 저장한다. 스팀생산량 · 공정수 · 탈기기급수량은 복합보일러 생산 데이터와 비교만 한다.</li>
  * </ul>
  */
@@ -87,6 +90,8 @@ public class SrfInvoiceExcelImportService {
     private static final class Run {
         int year;
         int month;
+        /** 인보이스 기간이 새 계약(2026-11~)인가 */
+        boolean newContract;
         final List<String> warnings = new ArrayList<>();
         final Map<String, Integer> counts = new LinkedHashMap<>();
         BigDecimal workbookTotal;
@@ -115,6 +120,12 @@ public class SrfInvoiceExcelImportService {
         Sheet summarySheet = SrfInvoiceSheets.summarySheet(workbook);
         Summary summary = summarySheet == null ? null : SrfInvoiceSheets.summary(summarySheet);
         resolvePeriod(run, summary, year, month);
+        run.newContract = SrfInvoiceContract.isNew(run.year, run.month);
+        if (summary != null && summary.newContract != run.newContract) {
+            run.warnings.add("Summary(VK): " + run.year + "년 " + run.month + "월은 "
+                    + (run.newContract ? "새 계약 양식(BSCⅠ · BSCⅡ · ASC)" : "옛 계약 양식(BSC · ASC)")
+                    + "이어야 하는데 파일은 다른 양식입니다 — 맞는 파일인지 확인해 주세요.");
+        }
 
         Map<String, Map<String, Object>> clientState = importClient(workbook, run);
         importSummary(summary, clientState, run);
@@ -255,7 +266,23 @@ public class SrfInvoiceExcelImportService {
     }
 
     /** 화면(srf-boiler-invoice-pages.js clientLinkedValue)과 같은 연동값. 수량이나 단가가 비어 있으면 null. */
-    static BigDecimal clientLinkValue(String field, Map<String, Map<String, Object>> clientState) {
+    static BigDecimal clientLinkValue(String field, Map<String, Map<String, Object>> clientState, boolean newContract) {
+        if (newContract) {
+            // 새 계약 양식의 참조가 옛 양식과 다른 칸: 4. OTHERS 1) =-'Client Invoice'!F24, UTILITIES ='Client Invoice'!F8 (총 청구 금액)
+            if ("others0".equals(field)) return null;
+            if ("others1".equals(field)) {
+                BigDecimal amount = clientAmount(clientState, SrfInvoiceSheets.OTHER_IN, 0);
+                return amount == null ? null : amount.negate();
+            }
+            if ("utilitiesDeduction".equals(field)) {
+                BigDecimal sum = clientLinkValue(field, clientState, false);
+                for (int i = 0; i < 2; i += 1) {
+                    BigDecimal amount = clientAmount(clientState, SrfInvoiceSheets.OTHER_OUT, i);
+                    if (amount != null) sum = sum == null ? amount : sum.add(amount);
+                }
+                return sum;
+            }
+        }
         return switch (field) {
             case "others0" -> clientAmount(clientState, SrfInvoiceSheets.OTHER_IN, 0);
             case "others1" -> clientAmount(clientState, SrfInvoiceSheets.OTHER_IN, 1);
@@ -293,20 +320,20 @@ public class SrfInvoiceExcelImportService {
         row.put("monthNo", run.month);
 
         List<String> notFound = new ArrayList<>();
-        for (String field : SrfInvoiceSheets.SUMMARY_FIELDS) {
+        for (String field : SrfInvoiceSheets.summaryFields(run.newContract)) {
             if (!layout.rows.containsKey(field)) {
-                notFound.add(SrfInvoiceSheets.SUMMARY_LABELS.get(field));
+                notFound.add(SrfInvoiceSheets.summaryLabel(field, run.newContract));
                 continue;
             }
             Cell cell = layout.cellOf(field);
             BigDecimal value = number(cell);
             if (CLIENT_LINKED.contains(field) && isFormula(cell)) {
                 // 엑셀에서도 Client Invoice 를 가리키는 수식이다 — 값이 연동값과 같으면 비워 두어 화면이 계속 따라가게 한다
-                BigDecimal linked = clientLinkValue(field, clientState);
+                BigDecimal linked = clientLinkValue(field, clientState, run.newContract);
                 if (same(value, linked, LINK_TOLERANCE)) {
                     value = null;
                 } else {
-                    run.warnings.add("Summary(VK) '" + SrfInvoiceSheets.SUMMARY_LABELS.get(field) + "' 값 " + fmt(value)
+                    run.warnings.add("Summary(VK) '" + SrfInvoiceSheets.summaryLabel(field, run.newContract) + "' 값 " + fmt(value)
                             + " 이 화면의 Client Invoice 연동값 " + fmt(linked) + " 과 달라 직접 입력값으로 저장했습니다.");
                 }
             }
@@ -332,17 +359,17 @@ public class SrfInvoiceExcelImportService {
                         + "원)은 화면에 칸이 없어 건너뛰었습니다.");
             }
         }
-        BigDecimal others0 = effective(row, "others0", clientState);
-        BigDecimal others1 = effective(row, "others1", clientState);
+        BigDecimal others0 = effective(row, "others0", clientState, run.newContract);
+        BigDecimal others1 = effective(row, "others1", clientState, run.newContract);
         Cell othersCell = layout.cellOf("others0");
-        if (isFormula(othersCell) && othersCell.getCellFormula().toUpperCase().contains("SUM")
+        if (!run.newContract && isFormula(othersCell) && othersCell.getCellFormula().toUpperCase().contains("SUM")
                 && others1 != null && others1.signum() != 0) {
             run.warnings.add("Summary(VK): 이 양식의 '3. OTHERS' 는 아래 1)~4) 의 합계인데, 화면은 '3. OTHERS' 와 '1)' 을 따로 더합니다 "
                     + "— 화면 합계가 다르게 나올 수 있으니 확인해 주세요.");
         }
 
         run.workbookTotal = layout.totalRow < 0 ? null : number(sheet, layout.totalRow, layout.totalCol);
-        run.screenTotal = screenTotal(row, others0, others1);
+        run.screenTotal = run.newContract ? newContractTotal(row, others1) : screenTotal(row, others0, others1);
         if (run.workbookTotal != null && run.screenTotal != null && run.workbookTotal.compareTo(run.screenTotal) != 0) {
             BigDecimal gap = run.workbookTotal.subtract(run.screenTotal);
             run.warnings.add("Summary(VK): 엑셀의 TOTAL SERVICE CHARGES FOR THE MONTH " + fmt(run.workbookTotal)
@@ -360,8 +387,32 @@ public class SrfInvoiceExcelImportService {
         return "";
     }
 
-    private static BigDecimal effective(Map<String, Object> row, String field, Map<String, Map<String, Object>> clientState) {
-        return row.get(field) instanceof BigDecimal stored ? stored : clientLinkValue(field, clientState);
+    private static BigDecimal effective(Map<String, Object> row, String field, Map<String, Map<String, Object>> clientState,
+                                        boolean newContract) {
+        return row.get(field) instanceof BigDecimal stored ? stored : clientLinkValue(field, clientState, newContract);
+    }
+
+    /**
+     * 새 계약 양식(2026-11~) 화면의 TOTAL SERVICE CHARGES FOR THE MONTH.
+     * <pre>1. BSCⅠ = (ROUND(단가 × FACTOR, 0) + AFBSCr) × 공급량,  2. BSCⅡ = ROUND(단가 × 공급량, 0),
+     * 3. ASC = ROUND(단가 × FACTOR, 0) × 공급량,  4. OTHERS = 1)~4) 합,  TOTAL = ROUNDUP(합계, 0)</pre>
+     * 값이 하나도 없으면 null.
+     */
+    static BigDecimal newContractTotal(Map<String, Object> row, BigDecimal others1) {
+        boolean any = others1 != null || row.get("bsc2Rate") != null || row.get("bsc2SteamAmount") != null;
+        BigDecimal others = nz(others1);
+        for (String field : List.of("others2", "others3", "others4")) {
+            any = any || row.get(field) != null;
+            others = others.add(nz(row.get(field)));
+        }
+        BigDecimal base = screenTotal(row, null, null);
+        if (!any && base == null) return null;
+        BigDecimal bsc2 = nz(row.get("bsc2Rate")).multiply(nz(row.get("bsc2SteamAmount"))).setScale(0, RoundingMode.HALF_UP);
+        BigDecimal bsc = nz(row.get("bscRate")).multiply(nz(row.get("bscFactor"))).setScale(0, RoundingMode.HALF_UP)
+                .add(nz(row.get("afbscrBsc"))).multiply(nz(row.get("bscSteamAmount")));
+        BigDecimal asc = nz(row.get("ascRate")).multiply(nz(row.get("ascFactor"))).setScale(0, RoundingMode.HALF_UP)
+                .multiply(nz(row.get("ascSteamAmount")));
+        return bsc.add(bsc2).add(asc).add(others).setScale(0, RoundingMode.CEILING);
     }
 
     /**
@@ -477,6 +528,7 @@ public class SrfInvoiceExcelImportService {
         Map<Integer, List<Map<String, Object>>> byYear = new LinkedHashMap<>();
         layout.monthRows.forEach((month, line) -> {
             int year = SrfInvoiceSheets.calendarYear(fiscalYear, month);
+            if (SrfInvoiceContract.isNew(year, month) != run.newContract) return;   // 다른 계약의 달은 그 계약의 파일로만 바뀐다
             Map<String, Object> row = new LinkedHashMap<>();
             Map<String, Object> before = existing.get(year + "|" + month);
             if (before != null) row.putAll(before);
@@ -519,22 +571,31 @@ public class SrfInvoiceExcelImportService {
             run.warnings.add("Accumulated steam volume: 올해 표(Contract Supply Volume · BSC · ASC)를 찾지 못해 건너뛰었습니다.");
             return;
         }
-        int fiscalYear = SrfInvoiceSheets.fiscalYearOf(run.year, run.month);
-        if (layout.labelledYear != null && layout.labelledYear != fiscalYear) {
+        if (layout.newContract() != run.newContract) {
+            run.warnings.add("Accumulated steam volume: 표 양식이 인보이스 기간의 계약과 달라 건너뛰었습니다.");
+            return;
+        }
+        // 옛 계약은 6월~다음 해 5월, 새 계약은 11월~다음 해 10월을 한 해로 본다
+        int firstMonth = run.newContract ? 11 : 6;
+        int startYear = run.newContract ? SrfInvoiceContract.contractYearOf(run.year, run.month)
+                : SrfInvoiceSheets.fiscalYearOf(run.year, run.month);
+        if (layout.labelledYear != null && layout.labelledYear != startYear) {
             run.warnings.add("Accumulated steam volume: 표의 YEAR 칸은 " + layout.labelledYear + " 이지만 인보이스 기간("
-                    + run.year + "년 " + run.month + "월)이 속한 회계연도 " + fiscalYear + "년 6월~" + (fiscalYear + 1)
-                    + "년 5월로 반영했습니다 — YEAR 칸을 확인해 주세요.");
+                    + run.year + "년 " + run.month + "월)이 속한 " + (run.newContract ? "계약연도 " : "회계연도 ") + startYear + "년 "
+                    + firstMonth + "월~" + (startYear + 1) + "년 " + (firstMonth - 1) + "월로 반영했습니다 — YEAR 칸을 확인해 주세요.");
         }
         Map<Integer, List<Map<String, Object>>> byYear = new LinkedHashMap<>();
         layout.monthRows.forEach((month, line) -> {
-            int year = SrfInvoiceSheets.calendarYear(fiscalYear, month);
+            int year = run.newContract ? SrfInvoiceContract.calendarYear(startYear, month)
+                    : SrfInvoiceSheets.calendarYear(startYear, month);
+            if (SrfInvoiceContract.isNew(year, month) != run.newContract) return;   // 다른 계약의 달은 그 계약의 파일로만 바뀐다
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("yearNo", year);
             row.put("monthNo", month);
-            row.put("contractVolume", number(sheet, line, layout.contractCol));
-            row.put("bscVolume", number(sheet, line, layout.bscCol));
-            row.put("ascVolume", number(sheet, line, layout.ascCol));
-            for (String field : List.of("contractVolume", "bscVolume", "ascVolume")) run.count("accumulated", row.get(field));
+            layout.valueCols().forEach((field, col) -> {
+                row.put(field, number(sheet, line, col));
+                run.count("accumulated", row.get(field));
+            });
             byYear.computeIfAbsent(year, k -> new ArrayList<>()).add(row);
         });
         byYear.forEach((year, rows) -> accumulatedTable.saveBulk(year, null, rows, false));
@@ -549,7 +610,8 @@ public class SrfInvoiceExcelImportService {
     private void importBsc(Workbook workbook, Run run) {
         Sheet sheet = SrfInvoiceSheets.bscSheet(workbook);
         if (sheet == null) {
-            run.warnings.add("'BSC' 시트가 없어 건너뛰었습니다.");
+            // 새 계약 양식에는 BSC 시트가 없다 (단가를 Summary 에 바로 적는다)
+            if (!run.newContract) run.warnings.add("'BSC' 시트가 없어 건너뛰었습니다.");
             return;
         }
         int[] rateCell = SrfInvoiceSheets.bscRateCell(sheet);
@@ -572,7 +634,7 @@ public class SrfInvoiceExcelImportService {
         }
         Adjustment layout = SrfInvoiceSheets.adjustment(sheet);
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (String section : SrfInvoiceSheets.ADJUSTMENT_SECTIONS) {
+        for (String section : SrfInvoiceSheets.adjustmentSections(run.newContract)) {
             Map<String, Integer> items = layout.rows.get(section);
             int[] cols = layout.cols.get(section);
             if (items == null || cols == null || items.isEmpty()) {
@@ -586,7 +648,7 @@ public class SrfInvoiceExcelImportService {
                 }
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("yearNo", run.year);
-                row.put("section", section);
+                row.put("section", SrfInvoiceSheets.adjustmentKey(section, run.newContract));
                 row.put("itemCode", code);
                 row.put("coefficient", number(sheet, line, cols[0]));
                 row.put("baseValue", number(sheet, line, cols[1]));

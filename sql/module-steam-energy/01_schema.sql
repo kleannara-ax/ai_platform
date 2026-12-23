@@ -926,6 +926,8 @@ CREATE TABLE IF NOT EXISTS steam_srf_invoice_summary (
     BSC_FACTOR           DECIMAL(18,6) NULL COMMENT 'BSC ESCALATION FACTOR — 단가 입력 comb_bsc_factor',
     AFBSCR_BSC           DECIMAL(18,6) NULL COMMENT 'AFBSCr - BSC (Won/ton steam)',
     BSC_STEAM_AMOUNT     DECIMAL(18,6) NULL COMMENT 'BSC STEAM SUPPLY AMOUNT (tons/month) — 단가 입력 comb_bsc_guarantee',
+    BSC2_RATE            DECIMAL(18,6) NULL COMMENT 'BSCⅡ 단가 (Won/ton steam, 계수 없음) — 2026-11 새 계약 양식부터. 단가 입력 comb_bsc2',
+    BSC2_STEAM_AMOUNT    DECIMAL(18,6) NULL COMMENT 'BSCⅡ STEAM SUPPLY AMOUNT (tons/month) — 2026-11 새 계약 양식부터. 단가 입력 comb_bsc2_guarantee',
     ASC_RATE             DECIMAL(18,6) NULL COMMENT '2. ASC ▸ ADDITIONAL SERVICE CHARGE (Won/ton steam) — 단가 입력 comb_asc',
     ASC_FACTOR           DECIMAL(18,6) NULL COMMENT 'ASC ESCALATION FACTOR — 단가 입력 comb_asc_factor',
     ASC_STEAM_AMOUNT     DECIMAL(18,6) NULL COMMENT 'ASC STEAM SUPPLY AMOUNT (tons/month)',
@@ -933,6 +935,7 @@ CREATE TABLE IF NOT EXISTS steam_srf_invoice_summary (
     OTHERS_1             DECIMAL(18,6) NULL COMMENT '3. OTHERS 1)(Won) — 비어 있으면 Client Invoice 의 깨끗한나라←베올리아 2번째 줄을 따른다',
     OTHERS_2             DECIMAL(18,6) NULL COMMENT '3. OTHERS 2)(Won)',
     OTHERS_3             DECIMAL(18,6) NULL COMMENT '3. OTHERS 3)(Won)',
+    OTHERS_4             DECIMAL(18,6) NULL COMMENT '4. OTHERS 4)(Won) — 2026-11 새 계약 양식부터',
     PAYABLE_ADJUST       DECIMAL(18,6) NULL COMMENT 'VAT 와 TOTAL AMOUNT PAYABLE 사이 조정 금액(Won)',
     LIQUIDATED_DAMAGE    DECIMAL(18,6) NULL COMMENT 'DEDUCTIONS: LIQUIDATED DAMAGE(Won)',
     ASC_REFUND_ANNUAL    DECIMAL(18,6) NULL COMMENT 'DEDUCTIONS: ASC REFUND(Annual)(Won)',
@@ -951,6 +954,11 @@ CREATE TABLE IF NOT EXISTS steam_srf_invoice_summary (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='[module-steam-energy] SRF 보일러 인보이스 Summary(VK) 입력값 (연/월별)';
 CREATE INDEX IF NOT EXISTS IDX_STEAM_SRF_INVOICE_SUMMARY_DELETED_YN ON steam_srf_invoice_summary (DELETED_YN);
+-- 2026-12-23 새 계약 양식(BSCⅠ·BSCⅡ·ASC) 컬럼 추가 — 위 CREATE 전에 만든 표에도 붙인다 (재실행 안전)
+ALTER TABLE steam_srf_invoice_summary
+    ADD COLUMN IF NOT EXISTS BSC2_RATE DECIMAL(18,6) NULL COMMENT 'BSCⅡ 단가 (Won/ton steam, 계수 없음) — 2026-11 새 계약 양식부터. 단가 입력 comb_bsc2' AFTER BSC_STEAM_AMOUNT,
+    ADD COLUMN IF NOT EXISTS BSC2_STEAM_AMOUNT DECIMAL(18,6) NULL COMMENT 'BSCⅡ STEAM SUPPLY AMOUNT (tons/month) — 2026-11 새 계약 양식부터. 단가 입력 comb_bsc2_guarantee' AFTER BSC2_RATE,
+    ADD COLUMN IF NOT EXISTS OTHERS_4 DECIMAL(18,6) NULL COMMENT '4. OTHERS 4)(Won) — 2026-11 새 계약 양식부터' AFTER OTHERS_3;
 
 CREATE TABLE IF NOT EXISTS steam_srf_invoice_client_item (
     CLIENT_ITEM_ID  BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'SRF 인보이스 Client Invoice ID (PK)',
@@ -1036,7 +1044,9 @@ CREATE TABLE IF NOT EXISTS steam_srf_invoice_accumulated (
     YEAR_NO                 INT           NOT NULL COMMENT '연도',
     MONTH_NO                INT           NOT NULL COMMENT '월 (1~12)',
     CONTRACT_VOLUME         DECIMAL(18,6) NULL COMMENT 'Contract Supply Volume(ton)',
+    CONTRACT_BSC2_VOLUME    DECIMAL(18,6) NULL COMMENT 'BSCⅡ Contract Supply Volume(ton) — 2026-11 새 계약 양식부터 (CONTRACT_VOLUME 은 BSCⅠ)',
     BSC_VOLUME              DECIMAL(18,6) NULL COMMENT 'BSC steam supply volume(ton)',
+    BSC2_VOLUME             DECIMAL(18,6) NULL COMMENT 'BSCⅡ steam supply volume(ton) — 2026-11 새 계약 양식부터 (BSC_VOLUME 은 BSCⅠ)',
     ASC_VOLUME              DECIMAL(18,6) NULL COMMENT 'ASC steam supply volume(ton)',
     CREATED_AT              DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY              BIGINT        NULL COMMENT '생성자 사용자 ID',
@@ -1050,6 +1060,10 @@ CREATE TABLE IF NOT EXISTS steam_srf_invoice_accumulated (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='[module-steam-energy] SRF 보일러 인보이스 누계 스팀 공급량 (연/월별 — 화면은 6월~다음해 5월을 한 해로 본다)';
 CREATE INDEX IF NOT EXISTS IDX_STEAM_SRF_INVOICE_ACCUMULATED_DELETED_YN ON steam_srf_invoice_accumulated (DELETED_YN);
+-- 2026-12-23 새 계약 양식(BSCⅠ·BSCⅡ·ASC) 컬럼 추가 — 위 CREATE 전에 만든 표에도 붙인다 (재실행 안전)
+ALTER TABLE steam_srf_invoice_accumulated
+    ADD COLUMN IF NOT EXISTS CONTRACT_BSC2_VOLUME DECIMAL(18,6) NULL COMMENT 'BSCⅡ Contract Supply Volume(ton) — 2026-11 새 계약 양식부터 (CONTRACT_VOLUME 은 BSCⅠ)' AFTER CONTRACT_VOLUME,
+    ADD COLUMN IF NOT EXISTS BSC2_VOLUME DECIMAL(18,6) NULL COMMENT 'BSCⅡ steam supply volume(ton) — 2026-11 새 계약 양식부터 (BSC_VOLUME 은 BSCⅠ)' AFTER BSC_VOLUME;
 
 CREATE TABLE IF NOT EXISTS steam_srf_invoice_bsc (
     INVOICE_BSC_ID  BIGINT        NOT NULL AUTO_INCREMENT COMMENT 'SRF 인보이스 BSC 단가 ID (PK)',

@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
  * <p>월마다 받는 통합본은 배치가 조금씩 다르다 — 2026년 양식은 Summary 에 "4. OTHERS (O&amp;M of NOx Reduction Facility)"
  * 묶음이 끼어 아래 줄이 모두 8줄 밀렸고, 운영내역에는 De-NOx · 액체산소 열과 둘째 줄 머리글이 생겼고,
  * Client Invoice · 월별 운영내역에도 줄과 표가 늘었다. 그래서 좌표를 박지 않고 제목 글자로 자리를 찾는다.
+ * 2026년 11월부터는 새 계약 양식(1. BSCⅠ · 2. BSCⅡ · 3. ASC · 4. OTHERS, 누계 표 11월~10월)이고 두 양식을 모두 찾는다.
  * 가져오기와 내보내기가 같은 찾기를 쓴다. 행·열은 모두 0-based.
  */
 final class SrfInvoiceSheets {
@@ -213,6 +214,8 @@ final class SrfInvoiceSheets {
         /** "4. OTHERS (O&M of NOx Reduction Facility)" 같이 화면에 없는 묶음의 제목 줄 */
         final List<Integer> unknownBlockRows = new ArrayList<>();
         int totalRow = -1;
+        /** "2. BSCⅡ" 묶음이 있는 새 계약 양식인가 */
+        boolean newContract;
 
         int colOf(String field) {
             return "payableAdjust".equals(field) ? totalCol : itemCol;
@@ -233,6 +236,28 @@ final class SrfInvoiceSheets {
             "bscRate", "bscFactor", "afbscrBsc", "bscSteamAmount", "ascRate", "ascFactor", "ascSteamAmount",
             "others0", "others1", "others2", "others3", "payableAdjust", "liquidatedDamage", "ascRefundAnnual",
             "utilitiesDeduction", "otherDeduction1", "otherDeduction2");
+
+    /** 새 계약 양식(2026-11~)의 입력 칸 — "4. OTHERS" 는 아래 1)~4) 의 합계라 입력 칸이 아니다 */
+    static final List<String> NEW_SUMMARY_FIELDS = List.of(
+            "bscRate", "bscFactor", "afbscrBsc", "bscSteamAmount", "bsc2Rate", "bsc2SteamAmount",
+            "ascRate", "ascFactor", "ascSteamAmount", "others1", "others2", "others3", "others4",
+            "payableAdjust", "liquidatedDamage", "ascRefundAnnual",
+            "utilitiesDeduction", "otherDeduction1", "otherDeduction2");
+
+    static List<String> summaryFields(boolean newContract) {
+        return newContract ? NEW_SUMMARY_FIELDS : SUMMARY_FIELDS;
+    }
+
+    static String summaryLabel(String field, boolean newContract) {
+        if (!newContract) return SUMMARY_LABELS.get(field);
+        return switch (field) {
+            case "bsc2Rate" -> "2. BSCⅡ ▸ ADDITIONAL SERVICE CHARGE";
+            case "bsc2SteamAmount" -> "2. BSCⅡ ▸ STEAM SUPPLY AMOUNT";
+            case "others4" -> "4. OTHERS ▸ 4)";
+            default -> SUMMARY_LABELS.get(field)
+                    .replace("1. BSC", "1. BSCⅠ").replace("2. ASC", "3. ASC").replace("3. OTHERS", "4. OTHERS");
+        };
+    }
 
     static final Map<String, String> SUMMARY_LABELS = Map.ofEntries(
             Map.entry("bscRate", "1. BSC ▸ BASE SERVICE CHARGE"), Map.entry("bscFactor", "1. BSC ▸ ESCALATION FACTOR"),
@@ -276,11 +301,14 @@ final class SrfInvoiceSheets {
                 if (dates.size() > 1) layout.periodEndCol = dates.get(1);
             } else if (label.startsWith("1.bsc")) {
                 section = "bsc";
-            } else if (label.startsWith("2.asc")) {
+            } else if (label.startsWith("2.bsc")) {
+                section = "bsc2";
+                layout.newContract = true;
+            } else if (label.startsWith(layout.newContract ? "3.asc" : "2.asc")) {
                 section = "asc";
-            } else if (label.startsWith("3.others")) {
+            } else if (label.startsWith(layout.newContract ? "4.others" : "3.others")) {
                 section = "others";
-                layout.rows.putIfAbsent("others0", row);
+                if (!layout.newContract) layout.rows.putIfAbsent("others0", row);
             } else if (label.matches("^\\d+\\.others.*")) {
                 section = "unknown";
                 layout.unknownBlockRows.add(row);
@@ -298,6 +326,9 @@ final class SrfInvoiceSheets {
                 else if (label.startsWith("escalationfactor")) layout.rows.putIfAbsent("bscFactor", row);
                 else if (label.startsWith("afbscr")) layout.rows.putIfAbsent("afbscrBsc", row);
                 else if (label.startsWith("steamsupplyamount")) layout.rows.putIfAbsent("bscSteamAmount", row);
+            } else if (section.equals("bsc2")) {
+                if (label.startsWith("additionalservicecharge")) layout.rows.putIfAbsent("bsc2Rate", row);
+                else if (label.startsWith("steamsupplyamount")) layout.rows.putIfAbsent("bsc2SteamAmount", row);
             } else if (section.equals("asc")) {
                 if (label.startsWith("additionalservicecharge")) layout.rows.putIfAbsent("ascRate", row);
                 else if (label.startsWith("escalationfactor")) layout.rows.putIfAbsent("ascFactor", row);
@@ -306,7 +337,7 @@ final class SrfInvoiceSheets {
                 Matcher m = NUMBERED.matcher(label);
                 if (m.matches()) {
                     int no = Integer.parseInt(m.group(1));
-                    if (no >= 1 && no <= 3) layout.rows.putIfAbsent("others" + no, row);
+                    if (no >= 1 && no <= (layout.newContract ? 4 : 3)) layout.rows.putIfAbsent("others" + no, row);
                     else layout.othersExtraRows.add(row);
                 }
             } else if (section.equals("total")) {
@@ -529,6 +560,17 @@ final class SrfInvoiceSheets {
     // ───────────────────────── Adjustment Factor ─────────────────────────
 
     static final List<String> ADJUSTMENT_SECTIONS = List.of("afbsc", "afbsc-rebase", "afasc");
+    /** 새 계약 양식에는 rebasing 표가 없다 */
+    static final List<String> NEW_ADJUSTMENT_SECTIONS = List.of("afbsc", "afasc");
+
+    static List<String> adjustmentSections(boolean newContract) {
+        return newContract ? NEW_ADJUSTMENT_SECTIONS : ADJUSTMENT_SECTIONS;
+    }
+
+    /** 저장하는 표 구분 — 연 단위 표라 같은 해(2026년)의 옛 계약 값과 섞이지 않게 새 계약은 따로 둔다 */
+    static String adjustmentKey(String section, boolean newContract) {
+        return newContract ? section + "-new" : section;
+    }
 
     static final class Adjustment {
         Sheet sheet;
@@ -578,15 +620,33 @@ final class SrfInvoiceSheets {
         Sheet sheet;
         int headerRow = -1;
         Integer yearCol, monthCol, contractCol, bscCol, ascCol;
-        /** 달(1~12) → 줄. 회계연도 순서(6월…5월)로 들어 있다 */
+        /** 새 계약 양식의 BSCⅡ 열. 옛 양식이면 null */
+        Integer contractBsc2Col, bsc2Col;
+        /** 달(1~12) → 줄. 옛 양식은 6월…5월, 새 계약 양식은 11월…10월 순서로 들어 있다 */
         final Map<Integer, Integer> monthRows = new LinkedHashMap<>();
         /** 맨 위 표의 YEAR 칸에 적힌 첫 연도 (회계연도 시작 연도). 없으면 null */
         Integer labelledYear;
         /** 아래쪽 과거 연도 표의 수 */
         int historyBlocks;
 
+        boolean newContract() {
+            return contractBsc2Col != null;
+        }
+
+        /** 필드(steam_srf_invoice_accumulated) → 열 */
+        Map<String, Integer> valueCols() {
+            Map<String, Integer> cols = new LinkedHashMap<>();
+            cols.put("contractVolume", contractCol);
+            if (newContract()) cols.put("contractBsc2Volume", contractBsc2Col);
+            cols.put("bscVolume", bscCol);
+            if (newContract()) cols.put("bsc2Volume", bsc2Col);
+            cols.put("ascVolume", ascCol);
+            return cols;
+        }
+
         boolean found() {
-            return headerRow >= 0 && monthCol != null && contractCol != null && bscCol != null && ascCol != null;
+            return headerRow >= 0 && monthCol != null && contractCol != null && bscCol != null && ascCol != null
+                    && (contractBsc2Col == null) == (bsc2Col == null);
         }
     }
 
@@ -599,7 +659,17 @@ final class SrfInvoiceSheets {
         layout.yearCol = SheetLabels.column(sheet, header, "YEAR", 0);
         layout.monthCol = SheetLabels.column(sheet, header, "MONTH", 0);
         layout.contractCol = SheetLabels.columnStartingWith(sheet, header, "Contract", 0);
-        layout.bscCol = SheetLabels.column(sheet, header + 1, "BSC", 0);
+        Integer contractBsc1 = SheetLabels.column(sheet, header + 1, "BSCⅠ", 0);
+        if (contractBsc1 != null) {
+            // 새 계약 양식: 둘째 머리글이 계약(BSCⅠ · BSCⅡ) → 공급(BSCⅠ · BSCⅡ · ASC) 순서로 두 번 나온다
+            layout.contractCol = contractBsc1;
+            layout.contractBsc2Col = SheetLabels.column(sheet, header + 1, "BSCⅡ", contractBsc1);
+            int supplyFrom = (layout.contractBsc2Col == null ? contractBsc1 : layout.contractBsc2Col) + 1;
+            layout.bscCol = SheetLabels.column(sheet, header + 1, "BSCⅠ", supplyFrom);
+            layout.bsc2Col = SheetLabels.column(sheet, header + 1, "BSCⅡ", supplyFrom);
+        } else {
+            layout.bscCol = SheetLabels.column(sheet, header + 1, "BSC", 0);
+        }
         layout.ascCol = SheetLabels.column(sheet, header + 1, "ASC", 0);
         if (layout.monthCol == null) return layout;
         int end = header + 1;

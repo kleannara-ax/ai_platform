@@ -24,6 +24,8 @@ public class SteamSrfInvoiceAccumulatedSaveRequest {
     private Integer monthNo;
 
     private BigDecimal contractVolume;
+    private BigDecimal contractBsc2Volume;
     private BigDecimal bscVolume;
+    private BigDecimal bsc2Volume;
     private BigDecimal ascVolume;
 }

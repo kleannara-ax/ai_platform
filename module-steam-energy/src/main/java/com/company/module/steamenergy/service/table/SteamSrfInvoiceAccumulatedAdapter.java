@@ -24,13 +24,15 @@ import java.util.function.Function;
 public class SteamSrfInvoiceAccumulatedAdapter implements SteamTableAdapter {
 
     private static final List<String> KEY_FIELDS = List.of("yearNo", "monthNo");
-    private static final List<String> VALUE_FIELDS = List.of("contractVolume", "bscVolume", "ascVolume");
+    private static final List<String> VALUE_FIELDS = List.of("contractVolume", "contractBsc2Volume", "bscVolume", "bsc2Volume", "ascVolume");
 
     private static final Map<String, Class<?>> TYPES = Map.ofEntries(
             Map.entry("yearNo", Integer.class),
             Map.entry("monthNo", Integer.class),
             Map.entry("contractVolume", BigDecimal.class),
+            Map.entry("contractBsc2Volume", BigDecimal.class),
             Map.entry("bscVolume", BigDecimal.class),
+            Map.entry("bsc2Volume", BigDecimal.class),
             Map.entry("ascVolume", BigDecimal.class)
     );
 
@@ -38,7 +40,9 @@ public class SteamSrfInvoiceAccumulatedAdapter implements SteamTableAdapter {
             Map.entry("yearNo", r -> r.getYearNo()),
             Map.entry("monthNo", r -> r.getMonthNo()),
             Map.entry("contractVolume", r -> r.getContractVolume()),
+            Map.entry("contractBsc2Volume", r -> r.getContractBsc2Volume()),
             Map.entry("bscVolume", r -> r.getBscVolume()),
+            Map.entry("bsc2Volume", r -> r.getBsc2Volume()),
             Map.entry("ascVolume", r -> r.getAscVolume())
     );
 
@@ -46,7 +50,9 @@ public class SteamSrfInvoiceAccumulatedAdapter implements SteamTableAdapter {
             Map.entry("yearNo", (r, v) -> r.setYearNo((Integer) v)),
             Map.entry("monthNo", (r, v) -> r.setMonthNo((Integer) v)),
             Map.entry("contractVolume", (r, v) -> r.setContractVolume((BigDecimal) v)),
+            Map.entry("contractBsc2Volume", (r, v) -> r.setContractBsc2Volume((BigDecimal) v)),
             Map.entry("bscVolume", (r, v) -> r.setBscVolume((BigDecimal) v)),
+            Map.entry("bsc2Volume", (r, v) -> r.setBsc2Volume((BigDecimal) v)),
             Map.entry("ascVolume", (r, v) -> r.setAscVolume((BigDecimal) v))
     );
 

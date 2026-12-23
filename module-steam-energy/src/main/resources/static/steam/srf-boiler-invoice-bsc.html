@@ -108,7 +108,7 @@
   <script src="/steam/js/platform-iframe-compat.js?v=20260916-auth3"></script>
   <script src="/steam/js/steam-energy-api.js?v=20261120-spec3"></script>
   <script src="/steam/js/steam-row-store.js?v=20261120-spec3"></script>
-  <script src="/steam/js/srf-store.js?v=20261120-spec3"></script>
+  <script src="/steam/js/srf-store.js?v=20261223-bsc2"></script>
   <script src="/steam/js/steam-negative-sign.js?v=20261030-neg1"></script>
   <!-- 표 모양 통일 — 페이지 안 <style> 보다 뒤에 읽혀야 한다 -->
   <link rel="stylesheet" href="/steam/css/steam-table-unified.css?v=20261124-stu1" />
@@ -139,6 +139,7 @@ A monthly charge (the Base Service Charge) shall be payable in respect of each m
           BSC = <span id="bscYearly">&mdash;</span> Won per year from Year 2018 to Year 2032
         </div>
 
+        <p class="bsc-paragraph" id="bscContractNote" hidden><b>2026년 11월부터는 새 계약(BSCⅠ · BSCⅡ · ASC)이라 이 시트를 쓰지 않습니다.</b> 단가와 보증량은 단가 입력 ▸ 복합보일러에 있습니다. 아래 단가는 2026년 10월까지의 계약입니다.</p>
         <table class="bsc-table">
           <thead>
             <tr>
@@ -224,6 +225,7 @@ A monthly charge (the Base Service Charge) shall be payable in respect of each m
     }
 
     async function loadStored() {
+      document.getElementById("bscContractNote").hidden = currentYear < 2026;
       storedRow = null;
       rateInput.value = "";
       recompute();
@@ -300,6 +302,6 @@ A monthly charge (the Base Service Charge) shall be payable in respect of each m
     });
   </script>
   <script src="/steam/js/excel-upload-errors.js?v=20260608-sticky3"></script>
-  <script src="/steam/js/srf-excel-controls.js?v=20261123-srfx1"></script>
+  <script src="/steam/js/srf-excel-controls.js?v=20261223-bsc2"></script>
 </body>
 </html>

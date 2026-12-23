@@ -27,6 +27,8 @@ public class SteamSrfInvoiceSummarySaveRequest {
     private BigDecimal bscFactor;
     private BigDecimal afbscrBsc;
     private BigDecimal bscSteamAmount;
+    private BigDecimal bsc2Rate;
+    private BigDecimal bsc2SteamAmount;
     private BigDecimal ascRate;
     private BigDecimal ascFactor;
     private BigDecimal ascSteamAmount;
@@ -34,6 +36,7 @@ public class SteamSrfInvoiceSummarySaveRequest {
     private BigDecimal others1;
     private BigDecimal others2;
     private BigDecimal others3;
+    private BigDecimal others4;
     private BigDecimal payableAdjust;
     private BigDecimal liquidatedDamage;
     private BigDecimal ascRefundAnnual;

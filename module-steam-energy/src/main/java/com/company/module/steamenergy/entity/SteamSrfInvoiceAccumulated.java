@@ -38,8 +38,14 @@ public class SteamSrfInvoiceAccumulated {
     @Column(name = "CONTRACT_VOLUME", precision = 18, scale = 6)
     private BigDecimal contractVolume;
 
+    @Column(name = "CONTRACT_BSC2_VOLUME", precision = 18, scale = 6)
+    private BigDecimal contractBsc2Volume;
+
     @Column(name = "BSC_VOLUME", precision = 18, scale = 6)
     private BigDecimal bscVolume;
+
+    @Column(name = "BSC2_VOLUME", precision = 18, scale = 6)
+    private BigDecimal bsc2Volume;
 
     @Column(name = "ASC_VOLUME", precision = 18, scale = 6)
     private BigDecimal ascVolume;
@@ -79,16 +85,18 @@ public class SteamSrfInvoiceAccumulated {
     }
 
     /** 행 전체 값 갱신. null 은 빈 값으로 저장한다. */
-    public void update(BigDecimal contractVolume, BigDecimal bscVolume, BigDecimal ascVolume, Long updatedBy) {
+    public void update(BigDecimal contractVolume, BigDecimal contractBsc2Volume, BigDecimal bscVolume, BigDecimal bsc2Volume, BigDecimal ascVolume, Long updatedBy) {
         this.contractVolume = contractVolume;
+        this.contractBsc2Volume = contractBsc2Volume;
         this.bscVolume = bscVolume;
+        this.bsc2Volume = bsc2Volume;
         this.ascVolume = ascVolume;
         this.updatedBy = updatedBy;
     }
 
     /** 값만 비운다 — 엑셀 가져오기에서 파일에 없는 행. */
     public void clearValues(Long updatedBy) {
-        update(null, null, null, updatedBy);
+        update(null, null, null, null, null, updatedBy);
     }
 
     public void delete(Long deletedBy) {

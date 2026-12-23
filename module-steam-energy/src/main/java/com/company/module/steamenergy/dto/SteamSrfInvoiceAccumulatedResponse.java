@@ -19,7 +19,9 @@ public class SteamSrfInvoiceAccumulatedResponse {
     private Integer yearNo;
     private Integer monthNo;
     private BigDecimal contractVolume;
+    private BigDecimal contractBsc2Volume;
     private BigDecimal bscVolume;
+    private BigDecimal bsc2Volume;
     private BigDecimal ascVolume;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -35,7 +37,9 @@ public class SteamSrfInvoiceAccumulatedResponse {
                 .yearNo(e.getYearNo())
                 .monthNo(e.getMonthNo())
                 .contractVolume(e.getContractVolume())
+                .contractBsc2Volume(e.getContractBsc2Volume())
                 .bscVolume(e.getBscVolume())
+                .bsc2Volume(e.getBsc2Volume())
                 .ascVolume(e.getAscVolume())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())

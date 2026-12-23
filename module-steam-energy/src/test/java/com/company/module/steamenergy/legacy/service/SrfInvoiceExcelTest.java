@@ -547,7 +547,7 @@ class SrfInvoiceExcelTest {
     }
 
     @Test
-    @DisplayName("빈칸은 저장값을 비운다 — Summary 의 ASC 공급량, 운영내역 3일 전력량, Accumulated 11월 실적")
+    @DisplayName("빈칸은 저장값을 비운다 — Summary 의 ASC 공급량, 운영내역 3일 전력량, Accumulated 9월 실적")
     void blankCellsClearStoredValues() {
         Map<String, Object> before = new LinkedHashMap<>();
         before.put("yearNo", 2026);
@@ -556,7 +556,7 @@ class SrfInvoiceExcelTest {
         before.put("ascRefundAnnual", new BigDecimal("5000"));
         summary.put("2026|10|", before);
         operation.put("2026-10-03|", new LinkedHashMap<>(Map.of("usageDate", LocalDate.of(2026, 10, 3), "powerKwh", new BigDecimal("999"))));
-        accumulated.put("2026|11|", new LinkedHashMap<>(Map.of("yearNo", 2026, "monthNo", 11, "bscVolume", new BigDecimal("123"))));
+        accumulated.put("2026|9|", new LinkedHashMap<>(Map.of("yearNo", 2026, "monthNo", 9, "ascVolume", new BigDecimal("123"))));
 
         importer.importWorkbook(workbook(true, 2026, 10), null, null);
 
@@ -564,8 +564,8 @@ class SrfInvoiceExcelTest {
         assertNull(summaryRow(2026, 10).get("ascSteamAmount"));
         assertNull(summaryRow(2026, 10).get("ascRefundAnnual"));
         assertNull(operation.get("2026-10-03|").get("powerKwh"));
-        assertNull(accumulated.get("2026|11|").get("bscVolume"));
-        assertNumber("38500", accumulated.get("2026|11|").get("contractVolume"));
+        assertNull(accumulated.get("2026|9|").get("ascVolume"));
+        assertNumber("38300", accumulated.get("2026|9|").get("contractVolume"));
     }
 
     @Test
@@ -591,7 +591,6 @@ class SrfInvoiceExcelTest {
 
         assertNumber("38176", accumulated.get("2026|10|").get("bscVolume"));
         assertNumber("38000", accumulated.get("2026|6|").get("contractVolume"));
-        assertNumber("39100", accumulated.get("2027|5|").get("contractVolume"));
         assertNumber("224", accumulated.get("2026|8|").get("ascVolume"));
         assertTrue(result.getWarnings().stream().anyMatch(w -> w.startsWith("Accumulated") && w.contains("YEAR 칸은 2025")),
                 result.getWarnings().toString());
@@ -599,11 +598,143 @@ class SrfInvoiceExcelTest {
         assertNumber("37004", monthly.get("2026|10|").get("steamQty"));
         assertNumber("178", monthly.get("2026|10|").get("powerUnit"));
         assertNumber("553750", monthly.get("2026|8|").get("etcAirOver"));
-        assertNull(monthly.get("2027|1|").get("steamQty"));
-        assertNull(monthly.get("2027|1|").get("steamUnit"), "#DIV/0! 은 빈칸");
-        assertNumber("1206", monthly.get("2027|5|").get("lifeUnit"));
+        assertFalse(monthly.containsKey("2026|11|") || accumulated.containsKey("2026|11|") || accumulated.containsKey("2027|5|"),
+                "새 계약(2026-11~)의 달은 옛 양식 파일로 바뀌지 않는다");
         assertFalse(monthly.containsKey("2025|10|"), "작년 표는 건너뛴다");
         assertTrue(result.getWarnings().stream().anyMatch(w -> w.startsWith("월별 운영내역") && w.contains("2025년도")));
+    }
+
+    @Test
+    @DisplayName("회계연도 시트: 다음 해 1~5월은 다음 해로 들어간다")
+    void fiscalYearSheetsCrossTheYear() {
+        importer.importWorkbook(workbook(false, 2025, 10), null, null);
+
+        assertNumber("39100", accumulated.get("2026|5|").get("contractVolume"));
+        assertNull(monthly.get("2026|1|").get("steamQty"));
+        assertNull(monthly.get("2026|1|").get("steamUnit"), "#DIV/0! 은 빈칸");
+        assertNumber("1206", monthly.get("2026|5|").get("lifeUnit"));
+    }
+
+    // ───────────────────────── 새 계약 양식 (2026-11~) ─────────────────────────
+
+    /** 새 계약 통합본 — Summary 와 Accumulated 를 BSCⅠ · BSCⅡ · ASC 배치로 바꾸고 BSC 시트를 뺀다. */
+    private static Workbook contractWorkbook(int year, int month) {
+        Workbook wb = workbook(false, year, month);
+        for (String name : List.of("Summary(VK)", "BSC", "Accumulated steam volume")) wb.removeSheetAt(wb.getSheetIndex(name));
+        LocalDate first = LocalDate.of(year, month, 1);
+        Sheet s = wb.createSheet("Summary(VK)");
+        put(s, 4, 1, "Invoice for the period");
+        put(s, 4, 3, first);
+        put(s, 4, 5, first.withDayOfMonth(first.lengthOfMonth()));
+        Object[][] cells = {
+                {13, "1. BSCⅠ", "=(ROUND(D16*D18,0)+D20)*D22", null}, {15, "BASE SERVICE CHARGE", 25311, "Won/ton steam"},
+                {17, "ESCALATION FACTOR", 1, null}, {19, "AFBSCr - BSC", 0, "Won/ton steam"}, {21, "STEAM SUPPLY AMOUNT", 42000, "tons/month"},
+                {24, "2. BSCⅡ", "=ROUND(D27*D29,0)", null}, {26, "ADDITIONAL SERVICE CHARGE", 18000, "Won/ton steam"},
+                {28, "STEAM SUPPLY AMOUNT", 3263, "tons/month"},
+                {31, "3. ASC", "=ROUND(D34*D36,0)*D38", null}, {33, "ADDITIONAL SERVICE CHARGE", 16194, "Won/ton steam"},
+                {35, "ESCALATION FACTOR", 1, null}, {37, "STEAM SUPPLY AMOUNT", 920, "tons/month"},
+                {40, "4. OTHERS ", "=SUM(D43:D46)", null}, {42, "1) ", "=-'Client Invoice'!F24", "Won"}, {43, "2) ", null, "Won"},
+                {44, "3) ", null, "Won"}, {45, "4) ", 100, "Won"},
+                {59, "LIQUIDATED DAMAGE", null, "Won"}, {61, "ASC REFUND(Annual)", null, "Won"},
+                {63, "UTILITIES DEDUCTION COSTS", "='Client Invoice'!F8", "Won"},
+                {65, "OTHER DEDUCTION COSTS ", "='Client Invoice'!F21", "Won"}, {67, "OTHER DEDUCTION COSTS ", "='Client Invoice'!F22", "Won"}};
+        for (Object[] c : cells) {
+            put(s, (int) c[0], 1, c[1]);
+            if (c[2] != null) put(s, (int) c[0], 3, c[2]);
+            if (c[3] != null) put(s, (int) c[0], 4, c[3]);
+        }
+        put(s, 48, 1, "TOTAL SERVICE CHARGES FOR THE MONTH");
+        put(s, 48, 5, "=ROUNDUP(D14+D25+D32+D41,0)");
+        put(s, 48, 6, "Won");
+        put(s, 50, 1, "VAT at (10%)");
+        put(s, 52, 6, "Won");
+        put(s, 54, 0, "TOTAL AMOUNT PAYABLE BY KLEANNARA");
+        put(s, 57, 0, "DEDUCTIONS");
+        put(s, 69, 0, "NET CASH");
+        put(wb.getSheet("Client Invoice"), 7, 5, "=SUM(F20,F23)");
+
+        Sheet acc = wb.createSheet("Accumulated steam volume");
+        put(acc, 2, 1, "YEAR");
+        put(acc, 2, 2, "MONTH");
+        put(acc, 2, 3, "Contract \nSupply Volume");
+        String[] heads = {"BSCⅠ", "BSCⅡ", null, "BSCⅠ", "BSCⅡ", "ASC", "Total"};
+        for (int i = 0; i < heads.length; i += 1) if (heads[i] != null) put(acc, 3, 3 + i, heads[i]);
+        String[] months = {"NOV", "DEC", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT"};
+        for (int i = 0; i < 12; i += 1) {
+            put(acc, 4 + i, 2, months[i]);
+            put(acc, 4 + i, 3, 42000 - i);
+            put(acc, 4 + i, 4, 2000 + i);
+        }
+        put(acc, 4, 1, 2026);
+        put(acc, 11, 1, 2027);
+        put(acc, 4, 6, 42000);
+        put(acc, 4, 7, 3263);
+        put(acc, 4, 8, 920);
+        put(acc, 16, 2, "TOTAL");
+        wb.getCreationHelper().createFormulaEvaluator().evaluateAll();
+        return wb;
+    }
+
+    @Test
+    @DisplayName("새 계약 양식(2026-11~): BSCⅠ · BSCⅡ · ASC 를 넣고 화면 합계가 엑셀 합계와 같다")
+    void importsNewContract() {
+        SteamSrfInvoiceExcelImportResponse result = importer.importWorkbook(contractWorkbook(2026, 11), null, null);
+
+        Map<String, Object> row = summaryRow(2026, 11);
+        assertNumber("25311", row.get("bscRate"));
+        assertNumber("42000", row.get("bscSteamAmount"));
+        assertNumber("18000", row.get("bsc2Rate"));
+        assertNumber("3263", row.get("bsc2SteamAmount"));
+        assertNumber("16194", row.get("ascRate"));
+        assertNumber("920", row.get("ascSteamAmount"));
+        assertNumber("100", row.get("others4"));
+        assertNull(row.get("others1"), "Client Invoice 를 가리키는 수식은 연동으로 둔다");
+        assertNull(row.get("utilitiesDeduction"));
+        assertNumber("1136694580", result.getWorkbookTotal());        // 1,063,062,000 + 58,734,000 + 14,898,480 + 100
+        assertNumber("1136694580", result.getScreenTotal());
+        assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("BSC' 시트") || w.contains("제목을 찾지 못해")),
+                result.getWarnings().toString());
+
+        assertNumber("42000", accumulated.get("2026|11|").get("contractVolume"));
+        assertNumber("2000", accumulated.get("2026|11|").get("contractBsc2Volume"));
+        assertNumber("3263", accumulated.get("2026|11|").get("bsc2Volume"));
+        assertNumber("920", accumulated.get("2026|11|").get("ascVolume"));
+        assertNumber("41989", accumulated.get("2027|10|").get("contractVolume"));
+        assertFalse(accumulated.containsKey("2026|10|"));
+    }
+
+    @Test
+    @DisplayName("새 계약 파일은 10월 이전 값을 건드리지 않는다 — 월별 · Accumulated · BSC · Adjustment Factor")
+    void newContractKeepsOldContractData() {
+        importer.importWorkbook(workbook(true, 2026, 10), null, null);
+        List<Map<String, Map<String, Object>>> stores = List.of(summary, client, operation, monthly, accumulated, bsc, adjustment);
+        List<Map<String, Map<String, Object>>> before = stores.stream()
+                .<Map<String, Map<String, Object>>>map(TreeMap::new).toList();
+
+        importer.importWorkbook(contractWorkbook(2026, 11), null, null);
+
+        for (int i = 0; i < stores.size(); i += 1) {
+            Map<String, Map<String, Object>> kept = new TreeMap<>(stores.get(i));
+            kept.keySet().retainAll(before.get(i).keySet());
+            assertEquals(dump(before.get(i)), dump(kept));
+        }
+        assertTrue(monthly.containsKey("2026|11|") && monthly.containsKey("2027|5|"));
+        assertTrue(adjustment.containsKey("2026|afbsc-new|b|") && adjustment.containsKey("2026|afasc-new|g|"));
+        assertFalse(adjustment.keySet().stream().anyMatch(k -> k.contains("rebase-new")));
+    }
+
+    @Test
+    @DisplayName("새 계약 양식 내보내기 → 다시 올려도 값이 그대로다")
+    void newContractRoundTrip() {
+        importer.importWorkbook(contractWorkbook(2026, 11), null, null);
+        String before = dump(summary) + dump(client) + dump(monthly) + dump(accumulated) + dump(adjustment);
+        Workbook template = contractWorkbook(2026, 12);
+        exporter.fill(template, 2026, 11);
+
+        SteamSrfInvoiceExcelImportResponse again = importer.importWorkbook(template, 2026, 11);
+
+        assertEquals(before, dump(summary) + dump(client) + dump(monthly) + dump(accumulated) + dump(adjustment));
+        assertNumber("1136694580", again.getWorkbookTotal());
     }
 
     @Test
