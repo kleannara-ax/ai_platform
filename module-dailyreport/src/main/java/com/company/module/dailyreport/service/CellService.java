@@ -898,6 +898,7 @@ public class CellService {
                 tableCode, fromDate, fromMonth.atDay(1), fromMonth.atEndOfMonth());
 
         for (DailyReportTable targetTable : targets) {
+            boolean targetChanged = false;
             for (DailyReportCell cell : targetTable.getCells()) {
                 if (cell.getRowIndex() == null || cell.getColIndex() == null) {
                     continue;
@@ -911,7 +912,20 @@ public class CellService {
                 // 무관하게 "가장 마지막에 수정한 값"이 항상 이긴다(표1~4와의 핵심 차이).
                 if (!Objects.equals(cell.getCellValue(), newValue)) {
                     cell.carryOverValue(newValue);
+                    targetChanged = true;
                 }
+            }
+            // ★★★ 2026-12 추가(사용자 확인 반영) — 셀 값이 이어받기(carryOverValue)로
+            // 전파된 날짜(targetTable)도, 그 날짜 자신의 특이사항 "사고/안전사고" 고정문구를
+            // 즉시 재계산해야 한다. 기존에는 저장 요청을 보낸 fromDate(이 리포트) 하나만
+            // resyncSafetySummarySnapshotForReport()를 호출했기 때문에, 과거 날짜에서 값을
+            // 고쳐 미래(이미 생성된) 일보로 전파되는 경우 그 미래 일보의 표5/6 소계는
+            // 갱신되지만 특이사항 고정문구는 갱신되지 않는 연동 끊김이 있었다(개발서버
+            // 테스트 중 발견: 12/23 일보에서 소계는 17인데 고정문구는 16으로 표시).
+            // targetChanged(실제로 값이 바뀐 경우)에만 재계산해 불필요한 호출을 피한다.
+            if (targetChanged) {
+                dailyReportService.resyncSafetySummarySnapshotForReport(
+                        targetTable.getDailyReport().getReportId());
             }
         }
 
