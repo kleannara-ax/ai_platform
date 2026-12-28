@@ -856,7 +856,7 @@ public class DailyReportService {
         String amountEnergyDisplay = toDisplayZeroOrValue(amountRows.get(SAFETY_ENERGY_ROW_INDEX));
 
         return String.format(
-                "<%d월 사고실적 : %s건, 손실금액 : %s백만원 (PS %s건 %s백만원, HL %s건 %s백만원, 에너지 %s건 %s백만원)>",
+                "<%d월 사고실적 : %s건, 손실금액 : %s백만원 (PS %s건 %s백, HL %s건 %s백, 에너지 %s건 %s백)>",
                 month, countDisplay, amountDisplay,
                 countPsDisplay, amountPsDisplay, countHlDisplay, amountHlDisplay,
                 countEnergyDisplay, amountEnergyDisplay);
