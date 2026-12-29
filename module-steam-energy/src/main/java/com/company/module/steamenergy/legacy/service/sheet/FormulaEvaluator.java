@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /**
  * 작은 Excel 수식 평가기. 세부 운영내역 시트에 실제 쓰이는 함수만 지원:
  * - SUM(range or list of cells/numbers)
- * - AVERAGE(range or list of cells/numbers)
+ * - AVERAGE(range or list of cells/numbers) — 엑셀과 달리 값이 0 인 칸은 뺀다 (화면 평균 공통 규칙)
  * - IFERROR(expr, fallback)
  * - 산술 + − × ÷, 단항 부호, 괄호
  * - 셀 참조 (A1, AH103, $A$1)
@@ -239,13 +239,13 @@ public final class FormulaEvaluator {
 
         private double sumArgCounted(Object a, int[] count) {
             if (a == null) return 0;
-            if (a instanceof Number n) { count[0]++; return n.doubleValue(); }
+            if (a instanceof Number n) { if (n.doubleValue() != 0d) count[0]++; return n.doubleValue(); }
             String s = a.toString();
             if (s.startsWith("RANGE:")) {
                 double sum = 0;
                 for (String cell : expandRange(s.substring(6))) {
                     Double v = sheet.evaluateNumeric(cell);
-                    if (v != null) { sum += v; count[0]++; }
+                    if (v != null && v != 0d) { sum += v; count[0]++; }
                 }
                 return sum;
             }

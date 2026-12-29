@@ -293,9 +293,9 @@
       });
       spec.columns.filter((c) => c !== "acc").forEach((c) => {
         const filled = (collected[c] || []).filter(Number.isFinite);
-        const sum = sumOf(filled);
+        const sum = sumOf(filled);   // 평균은 0·빈 달을 빼고 나눈다
         table.querySelector(`[data-field="${c}-sum"]`).textContent = fmt(sum);
-        table.querySelector(`[data-field="${c}-avg"]`).textContent = fmtAvg(sum / filled.length);
+        table.querySelector(`[data-field="${c}-avg"]`).textContent = fmtAvg(sum / filled.filter((v) => v !== 0).length);
       });
     }
 

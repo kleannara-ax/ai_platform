@@ -598,10 +598,16 @@
     `;
   }
 
+  /** 일 평균 — 값이 0 이거나 빈 날은 뺀다 */
   function dailyAverage(field, days) {
     let total = 0;
-    for (let day = 1; day <= days; day += 1) total += dayValue(field, day) ?? 0;
-    return days ? total / days : 0;
+    let count = 0;
+    for (let day = 1; day <= days; day += 1) {
+      const value = dayValue(field, day) ?? 0;
+      total += value;
+      if (value !== 0) count += 1;
+    }
+    return count ? total / count : 0;
   }
 
   function renderDowntime() {
@@ -775,13 +781,15 @@
       // 시간당(T/H) 칸은 소수 둘째 자리까지 맞춰 적는다 — 한 열 안에서 자릿수가 들쭉날쭉하지 않게.
       const minDigits = productionFields[field][1] === "T/H" ? 2 : 0;
       let sum = null;                      // 값이 든 날이 하루도 없으면 누계·평균도 빈칸
+      let count = 0;                       // 평균은 값이 0 이거나 빈 날을 뺀다
       for (let day = 1; day <= days; day += 1) {
         const value = derive ? derive(day) : dayValue(field, day);
         if (derive) setCalc(`${field}-${day}`, value, 2, minDigits);
         if (value !== null) sum = (sum ?? 0) + value;
+        if (value) count += 1;
       }
       setCalc(`sum-${field}`, sum, 2, minDigits);
-      setCalc(`avg-${field}`, sum === null ? null : sum / days, 2, minDigits);
+      setCalc(`avg-${field}`, count ? sum / count : null, 2, minDigits);
     });
     // 스팀 원단위(톤/hr): Excel D42=(Q39+R39)/24=스팀생산량(20톤+50톤)/24, D43=S39/24=유동상 스팀생산량/24.
     // (가동시간 runtime* 이 아니라 스팀생산량 kn20/kn50/fluidizedSteam 사용)

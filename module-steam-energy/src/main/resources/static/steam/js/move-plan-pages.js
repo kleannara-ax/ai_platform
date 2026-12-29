@@ -455,6 +455,13 @@
     wrap.classList.toggle("is-wide", wrap.scrollWidth > wrap.clientWidth + 1);
   }
 
+  const sumOf = (list, get) => list.reduce((s, x) => s + (get(x) || 0), 0);
+  /** 일 평균 — 값이 0 이거나 없는 날은 뺀다 */
+  const averageOf = (list, get) => {
+    const count = list.filter((x) => Math.abs(get(x) || 0) > 0.05).length;
+    return count ? sumOf(list, get) / count : 0;
+  };
+
   /** 일별 표 'LNG' 보기 — 설비별 버너 LNG 사용량(N㎥)과 그 날 LNG 비용 (사용량 × LNG 단가). 설비 운휴 칸은 그대로 고를 수 있다. */
   function renderDaysLng() {
     const { result, resolved } = current;
@@ -479,18 +486,17 @@
         `<td class="computed mp-num">${x.noPlan || x.cost === null ? "" : fmt0(x.cost)}</td>`);
       return `<tr class="${x.isActual ? "mp-row-actual" : "mp-row-plan"}">${cells.join("")}</tr>`;
     });
-    const dim = result.daysInMonth;
     const summary = (label, pick) => {
       const cells = [`<th colspan="2">${label}</th>`];
       MACHINES.forEach((m) => {
         const hours = result.days.reduce((sum, x) => sum + (num((resolved.days[x.day] || {})[m.down]) || 0), 0);
         cells.push(`<td>${label === "합계" && hours > 0 ? fmt0(hours) : ""}</td>`);
       });
-      bn.machines.forEach((m) => cells.push(`<td>${m.totalM3 > 0.05 ? fmt0(pick(m.totalM3)) : ""}</td>`));
-      cells.push(`<td>${fmt0(pick(bn.totalM3))}</td>`, `<td>${bn.cost === null ? (bn.totalM3 > 0.5 ? "단가 없음" : "") : fmt0(pick(bn.cost))}</td>`);
+      bn.machines.forEach((m) => cells.push(`<td>${m.totalM3 > 0.05 ? fmt0(pick(bn.days, (x) => x.machine[m.code])) : ""}</td>`));
+      cells.push(`<td>${fmt0(pick(bn.days, (x) => x.total))}</td>`, `<td>${bn.cost === null ? (bn.totalM3 > 0.5 ? "단가 없음" : "") : fmt0(pick(bn.days, (x) => x.cost))}</td>`);
       return `<tr class="summary-row">${cells.join("")}</tr>`;
     };
-    body.push(summary("합계", (v) => v), summary("일 평균", (v) => v / dim));
+    body.push(summary("합계", sumOf), summary("일 평균", averageOf));
     $("mpDayTable").innerHTML = `<thead><tr>${head1.join("")}</tr><tr>${head2.join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
     fixDayHead();
   }
@@ -591,10 +597,8 @@
       return `<tr class="${x.isActual ? "mp-row-actual" : "mp-row-plan"}">${cells.join("")}</tr>`;
     });
 
-    const dim = result.daysInMonth;
     // 비교 보기: 합계·평균 줄도 실적이 있는 날만 모아 실적 / 계획 / 차이로 보여 준다
     const cmpDays = compareMode ? result.days.filter((x) => x.isActual && x.plan) : [];
-    const sumOf = (list, get) => list.reduce((s, x) => s + (get(x) || 0), 0);
     const summary = (label, pick, digits) => {
       const cmp = cmpDays.length > 0;
       const title = cmp ? `${label}<br><span class="mp-cmp-note">실적 ${cmpDays.length}일</span>` : label;
@@ -603,26 +607,26 @@
         const hours = result.days.reduce((s, x) => s + (num((resolved.days[x.day] || {})[m.down]) || 0), 0);
         cells.push(`<td>${label === "합계" && hours > 0 ? fmt0(hours) : ""}</td>`);
       });
-      if (cmp) cells.push(compareCell(pick(sumOf(cmpDays, (x) => x.demand)), pick(sumOf(cmpDays, (x) => x.plan.demand)), "mp-demand", `필요 스팀량 ${label}`, digits));
-      else cells.push(`<td>${fmtN(pick(result.days.reduce((s, x) => s + x.demand, 0)), digits)}</td>`);
+      if (cmp) cells.push(compareCell(pick(cmpDays, (x) => x.demand), pick(cmpDays, (x) => x.plan.demand), "mp-demand", `필요 스팀량 ${label}`, digits));
+      else cells.push(`<td>${fmtN(pick(result.days, (x) => x.demand), digits)}</td>`);
       SHOWN_BOILERS.forEach((b) => {
         const stop = result.days.reduce((s, x) => s + (num((resolved.days[x.day] || {})[b.stop]) || 0), 0);
         cells.push(`<td>${label === "합계" && stop > 0 ? fmt0(stop) : ""}</td>`);
         if (cmp) {
-          cells.push(compareCell(pick(sumOf(cmpDays, (x) => x.alloc[b.code])), pick(sumOf(cmpDays, (x) => x.plan.alloc[b.code])), "", `${b.label} ${label}`, digits));
+          cells.push(compareCell(pick(cmpDays, (x) => x.alloc[b.code]), pick(cmpDays, (x) => x.plan.alloc[b.code]), "", `${b.label} ${label}`, digits));
           return;
         }
         const tons = result.days.reduce((s, x) => s + x.alloc[b.code], 0);
-        cells.push(`<td>${tons > 0.05 ? fmtN(pick(tons), digits) : ""}</td>`);
+        cells.push(`<td>${tons > 0.05 ? fmtN(pick(result.days, (x) => x.alloc[b.code]), digits) : ""}</td>`);
       });
-      if (showExt) cells.push(`<td>${cmp ? "" : fmtN(pick(result.extTons), digits)}</td>`);
-      if (cmp) cells.push(compareCell(pick(sumOf(cmpDays, (x) => x.total)), pick(sumOf(cmpDays, (x) => x.plan.total)), "mp-strong", `합계 ${label}`, digits));
-      else cells.push(`<td>${fmtN(pick(result.totalSteam), digits)}</td>`);
-      cells.push(`<td>${!cmp && result.shortageSum > 0.5 ? fmtN(pick(result.shortageSum), digits) : ""}</td>`);
+      if (showExt) cells.push(`<td>${cmp ? "" : fmtN(pick(result.days, (x) => x.ext), digits)}</td>`);
+      if (cmp) cells.push(compareCell(pick(cmpDays, (x) => x.total), pick(cmpDays, (x) => x.plan.total), "mp-strong", `합계 ${label}`, digits));
+      else cells.push(`<td>${fmtN(pick(result.days, (x) => x.total), digits)}</td>`);
+      cells.push(`<td>${!cmp && result.shortageSum > 0.5 ? fmtN(pick(result.days, (x) => x.shortage), digits) : ""}</td>`);
       return `<tr class="summary-row${cmp ? " mp-cmp-summary" : ""}">${cells.join("")}</tr>`;
     };
-    const avgDays = cmpDays.length > 0 ? cmpDays.length : dim;
-    body.push(summary("합계", (v) => v, 0), summary("일 평균 (T/D)", (v) => v / avgDays, 0), summary("시간 평균 (T/H)", (v) => v / avgDays / 24, 1));
+    body.push(summary("합계", sumOf, 0), summary("일 평균 (T/D)", averageOf, 0),
+      summary("시간 평균 (T/H)", (list, get) => averageOf(list, get) / 24, 1));
 
     $("mpDayTable").innerHTML = `<thead><tr>${head1.join("")}</tr><tr>${head2.join("")}</tr></thead><tbody>${body.join("")}</tbody>`;
     fixDayHead();

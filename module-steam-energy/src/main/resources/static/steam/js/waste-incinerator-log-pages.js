@@ -355,12 +355,13 @@ document.addEventListener("DOMContentLoaded", () => {
     return total;
   }
 
+  /** 평균 — 값이 0 이거나 빈 날은 뺀다 */
   function rowAverage(evaluator, def, days) {
     let total = null;
     let count = 0;
     for (let day = 1; day <= days; day += 1) {
       const value = evaluator.value(def, day);
-      if (value === null) continue;
+      if (!value) continue;
       total = (total || 0) + value;
       count += 1;
     }

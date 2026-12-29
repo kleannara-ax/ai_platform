@@ -188,7 +188,7 @@
     const safeDiv = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && b !== 0) ? a / b : null;
     const sumArr = (arr) => arr.reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0);
     const avgArr = (arr) => {
-      const xs = arr.filter((v) => Number.isFinite(v));
+      const xs = arr.filter((v) => Number.isFinite(v) && v !== 0);   // 평균은 0·빈 달 제외
       return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null;
     };
 

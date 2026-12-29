@@ -301,17 +301,19 @@ document.addEventListener("DOMContentLoaded", () => {
       for (let col = 0; col < colCount; col += 1) {
         let total = 0;
         let hasValue = false;
+        let count = 0;   // 평균은 값이 0 이거나 빈 날을 빼고 낸다
         for (let day = 1; day <= maxDays; day += 1) {
           const rowKey = String(day).padStart(2, "0");
           const value = document.querySelector(`input[data-table-name="${tableName}"][data-row-key="${rowKey}"][data-col-index="${col}"]`)?.value ?? "";
           if (String(value).trim() !== "") hasValue = true;
           total += parseNumber(value);
+          if (parseNumber(value) !== 0) count += 1;
         }
         const digits = [2, 4].includes(col) && ["flow_m_combined", "flow_m_boiler", "flow_m_summary"].includes(tableName) ? 1
           : [2, 5].includes(col) && tableName === "flow_m_fluid_incinerator" ? 1
           : 0;
         setCalc(totalRow, col, hasValue ? total : "", digits);
-        setCalc(avgRow, col, hasValue ? total / maxDays : "", digits);
+        setCalc(avgRow, col, count ? total / count : "", digits);
       }
     });
   }

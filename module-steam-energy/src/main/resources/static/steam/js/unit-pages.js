@@ -335,7 +335,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ]);
       setHeaderTexts('[data-machine-panel="paper-total"] .unit-table', ["일자", `제지 스팀량(${ton})`, `제지 생산량(${kg})`, `제지 원단위(${unitTonTon})`]);
       setHeaderTexts('[data-machine-panel="tissue-total"] .unit-table', ["일자", `화장지 스팀량(${ton})`, `화장지 생산량(${kg})`, `화장지 원단위(${unitTonTon})`]);
-      setHeaderTexts('[data-machine-panel="other-total"] .unit-table', ["일자", `총 스팀량(${ton})`, `총 생산량(${kg})`, `총 원단위(${unitTonTon})`, `디스퍼져 총량(FI 122)`, `원조관 + 1.5K(${ton})`, `PICA-121 Vent(${ton})`]);
+      setHeaderTexts('[data-machine-panel="other-total"] .unit-table', ["일자", `총 스팀량(${ton})`, `총 생산량(${kg})`, `총 원단위(${unitTonTon})`, `원조관 + 1.5K(${ton})`, `PICA-121 Vent(${ton})`]);
       setHeaderTexts('[data-yearly-table="pm2"]', ["월", `Main 스팀량(${ton})`, `Coater 스팀량(${ton})`, `스팀량합계(${ton})`, `생산량(${kg})`, `원단위(${unitTonTon})`]);
       setHeaderTexts('[data-yearly-table="pm3"]', ["월", `Main 스팀량(${ton})`, `Coater 스팀량(${ton})`, `디스퍼져 스팀량(${ton})`, `환기시스템 스팀량(${ton})`, `스팀량 합계(${ton})`, `생산량(${kg})`, `원단위(${unitTonTon})`]);
       setHeaderTexts('[data-yearly-table="tm"]', ["월", `TM-3 스팀량(${ton})`, `TM-3 생산량(${kg})`, `TM-3 원단위(${unitTonTon})`, `TM-4 스팀량(${ton})`, `TM-4 생산량(${kg})`, `TM-4 원단위(${unitTonTon})`, `TM-5 스팀량(${ton})`, `TM-5 생산량(${kg})`, `TM-5 원단위(${unitTonTon})`]);

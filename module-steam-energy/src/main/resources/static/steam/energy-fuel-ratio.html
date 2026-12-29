@@ -1057,7 +1057,8 @@
           const sum = monthVals.reduce((s, v) => s + v, 0);
           setCalc(tblKey, r, sumCol, monthVals.length ? sum : null, 1);
         }
-        const avg = monthVals.length ? monthVals.reduce((s, v) => s + v, 0) / monthVals.length : null;
+        const filled = monthVals.filter((v) => v !== 0);   // 평균은 0·빈 달 제외
+        const avg = filled.length ? filled.reduce((s, v) => s + v, 0) / filled.length : null;
         setCalc(tblKey, r, avgCol, avg, isAvgOnly ? 2 : 1);
       });
     }

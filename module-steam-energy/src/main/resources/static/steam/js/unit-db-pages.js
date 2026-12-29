@@ -478,7 +478,7 @@ document.addEventListener("DOMContentLoaded", () => {
     { selector: '[data-unit-monthly="tm"]',            kinds: ["sum", "sum", { unit: [1, 2] }, "sum", "sum", { unit: [4, 5] }, "sum", "sum", { unit: [7, 8] }] },
     { selector: '[data-machine-panel="paper-total"] .unit-table',  kinds: ["sum", "sum", { unit: [1, 2] }] },
     { selector: '[data-machine-panel="tissue-total"] .unit-table', kinds: ["sum", "sum", { unit: [1, 2] }] },
-    { selector: '[data-machine-panel="other-total"] .unit-table',  kinds: ["sum", "sum", { unit: [1, 2] }, "sum", "sum", "sum"] },
+    { selector: '[data-machine-panel="other-total"] .unit-table',  kinds: ["sum", "sum", { unit: [1, 2] }, "sum", "sum"] },
   ];
 
   /** 셀 값 — 입력칸이면 입력값, 아니면 적힌 글자. */
@@ -559,7 +559,6 @@ document.addEventListener("DOMContentLoaded", () => {
       const totalSteam = paperSteam + tissueSteam + (currentTotalRow ? getNumericInput(currentTotalRow, "tocSteam") : 0);
       const totalProd = paperProd + tissueProd;
       const totalUnit = totalProd ? (totalSteam * 1000) / totalProd : 0;
-      const disperserValue = pm3Row.querySelector('[data-field="disperserTotal"]')?.value ?? "";
       paperRows.push(`<tr${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${day}</td><td>${format(paperSteam)}</td><td>${format(paperProd)}</td><td>${format(paperUnit, 2)}</td></tr>`);
       tissueRows.push(`<tr${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${day}</td><td>${format(tissueSteam)}</td><td>${format(tissueProd)}</td><td>${format(tissueUnit, 2)}</td></tr>`);
       // 총합 표에는 입력칸이 있어 다시 그리지 않고 계산 칸만 바꾼다 (다시 그리면 입력 중인 칸이 사라진다)
@@ -567,7 +566,6 @@ document.addEventListener("DOMContentLoaded", () => {
         setCellText(currentTotalRow, 1, format(totalSteam));
         setCellText(currentTotalRow, 2, format(totalProd));
         setCellText(currentTotalRow, 3, format(totalUnit, 2));
-        setCellText(currentTotalRow, 4, disperserValue);
       }
     });
 
@@ -607,7 +605,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       paperRows.push(`<tr><td>${d}</td><td>${format(m.paperSteam)}</td><td>${format(m.paperProd)}</td><td>${format(m.paperUnit, 2)}</td></tr>`);
       tissueRows.push(`<tr><td>${d}</td><td>${format(m.tissueSteam)}</td><td>${format(m.tissueProd)}</td><td>${format(m.tissueUnit, 2)}</td></tr>`);
-      totalRows.push(`<tr data-day="${d}"${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${d}</td><td>${format(m.totalSteam)}</td><td>${format(m.totalProd)}</td><td>${format(m.totalUnit, 2)}</td><td>${cell(format(m.disperser))}</td><td>${inputCell(m.raw.tocSteam ?? "", 'data-kind="raw" data-field="tocSteam"', inactiveDay)}</td><td>${inputCell(m.raw.pica121Vent ?? "", 'data-kind="raw" data-field="pica121Vent"', inactiveDay)}</td></tr>`);
+      totalRows.push(`<tr data-day="${d}"${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${d}</td><td>${format(m.totalSteam)}</td><td>${format(m.totalProd)}</td><td>${format(m.totalUnit, 2)}</td><td>${inputCell(m.raw.tocSteam ?? "", 'data-kind="raw" data-field="tocSteam"', inactiveDay)}</td><td>${inputCell(m.raw.pica121Vent ?? "", 'data-kind="raw" data-field="pica121Vent"', inactiveDay)}</td></tr>`);
     }
 
     pm2Body.innerHTML = pm2Rows.join("");

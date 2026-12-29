@@ -309,11 +309,12 @@
       el.textContent = text;
       el.classList.toggle("neg", !!neg);
     }
-    function setTotal(section, field, sum, count, isDec) {
+    /** count = 값이 든 날 수, filled = 그중 0 이 아닌 날 수 (평균은 0·빈 날을 뺀다) */
+    function setTotal(section, field, sum, count, isDec, filled) {
       const sumEl = document.querySelector(`[data-section="${section}"][data-field="${field}-sum"]`);
       const avgEl = document.querySelector(`[data-section="${section}"][data-field="${field}-avg"]`);
       if (sumEl) sumEl.textContent = count ? (isDec ? fmtDec(sum) : fmt(sum)) : "—";
-      if (avgEl) avgEl.textContent = count ? fmtDec(sum / count) : "—";
+      if (avgEl) avgEl.textContent = filled ? fmtDec(sum / filled) : "—";
     }
 
     /* 호기 하루치 계산 — 엑셀 E=C×D, H=F×G, I=E+H */
@@ -332,9 +333,9 @@
     const settleTotals = { steamSum: 0, steamCnt: 0, costSum: 0, costCnt: 0, operSum: 0, operCnt: 0 };
     function recomputeSettle() {
       const fields = ["steam", "unit", "oper", "runtime", "fixed", "stop", "sub"];
-      const sums = { unit1: {}, unit2: {} }, counts = { unit1: {}, unit2: {} };
-      ["unit1", "unit2"].forEach((s) => fields.forEach((f) => { sums[s][f] = 0; counts[s][f] = 0; }));
-      let steamSum = 0, steamCnt = 0, costSum = 0, costCnt = 0, operSum = 0, operCnt = 0;
+      const sums = { unit1: {}, unit2: {} }, counts = { unit1: {}, unit2: {} }, filled = { unit1: {}, unit2: {} };
+      ["unit1", "unit2"].forEach((s) => fields.forEach((f) => { sums[s][f] = 0; counts[s][f] = 0; filled[s][f] = 0; }));
+      let steamSum = 0, steamCnt = 0, costSum = 0, costCnt = 0, operSum = 0, operCnt = 0, steamFilled = 0, costFilled = 0;
       const days = daysInMonth();
       for (let day = 1; day <= 31; day += 1) {
         if (day > days) {
@@ -345,19 +346,19 @@
         const u1 = unitDay("unit1", day), u2 = unitDay("unit2", day);
         [["unit1", u1], ["unit2", u2]].forEach(([s, v]) => {
           setCell(s, day, "oper", fmt(v.oper)); setCell(s, day, "stop", fmt(v.stop)); setCell(s, day, "sub", fmt(v.sub));
-          fields.forEach((f) => { if (Number.isFinite(v[f])) { sums[s][f] += v[f]; counts[s][f] += 1; } });
+          fields.forEach((f) => { if (Number.isFinite(v[f])) { sums[s][f] += v[f]; counts[s][f] += 1; if (v[f] !== 0) filled[s][f] += 1; } });
         });
         const steam = (Number.isFinite(u1.steam) || Number.isFinite(u2.steam)) ? (u1.steam || 0) + (u2.steam || 0) : NaN;
         const cost = (Number.isFinite(u1.sub) || Number.isFinite(u2.sub)) ? (u1.sub || 0) + (u2.sub || 0) : NaN;
         const oper = (Number.isFinite(u1.oper) || Number.isFinite(u2.oper)) ? (u1.oper || 0) + (u2.oper || 0) : NaN;
         setCell("both", day, "steam-sum", fmtDec(steam)); setCell("both", day, "total-cost", fmt(cost));
-        if (Number.isFinite(steam)) { steamSum += steam; steamCnt += 1; }
-        if (Number.isFinite(cost)) { costSum += cost; costCnt += 1; }
+        if (Number.isFinite(steam)) { steamSum += steam; steamCnt += 1; if (steam !== 0) steamFilled += 1; }
+        if (Number.isFinite(cost)) { costSum += cost; costCnt += 1; if (cost !== 0) costFilled += 1; }
         if (Number.isFinite(oper)) { operSum += oper; operCnt += 1; }
       }
-      ["unit1", "unit2"].forEach((s) => fields.forEach((f) => setTotal(s, f, sums[s][f], counts[s][f], f === "steam" || f === "unit" || f === "runtime" || f === "fixed")));
-      setTotal("both", "steam-sum", steamSum, steamCnt, true);
-      setTotal("both", "total-cost", costSum, costCnt, false);
+      ["unit1", "unit2"].forEach((s) => fields.forEach((f) => setTotal(s, f, sums[s][f], counts[s][f], f === "steam" || f === "unit" || f === "runtime" || f === "fixed", filled[s][f])));
+      setTotal("both", "steam-sum", steamSum, steamCnt, true, steamFilled);
+      setTotal("both", "total-cost", costSum, costCnt, false, costFilled);
       Object.assign(settleTotals, { steamSum, steamCnt, costSum, costCnt, operSum, operCnt });
     }
 
@@ -365,8 +366,8 @@
     const realTotals = { steamSum: 0, steamCnt: 0, costSum: 0, costCnt: 0 };
     function recomputeReal() {
       const fields = ["steam-1", "unit-1", "oper-1", "steam-2", "unit-2", "oper-2", "steam-sum", "total-cost"];
-      const sums = {}, counts = {};
-      fields.forEach((f) => { sums[f] = 0; counts[f] = 0; });
+      const sums = {}, counts = {}, filled = {};
+      fields.forEach((f) => { sums[f] = 0; counts[f] = 0; filled[f] = 0; });
       const days = daysInMonth();
       for (let day = 1; day <= 31; day += 1) {
         if (day > days) {
@@ -383,9 +384,9 @@
         setCell("real", day, "steam-sum", fmtDec(steamSum));
         setCell("real", day, "total-cost", fmt(totalCost));
         const vals = {"steam-1": s1, "unit-1": u1, "oper-1": oper1, "steam-2": s2, "unit-2": u2, "oper-2": oper2, "steam-sum": steamSum, "total-cost": totalCost};
-        Object.entries(vals).forEach(([k, v]) => { if (Number.isFinite(v)) { sums[k] += v; counts[k]++; } });
+        Object.entries(vals).forEach(([k, v]) => { if (Number.isFinite(v)) { sums[k] += v; counts[k]++; if (v !== 0) filled[k]++; } });
       }
-      fields.forEach((f) => setTotal("real", f, sums[f], counts[f], f.startsWith("steam") || f.startsWith("unit")));
+      fields.forEach((f) => setTotal("real", f, sums[f], counts[f], f.startsWith("steam") || f.startsWith("unit"), filled[f]));
       Object.assign(realTotals, { steamSum: sums["steam-sum"], steamCnt: counts["steam-sum"], costSum: sums["total-cost"], costCnt: counts["total-cost"] });
     }
 

@@ -1153,25 +1153,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
         let cells = "";
         let total = null;
+        let count = 0;   // 평균은 값이 0 이거나 빈 날을 뺀다
         if (kind === "stock") {
           cells = dayList.map((day) => {
             const value = chemStock(monthKey, day, def.i);
             if (value !== null) total = (total || 0) + value;
+            if (value) count += 1;
             return `<td class="calc">${value === null ? "" : formatNumber(value, D0)}</td>`;
           }).join("");
           // 재고는 일별 잔량이라 합계를 쓰지 않고 평균(일평균 재고)만 표기한다.
           cells += `<td class="total-cell"></td>`;
-          cells += `<td class="total-cell">${total === null ? "" : formatNumber(total / days, D0)}</td>`;
+          cells += `<td class="total-cell">${count ? formatNumber(total / count, D0) : ""}</td>`;
         } else {
           const col = kind === "in" ? COL.chemIn(def.i) : COL.chemUse(def.i);
           cells = dayList.map((day) => {
             const raw = getValue(monthKey, day, col);
             const number = parseNumber(raw);
             if (number !== null) total = (total || 0) + number;
+            if (number) count += 1;
             return `<td class="calc">${escapeHtml(number === null ? raw : formatNumber(number, D0))}</td>`;
           }).join("");
           cells += `<td class="total-cell">${total === null ? "" : formatNumber(total, D0)}</td>`;
-          cells += `<td class="total-cell">${total === null ? "" : formatNumber(total / days, D0)}</td>`;
+          cells += `<td class="total-cell">${count ? formatNumber(total / count, D0) : ""}</td>`;
         }
         return `<tr>${nameCell}<th class="kind-col">${kindLabel}</th>${cells}</tr>`;
       }).join("");
@@ -1226,15 +1229,17 @@ document.addEventListener("DOMContentLoaded", () => {
         : "";
 
       let total = null;
+      let count = 0;   // 평균은 값이 0 이거나 빈 날을 뺀다
       const cells = dayList.map((day) => {
         const value = def.get(monthKey, day);
         if (value !== null && value !== undefined) total = (total || 0) + value;
+        if (value) count += 1;
         return `<td class="calc">${value === null || value === undefined ? "" : formatNumber(value, def.digits)}</td>`;
       }).join("");
 
       return `<tr>${nameCell}<th class="kind-col">${escapeHtml(def.label)}</th>${cells}` +
         `<td class="total-cell">${total === null ? "" : formatNumber(total, def.digits)}</td>` +
-        `<td class="total-cell">${total === null ? "" : formatNumber(total / days, def.digits)}</td></tr>`;
+        `<td class="total-cell">${count ? formatNumber(total / count, def.digits) : ""}</td></tr>`;
     }).join("");
 
     etcSummaryRoot.innerHTML = monthGridTable(dayList, body, 96, resolveDayWidth(etcSummaryRoot.parentElement, days, 96));
@@ -1250,7 +1255,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let count = 0;
     MOIST_MACHINES.forEach((_label, machine) => {
       const value = getNumber(monthKey, day, COL.moistValue(shift, machine));
-      if (value === null) return;
+      if (!value) return;   // 0·빈칸 제외
       sum += value;
       count += 1;
     });

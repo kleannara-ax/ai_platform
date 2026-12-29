@@ -136,14 +136,23 @@ document.addEventListener("DOMContentLoaded", () => {
     return String(value ?? "").replace(/,/g, "").trim();
   }
 
-  function formatEditableValue(value) {
+  function formatEditableValue(value, digits = 0) {
     const normalized = normalizeEditableValue(value);
     if (!normalized) return "";
     if (!/^[-+]?\d*(\.\d+)?$/.test(normalized)) return String(value ?? "");
     return new Intl.NumberFormat("ko-KR", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(Number(normalized));
+  }
+
+  /** LNG 단가 열 — 소수 둘째 자리까지 보여 준다 */
+  const PRICE_COLUMN = { lng_m_boiler: 5, lng_y_boiler: 5, lng_m_burner: 6, lng_y_burner: 6 };
+  function inputDigits(tableName, colIndex) {
+    return PRICE_COLUMN[tableName] === Number(colIndex) ? 2 : 0;
+  }
+  function formatInputValue(input) {
+    return formatEditableValue(input.value, inputDigits(input.dataset.tableName, input.dataset.colIndex));
   }
 
   function editableRawValue(input) {
@@ -331,7 +340,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function buildInput(tableName, rowMode, rowKey, colIndex, value, forceReadonly = false) {
     const ro = forceReadonly || isReadonly(tableName, rowMode, colIndex);
-    const displayValue = ro ? value : formatEditableValue(value);
+    const digits = inputDigits(tableName, colIndex);
+    const displayValue = ro && !digits ? value : formatEditableValue(value, digits);
     return `<input class="table-edit-input unit-align-number${ro ? " calc-input" : ""}" data-table-name="${tableName}" data-row-mode="${rowMode}" data-row-key="${rowKey}" data-col-index="${colIndex}" data-raw-value="${escapeAttr(normalizeEditableValue(value))}" value="${escapeAttr(displayValue)}"${ro ? ' readonly tabindex="-1"' : ""}>`;
   }
 
@@ -380,6 +390,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function summaryDigits(tableName, colIndex) {
+    if (inputDigits(tableName, colIndex)) return 2;
+    if (Object.values(USAGE_UNIT_COLUMNS[tableName] || {}).some(([, run]) => run === colIndex)) return 2;   // 가동시간
     if (tableName === "usage_m_pm2" && colIndex === 2) return 2;
     if (tableName === "usage_m_pm3a" && colIndex === 2) return 2;
     if (tableName === "usage_m_pm3b" && [2, 5].includes(colIndex)) return 2;
@@ -403,8 +415,59 @@ document.addEventListener("DOMContentLoaded", () => {
     return row.querySelector(`input[data-col-index="${col}"]`);
   }
 
+  /** 원단위 열 → [스팀량 열, 가동시간 열]. 합계·평균 줄의 원단위는 스팀량 합계 ÷ 가동시간 합계다. */
+  const USAGE_UNIT_COLUMNS = {
+    usage_m_pm2: { 2: [0, 1] },
+    usage_m_pm3a: { 2: [0, 1] },
+    usage_m_pm3b: { 2: [0, 1], 5: [3, 4] },
+    usage_m_tm: { 2: [0, 1], 5: [3, 4], 8: [6, 7], 11: [9, 10] },
+    usage_m_paper: { 2: [0, 1] },
+    usage_m_tissue: { 2: [0, 1] },
+  };
+
+  /** 칸의 값 — 입력칸은 화면용 반올림 값이 아니라 저장값(가동시간 23.5 등)을 쓴다. */
+  function inputNumberText(input) {
+    if (!input) return "";
+    return input.readOnly ? normalizeEditableValue(input.value) : editableRawValue(input);
+  }
+
+  /** 한 열의 월 합계와 평균. 평균은 값이 0 이거나 빈 날을 빼고 낸다. */
+  function monthColumnStats(tableName, colIndex) {
+    const stats = { total: 0, hasNumeric: false, average: "" };
+    let count = 0;
+    for (let day = 1; day <= daysInMonth(); day += 1) {
+      const rowKey = String(day).padStart(2, "0");
+      const input = document.querySelector(`input[data-table-name="${tableName}"][data-row-key="${rowKey}"][data-col-index="${colIndex}"]`);
+      const text = inputNumberText(input).replace(/%/g, "");
+      if (!text || !/^[-+]?\d*(\.\d+)?$/.test(text)) continue;
+      const value = Number(text);
+      stats.total += value;
+      stats.hasNumeric = true;
+      if (value !== 0) count += 1;
+    }
+    if (count) stats.average = stats.total / count;
+    return stats;
+  }
+
+  /** 합계·평균 줄의 한 칸씩 채운다. */
+  function fillMonthSummary(totalInput, avgInput, tableName, colIndex, digits) {
+    const unit = (USAGE_UNIT_COLUMNS[tableName] || {})[colIndex];
+    if (unit) {
+      const rate = usageRate(monthColumnStats(tableName, unit[0]).total, monthColumnStats(tableName, unit[1]).total);
+      setCalcInput(totalInput, rate, digits);
+      setCalcInput(avgInput, rate, digits);
+      return;
+    }
+    const stats = monthColumnStats(tableName, colIndex);
+    setCalcInput(totalInput, stats.hasNumeric ? stats.total : "", digits);
+    setCalcInput(avgInput, stats.average, digits);
+  }
+
   function setCalc(row, col, value, digits = 0) {
-    const input = getInput(row, col);
+    setCalcInput(getInput(row, col), value, digits);
+  }
+
+  function setCalcInput(input, value, digits = 0) {
     if (!input) return;
     input.value = value === "" || value === null || value === undefined ? "" : (digits > 0 ? formatDec(value, digits) : formatInt(value));
     input.classList.add("unit-align-number");
@@ -972,7 +1035,12 @@ document.addEventListener("DOMContentLoaded", () => {
   function recalcMergedTotalRow(row) {
     if (!getMergedInput(row, "usage_m_paper", 0)) return; // 연단위는 완성값이라 재계산 불필요
     const rowKey = row.dataset.rowKey;
-    const src = (tn, col) => parseNumber(document.querySelector(`input[data-table-name="${tn}"][data-row-key="${rowKey}"][data-col-index="${col}"]`)?.value.trim() ?? "");
+    const m = steamMetric(monthKey(), rowKey);
+    const runOf = (tn, col) => {
+      const input = document.querySelector(`input[data-table-name="${tn}"][data-row-key="${rowKey}"][data-col-index="${col}"]`);
+      return parseNumber(input ? inputNumberText(input) : getCellValue(tn, monthKey(), rowKey, col));
+    };
+    const sumOfRates = (pairs) => pairs.reduce((sum, [steam, run]) => sum + (usageRate(steam, run) ?? 0), 0);
     const setMerged = (tn, col, value, digits) => {
       const input = getMergedInput(row, tn, col);
       if (!input) return;
@@ -980,16 +1048,15 @@ document.addEventListener("DOMContentLoaded", () => {
       input.classList.add("unit-align-number");
       alignDataCell(input.closest("td"));
     };
-    // 제지: 원단위 = pm2Unit + pm3Unit + dispUnit (각 <7), 평균가동 = 스팀/원단위
-    const paperUnit = [src("usage_m_pm2", 2), src("usage_m_pm3a", 2), src("usage_m_pm3b", 2)]
-      .filter((v) => Number.isFinite(v) && v < 7).reduce((s, v) => s + v, 0);
-    const paperSteam = parseNumber(getMergedInput(row, "usage_m_paper", 0)?.value.trim() ?? "");
-    setMerged("usage_m_paper", 1, paperUnit > 0 ? paperSteam / paperUnit : "", 2);
+    // 원본 엑셀 R43·Q43: 원단위 = PM-2 + PM-3 + 디스퍼져 원단위, 평균 가동시간 = 스팀량 ÷ 원단위
+    const paperUnit = sumOfRates([
+      [m.pm2Steam, runOf("usage_m_pm2", 1)], [m.pm3McSteam, runOf("usage_m_pm3a", 1)], [m.disperser, runOf("usage_m_pm3b", 1)]]);
+    setMerged("usage_m_paper", 1, paperUnit > 0 ? m.paperSteam / paperUnit : "", 2);
     setMerged("usage_m_paper", 2, paperUnit > 0 ? paperUnit : "", 2);
-    // 화장지: 가동 = tm3+tm4+tm5 run, 원단위 = tm3Unit+tm4Unit+tm5Unit (각 <7)
-    const tissueRun = src("usage_m_tm", 1) + src("usage_m_tm", 4) + src("usage_m_tm", 7);
-    const tissueUnit = [src("usage_m_tm", 2), src("usage_m_tm", 5), src("usage_m_tm", 8)]
-      .filter((v) => Number.isFinite(v) && v < 7).reduce((s, v) => s + v, 0);
+    // 원본 엑셀 AC43·AD43: 화장지 가동시간·원단위 = TM-3 + TM-4 + TM-5
+    const tmRuns = [runOf("usage_m_tm", 1), runOf("usage_m_tm", 4), runOf("usage_m_tm", 7)];
+    const tissueRun = tmRuns[0] + tmRuns[1] + tmRuns[2];
+    const tissueUnit = sumOfRates([[m.tm3Steam, tmRuns[0]], [m.tm4Steam, tmRuns[1]], [m.tm5Steam, tmRuns[2]]]);
     setMerged("usage_m_tissue", 1, tissueRun > 0 ? tissueRun : "", 2);
     setMerged("usage_m_tissue", 2, tissueUnit > 0 ? tissueUnit : "", 2);
   }
@@ -1025,18 +1092,18 @@ document.addEventListener("DOMContentLoaded", () => {
     const tableA = rowMode === "daily" ? "usage_m_pm3a" : "usage_y_pm3a";
     const tableB = rowMode === "daily" ? "usage_m_pm3b" : "usage_y_pm3b";
 
-    const steamA = parseNumber(getMergedInput(row, tableA, 0)?.value.trim() ?? "");
-    const runA = parseNumber(getMergedInput(row, tableA, 1)?.value.trim() ?? "");
+    const steamA = parseNumber(inputNumberText(getMergedInput(row, tableA, 0)));
+    const runA = parseNumber(inputNumberText(getMergedInput(row, tableA, 1)));
     const unitA = getMergedInput(row, tableA, 2);
     if (unitA) unitA.value = formatDec(usageRate(steamA, runA), 2);
 
-    const disp = parseNumber(getMergedInput(row, tableB, 0)?.value.trim() ?? "");
-    const dispRun = parseNumber(getMergedInput(row, tableB, 1)?.value.trim() ?? "");
+    const disp = parseNumber(inputNumberText(getMergedInput(row, tableB, 0)));
+    const dispRun = parseNumber(inputNumberText(getMergedInput(row, tableB, 1)));
     const dispUnit = getMergedInput(row, tableB, 2);
     if (dispUnit) dispUnit.value = formatDec(usageRate(disp, dispRun), 2);
 
-    const vent = parseNumber(getMergedInput(row, tableB, 3)?.value.trim() ?? "");
-    const ventRun = parseNumber(getMergedInput(row, tableB, 4)?.value.trim() ?? "");
+    const vent = parseNumber(inputNumberText(getMergedInput(row, tableB, 3)));
+    const ventRun = parseNumber(inputNumberText(getMergedInput(row, tableB, 4)));
     const ventUnit = getMergedInput(row, tableB, 5);
     if (ventUnit) ventUnit.value = formatDec(usageRate(vent, ventRun), 2);
   }
@@ -1046,36 +1113,36 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!tableName) return;
 
     if (tableName === "usage_m_pm2" || tableName === "usage_y_pm2") {
-      const steam = parseNumber(getInput(row, 0)?.value.trim() ?? "");
-      const run = parseNumber(getInput(row, 1)?.value.trim() ?? "");
+      const steam = parseNumber(inputNumberText(getInput(row, 0)));
+      const run = parseNumber(inputNumberText(getInput(row, 1)));
       setCalc(row, 2, usageRate(steam, run), 2);
       return;
     }
 
     if (tableName === "usage_m_pm3a" || tableName === "usage_y_pm3a") {
-      const steam = parseNumber(getInput(row, 0)?.value.trim() ?? "");
-      const run = parseNumber(getInput(row, 1)?.value.trim() ?? "");
+      const steam = parseNumber(inputNumberText(getInput(row, 0)));
+      const run = parseNumber(inputNumberText(getInput(row, 1)));
       setCalc(row, 2, usageRate(steam, run), 2);
       return;
     }
 
     if (tableName === "usage_m_pm3b" || tableName === "usage_y_pm3b") {
-      const disp = parseNumber(getInput(row, 0)?.value.trim() ?? "");
-      const dispRun = parseNumber(getInput(row, 1)?.value.trim() ?? "");
-      const vent = parseNumber(getInput(row, 4)?.value.trim() ?? "");
-      const ventRun = parseNumber(getInput(row, 5)?.value.trim() ?? "");
+      const disp = parseNumber(inputNumberText(getInput(row, 0)));
+      const dispRun = parseNumber(inputNumberText(getInput(row, 1)));
+      const vent = parseNumber(inputNumberText(getInput(row, 4)));
+      const ventRun = parseNumber(inputNumberText(getInput(row, 5)));
       setCalc(row, 2, usageRate(disp, dispRun), 2);
       setCalc(row, 6, usageRate(vent, ventRun), 2);
       return;
     }
 
     if (tableName === "usage_m_tm" || tableName === "usage_y_tm") {
-      const tm3 = parseNumber(getInput(row, 0)?.value.trim() ?? "");
-      const tm3Run = parseNumber(getInput(row, 1)?.value.trim() ?? "");
-      const tm4 = parseNumber(getInput(row, 3)?.value.trim() ?? "");
-      const tm4Run = parseNumber(getInput(row, 4)?.value.trim() ?? "");
-      const tm5 = parseNumber(getInput(row, 6)?.value.trim() ?? "");
-      const tm5Run = parseNumber(getInput(row, 7)?.value.trim() ?? "");
+      const tm3 = parseNumber(inputNumberText(getInput(row, 0)));
+      const tm3Run = parseNumber(inputNumberText(getInput(row, 1)));
+      const tm4 = parseNumber(inputNumberText(getInput(row, 3)));
+      const tm4Run = parseNumber(inputNumberText(getInput(row, 4)));
+      const tm5 = parseNumber(inputNumberText(getInput(row, 6)));
+      const tm5Run = parseNumber(inputNumberText(getInput(row, 7)));
       const tm3Unit = usageRate(tm3, tm3Run);
       const tm4Unit = usageRate(tm4, tm4Run);
       const tm5Unit = usageRate(tm5, tm5Run);
@@ -1205,83 +1272,38 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function recalcMonthlySummaries(options = {}) {
-    const maxDays = daysInMonth();
-    document.querySelectorAll('[data-cell-table][data-row-mode="daily"]').forEach((table) => {
+    const eachSummary = (selector, fill) => document.querySelectorAll(selector).forEach((table) => {
       if (options.visibleOnly && !isVisibleTable(table)) return;
-      const tableName = table.dataset.cellTable;
       const totalRow = table.querySelector('tr[data-row-key="total"]');
       const avgRow = table.querySelector('tr[data-row-key="avg"]');
-      if (!tableName || !totalRow || !avgRow) return;
+      if (totalRow && avgRow) fill(table, totalRow, avgRow);
+    });
+
+    eachSummary('[data-cell-table][data-row-mode="daily"]', (table, totalRow, avgRow) => {
+      const tableName = table.dataset.cellTable;
       const colCount = table.querySelectorAll("thead th").length - 1;
       for (let col = 0; col < colCount; col += 1) {
-        let total = 0;
-        let hasNumeric = false;
-        for (let day = 1; day <= maxDays; day += 1) {
-          const rowKey = String(day).padStart(2, "0");
-          const value = document.querySelector(`input[data-table-name="${tableName}"][data-row-key="${rowKey}"][data-col-index="${col}"]`)?.value ?? "";
-          const normalized = normalizeEditableValue(value).replace(/%/g, "");
-          if (!normalized || !/^[-+]?\d*(\.\d+)?$/.test(normalized)) continue;
-          total += Number(normalized);
-          hasNumeric = true;
-        }
-        const digits = summaryDigits(tableName, col);
-        setCalc(totalRow, col, hasNumeric ? total : "", digits);
-        setCalc(avgRow, col, hasNumeric ? total / maxDays : "", digits);
+        fillMonthSummary(getInput(totalRow, col), getInput(avgRow, col), tableName, col, summaryDigits(tableName, col));
       }
     });
 
-    document.querySelectorAll('[data-merged-table="usage_pm3"][data-row-mode="daily"]').forEach((table) => {
-      if (options.visibleOnly && !isVisibleTable(table)) return;
-      const totalRow = table.querySelector('tr[data-row-key="total"]');
-      const avgRow = table.querySelector('tr[data-row-key="avg"]');
-      if (!totalRow || !avgRow) return;
-      const specs = [
-        ["usage_m_pm3a", 0], ["usage_m_pm3a", 1], ["usage_m_pm3a", 2], ["usage_m_pm3a", 3],
-        ["usage_m_pm3b", 0], ["usage_m_pm3b", 1], ["usage_m_pm3b", 2], ["usage_m_pm3b", 3], ["usage_m_pm3b", 4], ["usage_m_pm3b", 5],
-      ];
-      specs.forEach(([tableName, colIndex], position) => {
-        let total = 0;
-        let hasNumeric = false;
-        for (let day = 1; day <= maxDays; day += 1) {
-          const rowKey = String(day).padStart(2, "0");
-          const value = document.querySelector(`input[data-table-name="${tableName}"][data-row-key="${rowKey}"][data-col-index="${colIndex}"]`)?.value ?? "";
-          const normalized = normalizeEditableValue(value).replace(/%/g, "");
-          if (!normalized || !/^[-+]?\d*(\.\d+)?$/.test(normalized)) continue;
-          total += Number(normalized);
-          hasNumeric = true;
+    // PM-3: 스팀량(M+C) 묶음과 디스퍼져·Ventilation 묶음은 저장 표가 달라 번호가 겹친다 — 표 이름까지 보고 칸을 찾는다
+    eachSummary('[data-merged-table="usage_pm3"][data-row-mode="daily"]', (_table, totalRow, avgRow) => {
+      [["usage_m_pm3a", 4], ["usage_m_pm3b", 6]].forEach(([tableName, count]) => {
+        for (let col = 0; col < count; col += 1) {
+          fillMonthSummary(getMergedInput(totalRow, tableName, col), getMergedInput(avgRow, tableName, col), tableName, col, summaryDigits(tableName, col));
         }
-        const digits = summaryDigits(tableName, colIndex);
-        setCalc(totalRow, position, hasNumeric ? total : "", digits);
-        setCalc(avgRow, position, hasNumeric ? total / maxDays : "", digits);
       });
     });
 
     // 총합 병합(월단위) 합계/평균 행
-    document.querySelectorAll('[data-merged-table="usage_total"][data-row-mode="daily"]').forEach((table) => {
-      if (options.visibleOnly && !isVisibleTable(table)) return;
-      const totalRow = table.querySelector('tr[data-row-key="total"]');
-      const avgRow = table.querySelector('tr[data-row-key="avg"]');
-      if (!totalRow || !avgRow) return;
-      const specs = [
-        ["usage_m_paper", 0], ["usage_m_paper", 1], ["usage_m_paper", 2],
-        ["usage_m_tissue", 0], ["usage_m_tissue", 1], ["usage_m_tissue", 2],
-        ["usage_m_other", 0],
-      ];
-      const digitsByPos = [0, 2, 2, 0, 2, 2, 0];
-      specs.forEach(([tableName, colIndex], position) => {
-        let total = 0;
-        let hasNumeric = false;
-        for (let day = 1; day <= maxDays; day += 1) {
-          const rowKey = String(day).padStart(2, "0");
-          const value = document.querySelector(`input[data-table-name="${tableName}"][data-row-key="${rowKey}"][data-col-index="${colIndex}"]`)?.value ?? "";
-          const normalized = normalizeEditableValue(value).replace(/%/g, "");
-          if (!normalized || !/^[-+]?\d*(\.\d+)?$/.test(normalized)) continue;
-          total += Number(normalized);
-          hasNumeric = true;
-        }
-        const digits = digitsByPos[position];
-        setCalc(totalRow, position, hasNumeric ? total : "", digits);
-        setCalc(avgRow, position, hasNumeric ? total / maxDays : "", digits);
+    eachSummary('[data-merged-table="usage_total"][data-row-mode="daily"]', (_table, totalRow, avgRow) => {
+      [
+        ["usage_m_paper", 0, 0], ["usage_m_paper", 1, 2], ["usage_m_paper", 2, 2],
+        ["usage_m_tissue", 0, 0], ["usage_m_tissue", 1, 2], ["usage_m_tissue", 2, 2],
+        ["usage_m_other", 0, 0],
+      ].forEach(([tableName, col, digits], position) => {
+        fillMonthSummary(getInput(totalRow, position), getInput(avgRow, position), tableName, col, digits);
       });
     });
   }
@@ -1387,13 +1409,13 @@ document.addEventListener("DOMContentLoaded", () => {
       input.addEventListener("blur", () => {
         if (input.readOnly || input.classList.contains("calc-input")) return;
         input.dataset.rawValue = normalizeEditableValue(input.value);
-        input.value = formatEditableValue(input.value);
+        input.value = formatInputValue(input);
       });
       input.addEventListener("change", async () => {
         dirtyInputs.add(input);
         await flushDirtyInputs();
         input.dataset.rawValue = normalizeEditableValue(input.value);
-        input.value = formatEditableValue(input.value);
+        input.value = formatInputValue(input);
         renderYearlyTables();
       });
       input.addEventListener("keydown", async (event) => {

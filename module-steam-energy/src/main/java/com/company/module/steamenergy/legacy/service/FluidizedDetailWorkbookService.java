@@ -208,6 +208,7 @@ public class FluidizedDetailWorkbookService {
             double running = starting;
             double total = 0;
             int count = 0;
+            int filled = 0;
 
             for (int day = 1; day <= daysInMonth; day += 1) {
                 String colLabel = columnLabel(day + 2);
@@ -217,12 +218,14 @@ public class FluidizedDetailWorkbookService {
                 sheet.set(colLabel + inventoryRow, running);
                 total += running;
                 count += 1;
+                if (running != 0d) filled += 1;   // 평균은 값이 0 인 날을 뺀다
             }
 
             clearInventoryTrailingDays(sheet, inventoryRow, daysInMonth);
             if (count > 0) {
                 sheet.set("AH" + inventoryRow, total);
-                sheet.set("AI" + inventoryRow, total / count);
+                if (filled > 0) sheet.set("AI" + inventoryRow, total / filled);
+                else sheet.setBlank("AI" + inventoryRow);
             } else {
                 sheet.setBlank("AH" + inventoryRow);
                 sheet.setBlank("AI" + inventoryRow);
@@ -334,16 +337,18 @@ public class FluidizedDetailWorkbookService {
         for (int row : List.of(5, 7, 12, 14, 16, 46, 47)) {
             double total = 0d;
             int count = 0;
+            int filled = 0;
             for (int day = 1; day <= 31; day += 1) {
                 Double value = sheet.evaluateNumeric(columnLabel(day + 2) + row);
                 if (value == null) continue;
                 total += value;
                 count += 1;
+                if (value != 0d) filled += 1;   // 평균은 값이 0 이거나 빈 날을 뺀다
             }
             if (count > 0) {
                 sheet.set("AH" + row, total);
-                int averageCount = row == 14 ? daysInMonth(monthKey) : count;
-                sheet.set("AI" + row, averageCount > 0 ? total / averageCount : 0d);
+                if (filled > 0) sheet.set("AI" + row, total / filled);
+                else sheet.setBlank("AI" + row);
             } else {
                 sheet.setBlank("AH" + row);
                 sheet.setBlank("AI" + row);

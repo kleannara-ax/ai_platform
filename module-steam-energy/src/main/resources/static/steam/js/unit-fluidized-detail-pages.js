@@ -505,15 +505,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!detailData?.main) return;
     let total = 0;
     let count = 0;
+    let filled = 0;
     for (let day = 1; day <= daysInMonth(); day += 1) {
       const cellRef = `${numberToCol(day + 2)}${rowNumber}`;
       if (!hasLocalValue(detailData.main, MAIN_TABLE, cellRef)) continue;
-      total += readLocalNumber(detailData.main, MAIN_TABLE, cellRef);
+      const value = readLocalNumber(detailData.main, MAIN_TABLE, cellRef);
+      total += value;
       count += 1;
+      if (value !== 0) filled += 1;   // 평균은 값이 0 이거나 빈 날을 뺀다
     }
     setRenderedReadonlyCell(`AH${rowNumber}`, count > 0 ? total : "");
-    const averageCount = rowNumber === 14 ? daysInMonth() : count;
-    setRenderedReadonlyCell(`AI${rowNumber}`, count > 0 && averageCount > 0 ? total / averageCount : "");
+    setRenderedReadonlyCell(`AI${rowNumber}`, filled > 0 ? total / filled : "");
   }
 
   // 서버 렌더 결과의 1일 값에서 전월 이월 재고를 역산해 보관한다.
@@ -562,18 +564,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let running = start === null ? 0 : start;
     let total = 0;
+    let filled = 0;
     for (let day = 1; day <= days; day += 1) {
       const colLabel = numberToCol(day + 2);
       running += readLocalNumber(detailData.main, MAIN_TABLE, `${colLabel}${group.inbound}`)
         - readLocalNumber(detailData.main, MAIN_TABLE, `${colLabel}${group.usage}`);
       setRenderedReadonlyCell(`${colLabel}${group.inventory}`, running);
       total += running;
+      if (running !== 0) filled += 1;
     }
     for (let day = days + 1; day <= 31; day += 1) {
       setRenderedReadonlyCell(`${numberToCol(day + 2)}${group.inventory}`, "");
     }
     setRenderedReadonlyCell(`AH${group.inventory}`, total);
-    setRenderedReadonlyCell(`AI${group.inventory}`, days > 0 ? total / days : "");
+    setRenderedReadonlyCell(`AI${group.inventory}`, filled > 0 ? total / filled : "");
   }
 
   // SRF 사용(47행) = 소각량(9행). 서버 applySrfUsageFromBurnRow 와 동일.

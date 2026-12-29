@@ -323,7 +323,8 @@ public class FluidizedSummaryWorkbookService {
             setString(sheet, 5, 2, "(T/hr)");
             // 7..37행 (0-based 6..36) — 31일
             double sumTd = 0, sumStopHr = 0, sumOpCost = 0, sumStopCost = 0, sumTotal = 0;
-            int count = 0;
+            // 평균은 값이 0 이거나 빈 날을 빼고 낸다
+            int countTd = 0, countStopHr = 0, countOpCost = 0, countStopCost = 0, countTotal = 0;
             for (int day = 1; day <= 31; day += 1) {
                 int r = 6 + day - 1;
                 setString(sheet, r, 0, day + "일");
@@ -350,7 +351,11 @@ public class FluidizedSummaryWorkbookService {
                 sumOpCost += opCost;
                 sumStopCost += stopCost;
                 sumTotal += total;
-                count += 1;
+                if (td != 0) countTd += 1;
+                if (stopHr != 0) countStopHr += 1;
+                if (opCost != 0) countOpCost += 1;
+                if (stopCost != 0) countStopCost += 1;
+                if (total != 0) countTotal += 1;
             }
             // 38행 합계 (0-based 37)
             setString(sheet, 37, 0, "합 계");
@@ -361,14 +366,14 @@ public class FluidizedSummaryWorkbookService {
             setNumeric(sheet, 37, 8, sumTotal);
             // 39행 평균 (0-based 38)
             setString(sheet, 38, 0, "평 균");
-            if (count > 0) {
-                setNumeric(sheet, 38, 1, sumTd / count);
-                setNumeric(sheet, 38, 2, sumTd / count / 24d);
-                setNumeric(sheet, 38, 4, sumOpCost / count);
-                setNumeric(sheet, 38, 5, sumStopHr / count);
-                setNumeric(sheet, 38, 7, sumStopCost / count);
-                setNumeric(sheet, 38, 8, sumTotal / count);
+            if (countTd > 0) {
+                setNumeric(sheet, 38, 1, sumTd / countTd);
+                setNumeric(sheet, 38, 2, sumTd / countTd / 24d);
             }
+            if (countOpCost > 0) setNumeric(sheet, 38, 4, sumOpCost / countOpCost);
+            if (countStopHr > 0) setNumeric(sheet, 38, 5, sumStopHr / countStopHr);
+            if (countStopCost > 0) setNumeric(sheet, 38, 7, sumStopCost / countStopCost);
+            if (countTotal > 0) setNumeric(sheet, 38, 8, sumTotal / countTotal);
             // 41행 지급현황 제목 (0-based 40)
             setString(sheet, 40, 0, "도급 비용 지급현황 [단위 : 원]");
             // 42행 헤더 (0-based 41)

@@ -481,7 +481,8 @@
         const vals = [];
         for (let c = 1; c <= 12; c++) { const v = getCell(tblKey, r, c); if (Number.isFinite(v)) vals.push(v); }
         if (!avgOnly) setCalc(tblKey, r, sumCol, vals.length ? vals.reduce((s, v) => s + v, 0) : null, 1);
-        const avg = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+        const filled = vals.filter((v) => v !== 0);   // 평균은 0·빈 달 제외
+        const avg = filled.length ? filled.reduce((s, v) => s + v, 0) / filled.length : null;
         setCalc(tblKey, r, avgCol, avg, avgOnly ? 2 : 1);
       });
     }

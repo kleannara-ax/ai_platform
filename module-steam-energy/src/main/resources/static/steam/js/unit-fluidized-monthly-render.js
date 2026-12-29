@@ -574,8 +574,9 @@
     return numbers.reduce((acc, value) => acc + value, 0);
   }
 
+  /** 평균 — 값이 0 이거나 빈 달은 뺀다 */
   function average(values) {
-    const numbers = values.filter((value) => Number.isFinite(value));
+    const numbers = values.filter((value) => Number.isFinite(value) && value !== 0);
     if (!numbers.length) return null;
     return numbers.reduce((acc, value) => acc + value, 0) / numbers.length;
   }
