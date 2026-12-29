@@ -434,9 +434,21 @@ document.addEventListener("DOMContentLoaded", () => {
     loadedYear = year;
   }
 
+  // 복합보일러 보증량 미달분(백만원) — 끝난 달만 월 비용에 더한다 (유동상/소각로/복합 화면과 같은 값)
+  async function combinedShortfall() {
+    try {
+      const cost = await API.get(`/fuel-daily-usages/combined-cost?year=${Number(yearSelect.value)}&month=${Number(monthSelect.value)}`);
+      return n(cost.chargedShortfall) / 1000000;
+    } catch (error) {
+      console.error("복합보일러 미달분 조회 실패", error);
+      return 0;
+    }
+  }
+
   async function render() {
-    await ensureLoaded();
+    const [, shortfall] = await Promise.all([ensureLoaded(), combinedShortfall()]);
     const totals = monthTotals();
+    totals.combinedCost += shortfall;
     renderAllocationTable("steam-allocation", STEAM_ROWS, buildSteamAllocationRows(totals));
     renderAllocationTable("fuel-allocation", FUEL_ROWS, buildFuelAllocationRows(totals));
     renderDailyTable(buildDailyFuelRows());

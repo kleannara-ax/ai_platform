@@ -117,7 +117,8 @@ public class SteamPriceService {
      *   <li>lng_unit → LNG 일일 사용량의 보일러·버너 단가</li>
      *   <li>fluid_steam → 유동상 단가, waste2_steam → 폐합성소각로 단가 (스팀 구매 일일 사용량)</li>
      *   <li>fluid_steam → 유동상 세부 운영내역 KNE 스팀단가, fluid_fixed_hr → KNE 운휴시간 단가</li>
-     *   <li>comb_bsc · comb_bsc_factor · comb_bsc_guarantee · comb_asc · comb_asc_factor · comb_bsc2 · comb_bsc2_guarantee → SRF 인보이스 Summary(VK) 의 그 달 행</li>
+     *   <li>comb_bsc · comb_bsc_factor · comb_bsc_guarantee · comb_asc · comb_asc_factor · comb_bsc2 · comb_bsc2_guarantee → SRF 인보이스 Summary(VK) 의 그 달 행.
+     *       2026-11 부터는 일일 사용량의 복합보일러 단가도 누계 물량에 맞춰 다시 계산한다</li>
      *   <li>waste2_steam → 소각로 도급내역 2호기 운영단가·실 2호기 단가, waste1_fixed_hr / waste2_fixed_hr → 1·2호기 운휴시간당 고정비</li>
      * </ul>
      * 그 밖의 항목은 연동할 화면이 없는 단가라 hasDailyTarget=false 로 돌려준다.
@@ -176,6 +177,7 @@ public class SteamPriceService {
                 return SteamPriceApplyResponse.of(request.getItemCode(), year, month, value, false, 0);
             }
         }
+        if (request.getItemCode().startsWith("comb_")) fuelDailyUsageService.applyCombinedUnitPrice(year, month);
         log.info("[STEAM-ENERGY] 단가 일괄 적용 {} {}/{} → {}일", request.getItemCode(), year, month, applied);
         return SteamPriceApplyResponse.of(request.getItemCode(), year, month, value, true, applied);
     }

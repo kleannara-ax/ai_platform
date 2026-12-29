@@ -2,6 +2,7 @@ package com.company.module.steamenergy.controller;
 
 import com.company.core.common.response.ApiResponse;
 import com.company.module.steamenergy.dto.SteamBulkSaveResponse;
+import com.company.module.steamenergy.dto.SteamCombinedBoilerCostResponse;
 import com.company.module.steamenergy.dto.SteamFuelDailyUsageBulkRequest;
 import com.company.module.steamenergy.dto.SteamFuelDailyUsageResponse;
 import com.company.module.steamenergy.dto.SteamFuelDailyUsageSaveRequest;
@@ -30,6 +31,22 @@ public class SteamFuelDailyUsageController {
     public ResponseEntity<ApiResponse<List<SteamFuelDailyUsageResponse>>> getList(
             @RequestParam int year, @RequestParam(required = false) Integer month) {
         return ResponseEntity.ok(ApiResponse.success(service.getList(year, month)));
+    }
+
+    /** 복합보일러 한 달 비용 — 구간(BSCⅠ·BSCⅡ·ASC)별 물량·단가와 보증량 미달분 */
+    @GetMapping("/combined-cost")
+    public ResponseEntity<ApiResponse<SteamCombinedBoilerCostResponse>> combinedCost(
+            @RequestParam int year, @RequestParam int month) {
+        return ResponseEntity.ok(ApiResponse.success(service.combinedCost(year, month)));
+    }
+
+    /** 복합보일러 단가를 단가 입력 값과 그 달 누계 물량으로 다시 넣는다 */
+    @PostMapping("/combined-cost/apply")
+    @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
+    public ResponseEntity<ApiResponse<SteamCombinedBoilerCostResponse>> applyCombinedCost(
+            @RequestParam int year, @RequestParam int month) {
+        service.applyCombinedUnitPrice(year, month);
+        return ResponseEntity.ok(ApiResponse.success(service.combinedCost(year, month)));
     }
 
     @GetMapping("/{id}")

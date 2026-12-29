@@ -507,7 +507,8 @@ document.addEventListener("DOMContentLoaded", () => {
         alert(`엑셀 업로드가 완료되었습니다. (${result.year ?? yearSelect.value}년, 시트 ${(result.sheets || []).length}개)\n` +
           `호기별 ${result.unitRows ?? 0}건 · 공통값 ${result.commonRows ?? 0}건 · LNG ${result.lngRows ?? 0}건 · 스팀 구매 ${result.fuelRows ?? 0}건` +
           (result.notFound && result.notFound.length ? `\n찾지 못한 칸: ${result.notFound.join(", ")}` : "") +
-          (result.lngPriceKept && result.lngPriceKept.length ? `\nLNG 단가는 엑셀 값 대신 단가 입력 값을 썼습니다: ${result.lngPriceKept.join(", ")}월` : ""));
+          (result.lngPriceKept && result.lngPriceKept.length ? `\nLNG 단가는 엑셀 값 대신 단가 입력 값을 썼습니다: ${result.lngPriceKept.join(", ")}월` : "") +
+          (result.fuelPriceKept && result.fuelPriceKept.length ? `\n유동상·폐합성소각로·복합보일러 단가는 엑셀 값 대신 단가 입력 값을 썼습니다: ${result.fuelPriceKept.join(", ")}월` : ""));
         window.location.reload();
       } catch (error) {
         alert(error instanceof Error ? error.message : "엑셀 업로드 중 오류가 발생했습니다.");

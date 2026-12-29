@@ -1126,6 +1126,7 @@ document.addEventListener("DOMContentLoaded", () => {
         `호기별 ${result.unitRows ?? 0}건 · 공통값 ${result.commonRows ?? 0}건 · LNG ${result.lngRows ?? 0}건 · 스팀 구매 ${result.fuelRows ?? 0}건`];
       if (result.notFound && result.notFound.length) lines.push(`찾지 못한 칸: ${result.notFound.join(", ")}`);
       if (result.lngPriceKept && result.lngPriceKept.length) lines.push(`LNG 단가는 엑셀 값 대신 단가 입력 값을 썼습니다: ${result.lngPriceKept.join(", ")}월`);
+      if (result.fuelPriceKept && result.fuelPriceKept.length) lines.push(`유동상·폐합성소각로·복합보일러 단가는 엑셀 값 대신 단가 입력 값을 썼습니다: ${result.fuelPriceKept.join(", ")}월`);
       alert(lines.join("\n"));
     } catch (error) {
       alert(error instanceof Error ? error.message : "엑셀 처리 중 오류가 발생했습니다.");

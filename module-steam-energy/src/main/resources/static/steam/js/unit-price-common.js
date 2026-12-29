@@ -64,6 +64,7 @@
   //
   //  daily = 전환된 일별 표(steam_lng_daily_usage·steam_fuel_daily_usage)에 서버가 넣는다 (apply-daily).
   //   - lng_unit → LNG 보일러·버너 단가, fluid_steam → 유동상 단가, waste2_steam → 폐합성 단가
+  //   - 2026-11 새 계약부터 comb_* 를 고치면 일일 사용량의 복합보일러 단가도 누계 물량에 맞춰 다시 계산한다 (BSCⅠ → BSCⅡ → ASC)
   //   - Invoice Summary(VK)(steam_srf_invoice_summary, 그 달 한 행): comb_bsc · comb_bsc_factor · comb_bsc_guarantee · comb_asc · comb_asc_factor
   //   - 소각로 도급내역(steam_incinerator_contract_daily): waste2_steam → 2호기 운영단가·실 2호기 단가,
   //     waste1_fixed_hr / waste2_fixed_hr → 1·2호기 운휴시간당 고정비

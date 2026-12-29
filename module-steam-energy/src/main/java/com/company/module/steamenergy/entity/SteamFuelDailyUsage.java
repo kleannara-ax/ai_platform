@@ -137,6 +137,12 @@ public class SteamFuelDailyUsage {
         this.updatedBy = updatedBy;
     }
 
+    /** 복합보일러 단가 — 누계 물량이 계약 구간(BSCⅠ·BSCⅡ·ASC)을 넘을 때마다 다시 계산해 넣는다. */
+    public void updateCombinedUnitPrice(BigDecimal combinedUnitPrice, Long updatedBy) {
+        this.combinedUnitPrice = combinedUnitPrice;
+        this.updatedBy = updatedBy;
+    }
+
     /** 값만 비운다 — 엑셀 가져오기에서 파일에 없는 날. */
     public void clearValues(Long updatedBy) {
         update(null, null, null, null, null, null, null, null, null, null, updatedBy);

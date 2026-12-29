@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  * 원단위 일지 누계 엑셀(월 시트 "N월일지" × 12) ↔ 네 표
  *
  * <p>가져오기: 시트마다 읽어 네 서비스의 한 달치 일괄 저장(clearMissing) 으로 넣는다 — 파일이 그 달의 기준이 된다.
- *    단, LNG 단가는 단가 입력(steam_price)에 등록된 달이면 그 값을 쓴다.
+ *    단, LNG·유동상·폐합성소각로·복합보일러 단가는 단가 입력(steam_price)에 등록된 달이면 그 값을 쓴다.
  * <p>내보내기: 서식(원본 폴더의 "원단위 일지" 파일)에 연도 데이터를 채워 돌려준다.
  */
 @Slf4j
@@ -62,6 +62,7 @@ public class SteamUnitLogExcelService {
         List<String> sheets = new ArrayList<>();
         List<String> notFound = new ArrayList<>();
         List<Integer> lngPriceKept = new ArrayList<>();
+        List<Integer> fuelPriceKept = new ArrayList<>();
         int unitRows = 0, commonRows = 0, lngRows = 0, fuelRows = 0;
 
         try (InputStream in = file.getInputStream(); Workbook workbook = WorkbookFactory.create(in)) {
@@ -84,6 +85,7 @@ public class SteamUnitLogExcelService {
                 lngRows += l.getInserted() + l.getUpdated();
                 fuelRows += f.getInserted() + f.getUpdated();
                 if (applyRegisteredLngPrice(year, monthNo, data.lngRows())) lngPriceKept.add(monthNo);
+                if (applyRegisteredFuelPrices(year, monthNo, data.fuelRows())) fuelPriceKept.add(monthNo);
                 sheets.add(sheet.getSheetName());
             }
         } catch (IOException e) {
@@ -99,6 +101,7 @@ public class SteamUnitLogExcelService {
                 .unitRows(unitRows).commonRows(commonRows).lngRows(lngRows).fuelRows(fuelRows)
                 .notFound(notFound)
                 .lngPriceKept(lngPriceKept)
+                .fuelPriceKept(fuelPriceKept)
                 .build();
     }
 
@@ -108,11 +111,29 @@ public class SteamUnitLogExcelService {
      * @return 엑셀에 다른 단가가 적혀 있어 단가 입력 값으로 바꿨으면 true
      */
     private boolean applyRegisteredLngPrice(int year, int month, List<SteamLngDailyUsageSaveRequest> rows) {
-        BigDecimal price = priceRepository.findByYearNoAndMonthNoAndItemCode(year, month, "lng_unit")
-                .map(SteamPrice::getPriceValue).orElse(null);
+        BigDecimal price = registeredPrice(year, month, "lng_unit");
         if (price == null) return false;
         lngDailyUsageService.applyUnitPrice(year, month, price);
         return rows.stream().anyMatch(r -> differs(r.getBoilerUnitPrice(), price) || differs(r.getBurnerUnitPrice(), price));
+    }
+
+    /**
+     * 유동상(fluid_steam)·폐합성소각로(waste2_steam) 단가도 등록된 달이면 그 값을 쓴다. 엑셀 값과 달랐으면 true.
+     * 복합보일러 단가는 saveMonth 가 누계 물량에 맞춰 이미 넣었다 (2026-11 새 계약부터). 외부보일러는 등록 항목이 없어 엑셀 값 그대로다.
+     */
+    private boolean applyRegisteredFuelPrices(int year, int month, List<SteamFuelDailyUsageSaveRequest> rows) {
+        BigDecimal fluid = registeredPrice(year, month, "fluid_steam");
+        BigDecimal incinerator = registeredPrice(year, month, "waste2_steam");
+        if (fluid != null) fuelDailyUsageService.applyFluidUnitPrice(year, month, fluid);
+        if (incinerator != null) fuelDailyUsageService.applyIncineratorUnitPrice(year, month, incinerator);
+        return rows.stream().anyMatch(r -> (fluid != null && differs(r.getFluidUnitPrice(), fluid))
+                || (incinerator != null && differs(r.getIncineratorUnitPrice(), incinerator)))
+                || fuelDailyUsageService.combinedCost(year, month).applicable();
+    }
+
+    private BigDecimal registeredPrice(int year, int month, String itemCode) {
+        return priceRepository.findByYearNoAndMonthNoAndItemCode(year, month, itemCode)
+                .map(SteamPrice::getPriceValue).orElse(null);
     }
 
     private static boolean differs(BigDecimal value, BigDecimal price) {

@@ -2,12 +2,15 @@ package com.company.module.steamenergy.service;
 
 import com.company.core.common.exception.EntityNotFoundException;
 import com.company.module.steamenergy.dto.SteamBulkSaveResponse;
+import com.company.module.steamenergy.dto.SteamCombinedBoilerCostResponse;
 import com.company.module.steamenergy.dto.SteamDailyPeriod;
 import com.company.module.steamenergy.dto.SteamFuelDailyUsageBulkRequest;
 import com.company.module.steamenergy.dto.SteamFuelDailyUsageResponse;
 import com.company.module.steamenergy.dto.SteamFuelDailyUsageSaveRequest;
 import com.company.module.steamenergy.entity.SteamFuelDailyUsage;
+import com.company.module.steamenergy.entity.SteamPrice;
 import com.company.module.steamenergy.repository.SteamFuelDailyUsageRepository;
+import com.company.module.steamenergy.repository.SteamPriceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +32,7 @@ import java.util.stream.Collectors;
  * 유동상·소각로·복합·외부 일일 스팀 구매량 비즈니스 로직 — 일자 업서트.
  *
  * <p>유동상 스팀량(fluidSteamTon)은 유동상 운전일지·세부 운영내역도 쓰므로 그 값만 바꾸는 메서드를 따로 둔다.
+ * <p>복합보일러 단가는 새 계약(2026-11~) 달이면 저장할 때마다 {@link CombinedBoilerPricing} 으로 그 달 전체를 다시 계산한다.
  */
 @Slf4j
 @Service
@@ -34,6 +41,7 @@ import java.util.stream.Collectors;
 public class SteamFuelDailyUsageService {
 
     private final SteamFuelDailyUsageRepository repository;
+    private final SteamPriceRepository priceRepository;
 
     public List<SteamFuelDailyUsageResponse> getList(int year, Integer month) {
         SteamDailyPeriod period = SteamDailyPeriod.of(year, month);
@@ -57,6 +65,7 @@ public class SteamFuelDailyUsageService {
     @Transactional
     public SteamFuelDailyUsageResponse save(SteamFuelDailyUsageSaveRequest request) {
         Upsert result = upsert(request);
+        applyCombinedUnitPrice(request.getUsageDate().getYear(), request.getUsageDate().getMonthValue());
         log.info("[STEAM-ENERGY] 스팀 구매 일일 사용량 {} - {}", result.updated() ? "갱신" : "신규", request.getUsageDate());
         return SteamFuelDailyUsageResponse.from(result.entity(), result.updated());
     }
@@ -78,6 +87,7 @@ public class SteamFuelDailyUsageService {
                 cleared += 1;
             }
         }
+        applyCombinedUnitPrice(request.getYear(), request.getMonth());
         return SteamBulkSaveResponse.of(inserted, updated, cleared);
     }
 
@@ -101,9 +111,61 @@ public class SteamFuelDailyUsageService {
         return applyToMonth(year, month, row -> { row.updateIncineratorUnitPrice(unitPrice, null); return 1; }, "폐합성소각로 단가", unitPrice);
     }
 
+    /**
+     * 복합보일러 단가를 그 달 누계 물량에 맞춰 다시 넣는다. 바꾼 날 수를 돌려준다.
+     * 옛 계약 달이거나 단가·보증량이 등록되지 않았으면 아무것도 바꾸지 않는다.
+     */
+    @Transactional
+    public int applyCombinedUnitPrice(int year, int month) {
+        CombinedBoilerPricing pricing = combinedPricing(year, month);
+        if (pricing == null) return 0;
+        SteamDailyPeriod period = SteamDailyPeriod.of(year, month);
+        List<SteamFuelDailyUsage> rows = repository.findByUsageDateBetweenOrderByUsageDateAsc(period.from(), period.to());
+        List<BigDecimal> tons = new ArrayList<>(rows.size());
+        rows.forEach(row -> tons.add(row.getCombinedSteamTon()));
+        List<BigDecimal> prices = pricing.dailyPrices(tons);
+        int changed = 0;
+        for (int index = 0; index < rows.size(); index += 1) {
+            BigDecimal before = rows.get(index).getCombinedUnitPrice();
+            if (before != null && before.compareTo(prices.get(index)) == 0) continue;
+            rows.get(index).updateCombinedUnitPrice(prices.get(index), null);
+            changed += 1;
+        }
+        return changed;
+    }
+
+    /** 복합보일러 한 달 비용 — 구간별 물량·단가와 보증량 미달분 */
+    public SteamCombinedBoilerCostResponse combinedCost(int year, int month) {
+        CombinedBoilerPricing pricing = combinedPricing(year, month);
+        if (pricing == null) return SteamCombinedBoilerCostResponse.notApplicable(year, month);
+        SteamDailyPeriod period = SteamDailyPeriod.of(year, month);
+        BigDecimal total = repository.findByUsageDateBetweenOrderByUsageDateAsc(period.from(), period.to()).stream()
+                .map(SteamFuelDailyUsage::getCombinedSteamTon)
+                .filter(ton -> ton != null && ton.signum() > 0)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean closed = YearMonth.now(ZoneId.of("Asia/Seoul")).isAfter(YearMonth.of(year, month));
+        return SteamCombinedBoilerCostResponse.of(year, month, closed, total, pricing);
+    }
+
+    private CombinedBoilerPricing combinedPricing(int year, int month) {
+        if (!SrfInvoiceContract.isNew(year, month)) return null;
+        return CombinedBoilerPricing.of(
+                registeredPrice(year, month, "comb_bsc_guarantee"), registeredPrice(year, month, "comb_bsc2_guarantee"),
+                registeredPrice(year, month, "comb_bsc"), registeredPrice(year, month, "comb_bsc_factor"),
+                registeredPrice(year, month, "comb_bsc2"),
+                registeredPrice(year, month, "comb_asc"), registeredPrice(year, month, "comb_asc_factor"));
+    }
+
+    private BigDecimal registeredPrice(int year, int month, String itemCode) {
+        return priceRepository.findByYearNoAndMonthNoAndItemCode(year, month, itemCode)
+                .map(SteamPrice::getPriceValue).orElse(null);
+    }
+
     @Transactional
     public void delete(Long id) {
-        findOrThrow(id).delete(null);
+        SteamFuelDailyUsage row = findOrThrow(id);
+        row.delete(null);
+        applyCombinedUnitPrice(row.getUsageDate().getYear(), row.getUsageDate().getMonthValue());
         log.info("[STEAM-ENERGY] 스팀 구매 일일 사용량 삭제(소프트) - id: {}", id);
     }
 

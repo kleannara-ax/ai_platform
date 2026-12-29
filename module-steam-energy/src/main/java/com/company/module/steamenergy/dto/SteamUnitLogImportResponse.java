@@ -27,4 +27,7 @@ public class SteamUnitLogImportResponse {
     private List<String> notFound;
     /** 엑셀의 LNG 단가 대신 단가 입력 값을 쓴 달 */
     private List<Integer> lngPriceKept;
+
+    /** 유동상·폐합성소각로·복합보일러 단가를 엑셀 값 대신 단가 입력 값으로 넣은 달 */
+    private List<Integer> fuelPriceKept;
 }

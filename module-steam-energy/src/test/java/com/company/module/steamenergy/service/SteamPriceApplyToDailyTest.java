@@ -52,7 +52,7 @@ class SteamPriceApplyToDailyTest {
         detailRepository = mock(com.company.module.steamenergy.repository.SteamFluidizedDetailDailyRepository.class);
         when(detailRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new SteamPriceService(priceRepository,
-                new SteamLngDailyUsageService(lngRepository), new SteamFuelDailyUsageService(fuelRepository),
+                new SteamLngDailyUsageService(lngRepository), new SteamFuelDailyUsageService(fuelRepository, priceRepository),
                 new com.company.module.steamenergy.service.table.SteamIncineratorContractDailyAdapter(
                         new SteamIncineratorContractDailyService(contractRepository)),
                 new com.company.module.steamenergy.service.table.SteamSrfInvoiceSummaryAdapter(

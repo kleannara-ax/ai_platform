@@ -70,6 +70,17 @@
               </table>
             </div>
           </article>
+          <!-- 누계 물량에 따른 구간별 단가·비용 (2026-11 새 계약부터 보인다) -->
+          <article class="table-card" id="combinedTierCard" style="margin-top:24px" hidden>
+            <h3>복합보일러 단가 계산 (BSCⅠ · BSCⅡ · ASC)</h3>
+            <p id="combinedTierNote"></p>
+            <div class="table-wrap">
+              <table class="data-table flow-table" id="combinedTierTable">
+                <thead><tr><th>구분</th><th>보증 물량(톤)</th><th>사용 물량(톤)</th><th>미달 물량(톤)</th><th>단가(원/톤)</th><th>사용 비용(백만원)</th><th>미달 비용(백만원)</th><th>합계(백만원)</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </article>
         </section>
 
         <section class="machine-panel" data-machine-panel="boiler">
@@ -123,8 +134,8 @@
     </div>
   </main>
 
-  <script src="js/unit-pages.js?v=20261229-avg2"></script>
-  <script src="js/unit-flow-pages.js?v=20261229-avg2"></script>
+  <script src="js/unit-pages.js?v=20261229-tier1"></script>
+  <script src="js/unit-flow-pages.js?v=20261229-tier2"></script>
   <script src="/steam/js/grid-arrow-nav.js?v=20260428-grid-arrow"></script>
 </body>
 </html>
