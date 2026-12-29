@@ -4,6 +4,8 @@ import com.company.core.common.exception.BusinessException;
 import com.company.core.common.exception.ErrorCode;
 import com.company.module.steamenergy.service.table.FluidizedCellStore;
 import com.company.module.steamenergy.service.table.FluidizedDetailCellStore;
+import com.company.module.steamenergy.service.table.FluidizedDetailFields;
+import com.company.module.steamenergy.service.SteamFluidizedAshVendorService;
 import com.company.module.steamenergy.service.table.RecordCellStore;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
@@ -91,12 +93,17 @@ public class FluidizedSummaryWorkbookService {
     private Map<String, String> pendingDetail = new LinkedHashMap<>();
     /** 올린 파일에서 세부 운영내역 시트를 읽을 수 있었는지 — 읽었을 때만 그 달을 파일 기준으로 바꾼다 */
     private boolean detailSheetRead;
+    /** 소각재 반출 업체 — 파일에 적힌 이름이 다르면 그 달의 업체를 파일 기준으로 바꾼다 (서식 행 → 이름) */
+    private final SteamFluidizedAshVendorService ashVendorService;
+    private Map<Integer, String> pendingAshVendors = new LinkedHashMap<>();
 
     public FluidizedSummaryWorkbookService(FluidizedDetailCellStore detailStore,
                                            FluidizedDetailWorkbookService fluidizedDetailWorkbookService,
                                            SheetMetadataLoader sheetMetadataLoader,
                                            FluidizedCellStore store,
-                                           RecordCellStore recordStore) {
+                                           RecordCellStore recordStore,
+                                           SteamFluidizedAshVendorService ashVendorService) {
+        this.ashVendorService = ashVendorService;
         this.store = store;
         this.recordStore = recordStore;
         this.detailStore = detailStore;
@@ -463,7 +470,11 @@ public class FluidizedSummaryWorkbookService {
 
         store.apply(year, month, true, pending);
         pending = new ArrayList<>();
-        if (detailSheetRead) detailStore.replaceMonth(year, month, pendingDetail);
+        if (detailSheetRead) {
+            ashVendorService.adopt(YearMonth.of(year, month), pendingAshVendors);
+            detailStore.replaceMonth(year, month, pendingDetail);
+        }
+        pendingAshVendors = new LinkedHashMap<>();
         pendingDetail = new LinkedHashMap<>();
         detailSheetRead = false;
         recordStore.replace(year, List.of(IMPROVEMENT_MONTHLY_PREFIX, IMPROVEMENT_ITEM_PREFIX, ACCIDENT_PREFIX, MAINTENANCE_PREFIX), pendingRecords);
@@ -592,6 +603,7 @@ public class FluidizedSummaryWorkbookService {
             String colLabel = columnLabel(day + 2);
             String runText = cells.get(colLabel + "4");
             if (runText == null || runText.isBlank()) continue;
+            if (cells.containsKey(FluidizedDetailFields.BOILER_STOP_KEY + day)) continue;   // 보일러 정비 — 고정비 없음
             double stoppedHours = 24d - parseDouble(runText);
             total += stoppedHours * parseDouble(cells.get(colLabel + "13"));
         }
@@ -732,6 +744,39 @@ public class FluidizedSummaryWorkbookService {
             if (sheetRow == null || sheetCol == null) return;
             setCellValue(sheet, sheetRow, sheetCol, value);
         });
+        // 소각재 반출 업체는 이 달의 이름을 적는다. 쓰지 않는 칸은 이름을 지우고 줄을 숨긴다
+        for (int row = 50; row <= 62; row += 1) {
+            Integer sheetRow = SteamFluidizedAshVendorService.isVendorRow(row) ? index.rowFor(row) : null;
+            if (sheetRow == null) continue;
+            String label = detailCells.getOrDefault("B" + row, "");
+            setCellValue(sheet, sheetRow, 1, label);
+            if (label.isBlank()) sheet.getRow(sheetRow).setZeroHeight(true);
+        }
+    }
+
+    /** 파일의 소각재 반출 업체를 그 달의 칸에 붙인다 {서식 행 → 시트 0-based 줄, 없으면 -1}. 업체 줄이 하나도 없는 구분은 서식 이름으로 찾는다 */
+    private Map<Integer, Integer> matchAshVendors(Sheet sheet, int year, int month) {
+        Map<Integer, String> current = ashVendorService.namesOf(YearMonth.of(year, month));
+        Map<Integer, String[]> found = FluidizedDetailSheetIndex.ashVendorRows(sheet);
+        Map<Integer, Integer> rows = new LinkedHashMap<>();
+        pendingAshVendors = new LinkedHashMap<>();
+        for (SteamFluidizedAshVendorService.Kind kind : SteamFluidizedAshVendorService.Kind.values()) {
+            List<SteamFluidizedAshVendorService.FileVendor> vendors = new ArrayList<>();
+            found.forEach((sheetRow, vendor) -> {
+                if (!vendor[0].equals(kind.label)) return;
+                boolean hasQuantity = false;
+                for (int col = 2; col <= 32 && !hasQuantity; col += 1) hasQuantity = parseDouble(readCellValue(getCell(sheet, sheetRow, col))) != 0d;
+                vendors.add(new SteamFluidizedAshVendorService.FileVendor(sheetRow, vendor[1], hasQuantity));
+            });
+            if (vendors.isEmpty()) continue;
+            Map<Integer, SteamFluidizedAshVendorService.FileVendor> assigned = SteamFluidizedAshVendorService.assign(kind, current, vendors);
+            for (int row = kind.firstRow; row <= kind.lastRow; row += 1) {
+                SteamFluidizedAshVendorService.FileVendor vendor = assigned.get(row);
+                rows.put(row, vendor == null ? -1 : vendor.sheetRow());
+                pendingAshVendors.put(row, vendor == null ? "" : vendor.name());
+            }
+        }
+        return rows;
     }
 
     /**
@@ -954,7 +999,8 @@ public class FluidizedSummaryWorkbookService {
         int imported = 0;
         String monthKey = monthKey(year, month);
         int monthDays = YearMonth.of(year, month).lengthOfMonth();
-        FluidizedDetailSheetIndex index = detailIndex(sheet);
+        FluidizedDetailSheetIndex index = FluidizedDetailSheetIndex.of(sheet,
+                sheetMetadataLoader.load(FluidizedDetailSheetIndex.METADATA_NAME), matchAshVendors(sheet, year, month));
         if (!index.usable()) return imported;
         detailSheetRead = true;
 

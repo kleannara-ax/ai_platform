@@ -25,7 +25,7 @@ import java.util.function.Function;
 public class SteamFluidizedDailyLogAdapter implements SteamTableAdapter {
 
     private static final List<String> KEY_FIELDS = List.of("usageDate");
-    private static final List<String> VALUE_FIELDS = List.of("workerAm", "workerPm", "workerNight", "apprLeader", "apprAssistant", "apprManager", "chemAmmoniumCarbonatePrev", "chemBoilerAgentPrev", "chemActivatedCarbonPrev", "chemCausticSodaPrev", "chemSlakedLimePrev", "chemSaltPrev", "chemDieselPrev", "chemSrfPrev", "chemSilicaSandPrev", "ashFlyOut", "ashBottomOut", "incombustibleDay", "incombustibleNight", "powerMainPrev", "powerMainToday", "powerAshSiloPrev", "powerAshSiloToday", "powerBagFilterPrev", "powerBagFilterToday", "powerScrubberPrev", "powerScrubberToday", "powerCarbonFeedPrev", "powerCarbonFeedToday", "powerLimeFeedPrev", "powerLimeFeedToday", "powerUreaFeedPrev", "powerUreaFeedToday", "powerFdPrev", "powerFdToday", "powerCarbonBagPrev", "powerCarbonBagToday", "powerLimeBagPrev", "powerLimeBagToday", "utilReuseWaterPrev", "utilRiverWaterPrev", "utilCondensatePrev", "utilBoilerFeedPrev", "utilWasteWaterPrev", "utilSoftWaterPrev", "moistAm1Time", "moistAm1Value", "moistAm2Time", "moistAm2Value", "moistAm3Time", "moistAm3Value", "moistAm4Time", "moistAm4Value", "moistAm5Time", "moistAm5Value", "moistPm1Time", "moistPm1Value", "moistPm2Time", "moistPm2Value", "moistPm3Time", "moistPm3Value", "moistPm4Time", "moistPm4Value", "moistPm5Time", "moistPm5Value", "moistNight1Time", "moistNight1Value", "moistNight2Time", "moistNight2Value", "moistNight3Time", "moistNight3Value", "moistNight4Time", "moistNight4Value", "moistNight5Time", "moistNight5Value");
+    private static final List<String> VALUE_FIELDS = List.of("workerAm", "workerPm", "workerNight", "apprLeader", "apprAssistant", "apprManager", "chemAmmoniumCarbonatePrev", "chemBoilerAgentPrev", "chemActivatedCarbonPrev", "chemCausticSodaPrev", "chemSlakedLimePrev", "chemSaltPrev", "chemDieselPrev", "chemSrfPrev", "chemSilicaSandPrev", "ashFlyOut", "ashBottomOut", "incombustibleDay", "incombustibleNight", "unweighedKg", "mixedFuelQty", "autoHopperQty", "powerMainPrev", "powerMainToday", "powerAshSiloPrev", "powerAshSiloToday", "powerBagFilterPrev", "powerBagFilterToday", "powerScrubberPrev", "powerScrubberToday", "powerCarbonFeedPrev", "powerCarbonFeedToday", "powerLimeFeedPrev", "powerLimeFeedToday", "powerUreaFeedPrev", "powerUreaFeedToday", "powerFdPrev", "powerFdToday", "powerCarbonBagPrev", "powerCarbonBagToday", "powerLimeBagPrev", "powerLimeBagToday", "utilReuseWaterPrev", "utilRiverWaterPrev", "utilCondensatePrev", "utilBoilerFeedPrev", "utilWasteWaterPrev", "utilSoftWaterPrev", "moistAm1Time", "moistAm1Value", "moistAm2Time", "moistAm2Value", "moistAm3Time", "moistAm3Value", "moistAm4Time", "moistAm4Value", "moistAm5Time", "moistAm5Value", "moistPm1Time", "moistPm1Value", "moistPm2Time", "moistPm2Value", "moistPm3Time", "moistPm3Value", "moistPm4Time", "moistPm4Value", "moistPm5Time", "moistPm5Value", "moistNight1Time", "moistNight1Value", "moistNight2Time", "moistNight2Value", "moistNight3Time", "moistNight3Value", "moistNight4Time", "moistNight4Value", "moistNight5Time", "moistNight5Value");
 
     private static final Map<String, Class<?>> TYPES = Map.ofEntries(
             Map.entry("usageDate", LocalDate.class),
@@ -48,6 +48,9 @@ public class SteamFluidizedDailyLogAdapter implements SteamTableAdapter {
             Map.entry("ashBottomOut", BigDecimal.class),
             Map.entry("incombustibleDay", BigDecimal.class),
             Map.entry("incombustibleNight", BigDecimal.class),
+            Map.entry("unweighedKg", BigDecimal.class),
+            Map.entry("mixedFuelQty", BigDecimal.class),
+            Map.entry("autoHopperQty", BigDecimal.class),
             Map.entry("powerMainPrev", BigDecimal.class),
             Map.entry("powerMainToday", BigDecimal.class),
             Map.entry("powerAshSiloPrev", BigDecimal.class),
@@ -127,6 +130,9 @@ public class SteamFluidizedDailyLogAdapter implements SteamTableAdapter {
             Map.entry("ashBottomOut", r -> r.getAshBottomOut()),
             Map.entry("incombustibleDay", r -> r.getIncombustibleDay()),
             Map.entry("incombustibleNight", r -> r.getIncombustibleNight()),
+            Map.entry("unweighedKg", r -> r.getUnweighedKg()),
+            Map.entry("mixedFuelQty", r -> r.getMixedFuelQty()),
+            Map.entry("autoHopperQty", r -> r.getAutoHopperQty()),
             Map.entry("powerMainPrev", r -> r.getPowerMainPrev()),
             Map.entry("powerMainToday", r -> r.getPowerMainToday()),
             Map.entry("powerAshSiloPrev", r -> r.getPowerAshSiloPrev()),
@@ -206,6 +212,9 @@ public class SteamFluidizedDailyLogAdapter implements SteamTableAdapter {
             Map.entry("ashBottomOut", (r, v) -> r.setAshBottomOut((BigDecimal) v)),
             Map.entry("incombustibleDay", (r, v) -> r.setIncombustibleDay((BigDecimal) v)),
             Map.entry("incombustibleNight", (r, v) -> r.setIncombustibleNight((BigDecimal) v)),
+            Map.entry("unweighedKg", (r, v) -> r.setUnweighedKg((BigDecimal) v)),
+            Map.entry("mixedFuelQty", (r, v) -> r.setMixedFuelQty((BigDecimal) v)),
+            Map.entry("autoHopperQty", (r, v) -> r.setAutoHopperQty((BigDecimal) v)),
             Map.entry("powerMainPrev", (r, v) -> r.setPowerMainPrev((BigDecimal) v)),
             Map.entry("powerMainToday", (r, v) -> r.setPowerMainToday((BigDecimal) v)),
             Map.entry("powerAshSiloPrev", (r, v) -> r.setPowerAshSiloPrev((BigDecimal) v)),

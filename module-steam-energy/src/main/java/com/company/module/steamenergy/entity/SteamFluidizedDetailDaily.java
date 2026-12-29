@@ -228,6 +228,10 @@ public class SteamFluidizedDetailDaily {
     @Column(name = "INSPECTION_FEE_QTY", precision = 18, scale = 6)
     private BigDecimal inspectionFeeQty;
 
+    /** 보일러(업체) 정비로 멈춘 날 — Y 면 운휴시간 고정비를 내지 않는다 */
+    @Column(name = "BOILER_STOP_YN", length = 1)
+    private String boilerStopYn;
+
     @Column(name = "CREATED_AT", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -263,7 +267,7 @@ public class SteamFluidizedDetailDaily {
     }
 
     /** 행 전체 값 갱신. null 은 빈 값으로 저장한다. */
-    public void update(BigDecimal runHours, BigDecimal steamProducedTon, BigDecimal sludgeBurnTon, BigDecimal srfBurnTon, BigDecimal steamUnitPrice, BigDecimal stopHourUnitPrice, BigDecimal ammoniumCarbonateInKg, BigDecimal ammoniumCarbonateUseKg, BigDecimal boilerChemInKg, BigDecimal boilerChemUseKg, BigDecimal activatedCarbonInKg, BigDecimal activatedCarbonUseKg, BigDecimal causticSodaInKg, BigDecimal causticSodaUseKg, BigDecimal slakedLimeInKg, BigDecimal slakedLimeUseKg, BigDecimal saltInKg, BigDecimal saltUseKg, BigDecimal dieselInL, BigDecimal dieselUseL, BigDecimal silicaSandInKg, BigDecimal silicaSandUseKg, BigDecimal activatedCarbonExtraInKg, BigDecimal emergencyDieselInL, BigDecimal srfInTon, BigDecimal flyAshGeneratedTon, BigDecimal flyAshOut01Ton, BigDecimal flyAshOut02Ton, BigDecimal flyAshOut03Ton, BigDecimal flyAshOut04Ton, BigDecimal flyAshOut05Ton, BigDecimal flyAshOut06Ton, BigDecimal flyAshOut07Ton, BigDecimal flyAshOut08Ton, BigDecimal bottomAshGeneratedTon, BigDecimal bottomAshOut01Ton, BigDecimal bottomAshOut02Ton, BigDecimal bottomAshOut03Ton, BigDecimal bottomAshOut04Ton, BigDecimal powerMainKwh, BigDecimal powerAshVentFilterKwh, BigDecimal powerBagFilterKwh, BigDecimal powerScrubberKwh, BigDecimal powerCarbonFeedKwh, BigDecimal powerLimeFeedKwh, BigDecimal powerUreaKwh, BigDecimal powerFdFanKwh, BigDecimal reuseWaterTon, BigDecimal riverbedWaterTon, BigDecimal condensateTon, BigDecimal boilerFeedWaterTon, BigDecimal wasteWaterTon, BigDecimal softWaterTon, BigDecimal sludgeOutsource01Ton, BigDecimal sludgeOutsource02Ton, BigDecimal sludgeOutsource03Ton, BigDecimal sludgeOutsource04Ton, BigDecimal sludgeOutsource05Ton, BigDecimal sludgeOutsource06Ton, BigDecimal sludgeOutsource07Ton, BigDecimal sludgeOutsource08Ton, BigDecimal sludgeOutsource09Ton, BigDecimal sludgeOutsource10Ton, BigDecimal sludgeOutsource11Ton, BigDecimal inspectionFeeQty, Long updatedBy) {
+    public void update(BigDecimal runHours, BigDecimal steamProducedTon, BigDecimal sludgeBurnTon, BigDecimal srfBurnTon, BigDecimal steamUnitPrice, BigDecimal stopHourUnitPrice, BigDecimal ammoniumCarbonateInKg, BigDecimal ammoniumCarbonateUseKg, BigDecimal boilerChemInKg, BigDecimal boilerChemUseKg, BigDecimal activatedCarbonInKg, BigDecimal activatedCarbonUseKg, BigDecimal causticSodaInKg, BigDecimal causticSodaUseKg, BigDecimal slakedLimeInKg, BigDecimal slakedLimeUseKg, BigDecimal saltInKg, BigDecimal saltUseKg, BigDecimal dieselInL, BigDecimal dieselUseL, BigDecimal silicaSandInKg, BigDecimal silicaSandUseKg, BigDecimal activatedCarbonExtraInKg, BigDecimal emergencyDieselInL, BigDecimal srfInTon, BigDecimal flyAshGeneratedTon, BigDecimal flyAshOut01Ton, BigDecimal flyAshOut02Ton, BigDecimal flyAshOut03Ton, BigDecimal flyAshOut04Ton, BigDecimal flyAshOut05Ton, BigDecimal flyAshOut06Ton, BigDecimal flyAshOut07Ton, BigDecimal flyAshOut08Ton, BigDecimal bottomAshGeneratedTon, BigDecimal bottomAshOut01Ton, BigDecimal bottomAshOut02Ton, BigDecimal bottomAshOut03Ton, BigDecimal bottomAshOut04Ton, BigDecimal powerMainKwh, BigDecimal powerAshVentFilterKwh, BigDecimal powerBagFilterKwh, BigDecimal powerScrubberKwh, BigDecimal powerCarbonFeedKwh, BigDecimal powerLimeFeedKwh, BigDecimal powerUreaKwh, BigDecimal powerFdFanKwh, BigDecimal reuseWaterTon, BigDecimal riverbedWaterTon, BigDecimal condensateTon, BigDecimal boilerFeedWaterTon, BigDecimal wasteWaterTon, BigDecimal softWaterTon, BigDecimal sludgeOutsource01Ton, BigDecimal sludgeOutsource02Ton, BigDecimal sludgeOutsource03Ton, BigDecimal sludgeOutsource04Ton, BigDecimal sludgeOutsource05Ton, BigDecimal sludgeOutsource06Ton, BigDecimal sludgeOutsource07Ton, BigDecimal sludgeOutsource08Ton, BigDecimal sludgeOutsource09Ton, BigDecimal sludgeOutsource10Ton, BigDecimal sludgeOutsource11Ton, BigDecimal inspectionFeeQty, String boilerStopYn, Long updatedBy) {
         this.runHours = runHours;
         this.steamProducedTon = steamProducedTon;
         this.sludgeBurnTon = sludgeBurnTon;
@@ -329,12 +333,19 @@ public class SteamFluidizedDetailDaily {
         this.sludgeOutsource10Ton = sludgeOutsource10Ton;
         this.sludgeOutsource11Ton = sludgeOutsource11Ton;
         this.inspectionFeeQty = inspectionFeeQty;
+        this.boilerStopYn = boilerStopYn;
+        this.updatedBy = updatedBy;
+    }
+
+    /** 보일러 정비 표시만 바꾼다. */
+    public void updateBoilerStop(boolean stopped, Long updatedBy) {
+        this.boilerStopYn = stopped ? "Y" : null;
         this.updatedBy = updatedBy;
     }
 
     /** 값만 비운다 — 엑셀 가져오기에서 파일에 없는 행. */
     public void clearValues(Long updatedBy) {
-        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
+        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
     }
 
     public void delete(Long deletedBy) {

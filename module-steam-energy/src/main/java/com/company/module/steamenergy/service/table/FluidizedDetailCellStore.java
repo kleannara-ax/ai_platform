@@ -95,6 +95,7 @@ public class FluidizedDetailCellStore {
                 add(out, monthKey, col + field.getKey(), text);
                 if (day == 1 && field.getKey() == FluidizedDetailFields.NOTE_ROW) firstDayNote = true;
             }
+            if ("Y".equals(row.get(FluidizedDetailFields.BOILER_STOP_FIELD))) add(out, monthKey, FluidizedDetailFields.BOILER_STOP_KEY + day, "Y");
         }
         for (Map<String, Object> row : monthRows) {
             FluidizedDetailFields.PRICE_ROWS.forEach((r, field) -> add(out, monthKey, "AJ" + r, CellValues.text(row.get(field))));
@@ -115,11 +116,17 @@ public class FluidizedDetailCellStore {
 
     /**
      * 그 달의 일별 · 월별 입력을 주어진 셀로 바꾼다 (파일이 그 달의 기준 — 목록에 없는 칸은 비운다).
-     * 사용자가 추가한 행은 건드리지 않는다. 저장한 칸 수를 돌려준다.
+     * 사용자가 추가한 행과 보일러 정비 표시(엑셀에 없는 값)는 그대로 둔다. 저장한 칸 수를 돌려준다.
      */
     @Transactional
     public int replaceMonth(int year, int month, Map<String, String> cells) {
         Parsed parsed = parseCells(year, month, cells, Map.of(), Map.of());
+        for (Map<String, Object> row : daily.load(year, month)) {
+            if (!"Y".equals(row.get(FluidizedDetailFields.BOILER_STOP_FIELD))) continue;
+            LocalDate date = (LocalDate) row.get("usageDate");
+            parsed.days.computeIfAbsent(date.getDayOfMonth(), key -> new LinkedHashMap<>(Map.of("usageDate", date)))
+                    .put(FluidizedDetailFields.BOILER_STOP_FIELD, "Y");
+        }
         daily.saveBulk(year, month, new ArrayList<>(parsed.days.values()), true);
         monthly.saveBulk(year, month, parsed.monthRow.size() > 2 ? List.of(parsed.monthRow) : List.of(), true);
         return parsed.saved;

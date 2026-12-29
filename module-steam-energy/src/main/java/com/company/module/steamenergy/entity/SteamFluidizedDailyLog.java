@@ -90,6 +90,15 @@ public class SteamFluidizedDailyLog {
     @Column(name = "INCOMBUSTIBLE_NIGHT", precision = 18, scale = 6)
     private BigDecimal incombustibleNight;
 
+    @Column(name = "UNWEIGHED_KG", precision = 18, scale = 6)
+    private BigDecimal unweighedKg;
+
+    @Column(name = "MIXED_FUEL_QTY", precision = 18, scale = 6)
+    private BigDecimal mixedFuelQty;
+
+    @Column(name = "AUTO_HOPPER_QTY", precision = 18, scale = 6)
+    private BigDecimal autoHopperQty;
+
     @Column(name = "POWER_MAIN_PREV", precision = 18, scale = 6)
     private BigDecimal powerMainPrev;
 
@@ -293,7 +302,7 @@ public class SteamFluidizedDailyLog {
     }
 
     /** 행 전체 값 갱신. null 은 빈 값으로 저장한다. */
-    public void update(String workerAm, String workerPm, String workerNight, String apprLeader, String apprAssistant, String apprManager, BigDecimal chemAmmoniumCarbonatePrev, BigDecimal chemBoilerAgentPrev, BigDecimal chemActivatedCarbonPrev, BigDecimal chemCausticSodaPrev, BigDecimal chemSlakedLimePrev, BigDecimal chemSaltPrev, BigDecimal chemDieselPrev, BigDecimal chemSrfPrev, BigDecimal chemSilicaSandPrev, BigDecimal ashFlyOut, BigDecimal ashBottomOut, BigDecimal incombustibleDay, BigDecimal incombustibleNight, BigDecimal powerMainPrev, BigDecimal powerMainToday, BigDecimal powerAshSiloPrev, BigDecimal powerAshSiloToday, BigDecimal powerBagFilterPrev, BigDecimal powerBagFilterToday, BigDecimal powerScrubberPrev, BigDecimal powerScrubberToday, BigDecimal powerCarbonFeedPrev, BigDecimal powerCarbonFeedToday, BigDecimal powerLimeFeedPrev, BigDecimal powerLimeFeedToday, BigDecimal powerUreaFeedPrev, BigDecimal powerUreaFeedToday, BigDecimal powerFdPrev, BigDecimal powerFdToday, BigDecimal powerCarbonBagPrev, BigDecimal powerCarbonBagToday, BigDecimal powerLimeBagPrev, BigDecimal powerLimeBagToday, BigDecimal utilReuseWaterPrev, BigDecimal utilRiverWaterPrev, BigDecimal utilCondensatePrev, BigDecimal utilBoilerFeedPrev, BigDecimal utilWasteWaterPrev, BigDecimal utilSoftWaterPrev, String moistAm1Time, BigDecimal moistAm1Value, String moistAm2Time, BigDecimal moistAm2Value, String moistAm3Time, BigDecimal moistAm3Value, String moistAm4Time, BigDecimal moistAm4Value, String moistAm5Time, BigDecimal moistAm5Value, String moistPm1Time, BigDecimal moistPm1Value, String moistPm2Time, BigDecimal moistPm2Value, String moistPm3Time, BigDecimal moistPm3Value, String moistPm4Time, BigDecimal moistPm4Value, String moistPm5Time, BigDecimal moistPm5Value, String moistNight1Time, BigDecimal moistNight1Value, String moistNight2Time, BigDecimal moistNight2Value, String moistNight3Time, BigDecimal moistNight3Value, String moistNight4Time, BigDecimal moistNight4Value, String moistNight5Time, BigDecimal moistNight5Value, Long updatedBy) {
+    public void update(String workerAm, String workerPm, String workerNight, String apprLeader, String apprAssistant, String apprManager, BigDecimal chemAmmoniumCarbonatePrev, BigDecimal chemBoilerAgentPrev, BigDecimal chemActivatedCarbonPrev, BigDecimal chemCausticSodaPrev, BigDecimal chemSlakedLimePrev, BigDecimal chemSaltPrev, BigDecimal chemDieselPrev, BigDecimal chemSrfPrev, BigDecimal chemSilicaSandPrev, BigDecimal ashFlyOut, BigDecimal ashBottomOut, BigDecimal incombustibleDay, BigDecimal incombustibleNight, BigDecimal unweighedKg, BigDecimal mixedFuelQty, BigDecimal autoHopperQty, BigDecimal powerMainPrev, BigDecimal powerMainToday, BigDecimal powerAshSiloPrev, BigDecimal powerAshSiloToday, BigDecimal powerBagFilterPrev, BigDecimal powerBagFilterToday, BigDecimal powerScrubberPrev, BigDecimal powerScrubberToday, BigDecimal powerCarbonFeedPrev, BigDecimal powerCarbonFeedToday, BigDecimal powerLimeFeedPrev, BigDecimal powerLimeFeedToday, BigDecimal powerUreaFeedPrev, BigDecimal powerUreaFeedToday, BigDecimal powerFdPrev, BigDecimal powerFdToday, BigDecimal powerCarbonBagPrev, BigDecimal powerCarbonBagToday, BigDecimal powerLimeBagPrev, BigDecimal powerLimeBagToday, BigDecimal utilReuseWaterPrev, BigDecimal utilRiverWaterPrev, BigDecimal utilCondensatePrev, BigDecimal utilBoilerFeedPrev, BigDecimal utilWasteWaterPrev, BigDecimal utilSoftWaterPrev, String moistAm1Time, BigDecimal moistAm1Value, String moistAm2Time, BigDecimal moistAm2Value, String moistAm3Time, BigDecimal moistAm3Value, String moistAm4Time, BigDecimal moistAm4Value, String moistAm5Time, BigDecimal moistAm5Value, String moistPm1Time, BigDecimal moistPm1Value, String moistPm2Time, BigDecimal moistPm2Value, String moistPm3Time, BigDecimal moistPm3Value, String moistPm4Time, BigDecimal moistPm4Value, String moistPm5Time, BigDecimal moistPm5Value, String moistNight1Time, BigDecimal moistNight1Value, String moistNight2Time, BigDecimal moistNight2Value, String moistNight3Time, BigDecimal moistNight3Value, String moistNight4Time, BigDecimal moistNight4Value, String moistNight5Time, BigDecimal moistNight5Value, Long updatedBy) {
         this.workerAm = workerAm;
         this.workerPm = workerPm;
         this.workerNight = workerNight;
@@ -313,6 +322,9 @@ public class SteamFluidizedDailyLog {
         this.ashBottomOut = ashBottomOut;
         this.incombustibleDay = incombustibleDay;
         this.incombustibleNight = incombustibleNight;
+        this.unweighedKg = unweighedKg;
+        this.mixedFuelQty = mixedFuelQty;
+        this.autoHopperQty = autoHopperQty;
         this.powerMainPrev = powerMainPrev;
         this.powerMainToday = powerMainToday;
         this.powerAshSiloPrev = powerAshSiloPrev;
@@ -374,7 +386,7 @@ public class SteamFluidizedDailyLog {
 
     /** 값만 비운다 — 엑셀 가져오기에서 파일에 없는 행. */
     public void clearValues(Long updatedBy) {
-        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
+        update(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, updatedBy);
     }
 
     public void delete(Long deletedBy) {

@@ -212,6 +212,24 @@ public final class FluidizedDailyLogCellMap {
     /** 시트 날짜(검증용) */
     public static final String DATE_REF = "H3";
 
+    // ── 요약(그외) 시트 — 직접 입력 항목 3개 ───────────────────────
+    public static final String ETC_SHEET = "요약(그외)";
+    public static final int ETC_FIRST_DAY_COL = 3;   // C = 1일
+    public static final int ETC_LABEL_COL = 2;       // B
+    /** 항목 이름(B열)으로 줄을 찾는다. target = 운전일지 항목 번호 */
+    public record EtcRow(String label, int target) {}
+    public static final List<EtcRow> ETC_ROWS = List.of(
+            new EtcRow("미계근", 15), new EtcRow("혼합연료", 16), new EtcRow("자동호퍼", 17));
+
+    /** 줄 이름 → 1-based 행 번호. 못 찾으면 -1 */
+    public static int findEtcRow(java.util.function.IntFunction<String> labelAt, String label) {
+        for (int row = 1; row <= 60; row += 1) {
+            String text = labelAt.apply(row);
+            if (text != null && text.replace(" ", "").equals(label)) return row;
+        }
+        return -1;
+    }
+
     // ── 함수율 시트 ────────────────────────────────────────────────
     /** 첫 데이터 행(1-based). 하루가 오전/오후/야간 3행을 차지한다. */
     public static final int MOISTURE_FIRST_ROW = 3;

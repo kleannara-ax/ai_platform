@@ -127,6 +127,9 @@ public class FluidizedDailyLogImportService {
                         + String.join(" / ", layoutMismatch));
             }
 
+            Sheet etc = workbook.getSheet(FluidizedDailyLogCellMap.ETC_SHEET);
+            if (etc != null) cellCount += importEtcSheet(etc, evaluator, monthKey, year, month, monthDays, warnings);
+
             Sheet moisture = workbook.getSheet(MOISTURE_SHEET);
             if (moisture == null) {
                 warnings.add("'" + MOISTURE_SHEET + "' 시트가 없어 함수율은 건너뛰었습니다.");
@@ -221,6 +224,23 @@ public class FluidizedDailyLogImportService {
     /** 헤더 색인용 — 라벨 글자를 읽는다. */
     private String textAt(Sheet sheet, int rowNumber, int colNumber, FormulaEvaluator evaluator) {
         return readText(cellAt(sheet, rowNumber, colNumber), evaluator);
+    }
+
+    // ── 요약(그외) 시트 — 미계근 · 혼합연료 · 자동호퍼 ──────────────
+    private int importEtcSheet(Sheet sheet, FormulaEvaluator evaluator, String monthKey, int year, int month, int monthDays, List<String> warnings) {
+        int written = 0;
+        for (FluidizedDailyLogCellMap.EtcRow item : FluidizedDailyLogCellMap.ETC_ROWS) {
+            int row = FluidizedDailyLogCellMap.findEtcRow(r -> textAt(sheet, r, FluidizedDailyLogCellMap.ETC_LABEL_COL, evaluator), item.label());
+            if (row < 0) {
+                warnings.add("'" + FluidizedDailyLogCellMap.ETC_SHEET + "' 시트에서 '" + item.label() + "' 줄을 찾지 못했습니다.");
+                continue;
+            }
+            for (int day = 1; day <= monthDays; day += 1) {
+                Double value = readNumber(cellAt(sheet, row, FluidizedDailyLogCellMap.ETC_FIRST_DAY_COL + day - 1), evaluator);
+                if (value != null) written += store(monthKey, year, month, day, Store.LOG, item.target(), format(round(value)));
+            }
+        }
+        return written;
     }
 
     // ── 함수율 시트 ─────────────────────────────────────────────────

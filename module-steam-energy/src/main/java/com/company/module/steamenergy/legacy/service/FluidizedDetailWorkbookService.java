@@ -2,6 +2,8 @@ package com.company.module.steamenergy.legacy.service;
 
 import com.company.module.steamenergy.service.table.FluidizedCellStore;
 import com.company.module.steamenergy.service.table.FluidizedDetailCellStore;
+import com.company.module.steamenergy.service.table.FluidizedDetailFields;
+import com.company.module.steamenergy.service.SteamFluidizedAshVendorService;
 import com.company.module.steamenergy.service.SteamFuelDailyUsageService;
 import com.company.module.steamenergy.legacy.service.sheet.SheetData;
 import org.springframework.stereotype.Service;
@@ -68,8 +70,12 @@ public class FluidizedDetailWorkbookService {
     /** SRF 입고내역 등 규격 표로 옮긴 유동상 표 */
     private final FluidizedCellStore fluidizedStore;
 
+    /** 소각재 반출 업체 이름 (달마다 다를 수 있다) */
+    private final SteamFluidizedAshVendorService ashVendorService;
+
     public FluidizedDetailWorkbookService(FluidizedDetailCellStore detailStore, SteamFuelDailyUsageService fuelDailyUsageService,
-                                          FluidizedCellStore fluidizedStore) {
+                                          FluidizedCellStore fluidizedStore, SteamFluidizedAshVendorService ashVendorService) {
+        this.ashVendorService = ashVendorService;
         this.fluidizedStore = fluidizedStore;
         this.detailStore = detailStore;
         this.fuelDailyUsageService = fuelDailyUsageService;
@@ -103,14 +109,19 @@ public class FluidizedDetailWorkbookService {
         clearLinkedFlowInputs(sheet);
         applyStoredInputs(sheet, rows);
         applyLinkedFlowInputs(sheet, monthKey);
-        applyOperationCalculations(sheet, monthKey);
+        applyOperationCalculations(sheet, monthKey, boilerStopDays(rows));
         applySrfUsageFromBurnRow(sheet, monthKey);
         applyInventoryCarryOver(sheet, monthKey);
         applySrfIncome(sheet, rows);
         applyOperationTotals(sheet, monthKey, rows);
 
+        Map<Integer, String> ashVendors = ashVendorService.namesOf(YearMonth.parse(monthKey));
+        ashVendors.forEach((row, name) -> sheet.set("B" + row, SteamFluidizedAshVendorService.itemLabel(row, name)));
+        Map<String, Object> main = new LinkedHashMap<>(extractSection(sheet, mainRange));
+        main.put("ashVendors", ashVendors);
+
         return Map.of(
-                "main", extractSection(sheet, mainRange),
+                "main", main,
                 "summary", includeSummary ? extractSection(sheet, SUMMARY_RANGE) : emptySection(EMPTY_RANGE)
         );
     }
@@ -119,7 +130,7 @@ public class FluidizedDetailWorkbookService {
         if (viewKey == null) return MAIN_RANGE;
         return switch (viewKey) {
             case "operation" -> "A3:AK17";
-            case "consumables" -> "A3:AK44";
+            case "consumables" -> "A3:AK45";
             case "srf" -> "A3:AK64";
             case "power-water" -> "A3:AK80";
             case "other" -> "A3:AK96";
@@ -259,7 +270,18 @@ public class FluidizedDetailWorkbookService {
         return endingByRow;
     }
 
-    private void applyOperationCalculations(SheetData sheet, String monthKey) {
+    /** 보일러 정비로 멈춘 날 — 그 날의 운휴시간에는 고정비를 내지 않는다 */
+    private static java.util.Set<Integer> boilerStopDays(List<Map<String, Object>> rows) {
+        java.util.Set<Integer> days = new java.util.HashSet<>();
+        for (Map<String, Object> row : rows) {
+            String key = String.valueOf(row.get("row_key"));
+            if (!MAIN_TABLE.equals(String.valueOf(row.get("table_name"))) || !key.startsWith(FluidizedDetailFields.BOILER_STOP_KEY)) continue;
+            days.add(Integer.parseInt(key.substring(FluidizedDetailFields.BOILER_STOP_KEY.length())));
+        }
+        return days;
+    }
+
+    private void applyOperationCalculations(SheetData sheet, String monthKey, java.util.Set<Integer> boilerStopDays) {
         int daysInMonth = daysInMonth(monthKey);
         for (int day = 1; day <= daysInMonth; day += 1) {
             String colLabel = columnLabel(day + 2);
@@ -274,7 +296,7 @@ public class FluidizedDetailWorkbookService {
             Double stopHours = sheet.evaluateNumeric(colLabel + "5");
             Double fixedUnit = sheet.evaluateNumeric(colLabel + "13");
             setNumericOrBlank(sheet, colLabel + "12", steamQty == null ? null : steamQty * valueOrZero(steamUnit));
-            setNumericOrBlank(sheet, colLabel + "14", stopHours == null ? null : stopHours * valueOrZero(fixedUnit));
+            setNumericOrBlank(sheet, colLabel + "14", stopHours == null ? null : boilerStopDays.contains(day) ? 0d : stopHours * valueOrZero(fixedUnit));
         }
         for (int day = daysInMonth + 1; day <= 31; day += 1) {
             String colLabel = columnLabel(day + 2);

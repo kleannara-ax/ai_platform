@@ -276,6 +276,7 @@ DELETE FROM steam_price
 | `steam_fluidized_contract_daily` | 유동상 소각로 도급비용 — 유동상 운영내역 › 운영실적 › 소각로 도급비용 (unit-fluidized-summary.html) (4개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_fluidized_srf_inbound_daily` | 유동상 SRF 입고내역 — 유동상 운영내역 › SRF(비성형) 입고내역 (unit-fluidized-srf-inbound.html) (10개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_fluidized_srf_rate` | 유동상 SRF 처리단가 — 유동상 운영내역 › SRF(비성형) 입고내역 › 처리단가 (unit-fluidized-srf-inbound.html) (10개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO)` |
+| `steam_fluidized_ash_vendor` | 유동상 소각재 반출 업체 — 유동상 운영내역 › 세부 운영내역 › SRF 소각재 (unit-fluidized-detail.html) (업체가 바뀐 달만 저장, 2026-12-29 신설) | `(YEAR_NO, MONTH_NO, SHEET_ROW_NO)` |
 | `steam_incident` | 사고·정비 이력 — 유동상 운영내역 › 사고이력 · SRF Boiler invoice › 사고이력 · 폐합성수지 소각로 › 사고이력 (unit-fluidized-accident.html, srf-boiler-invoice-accident.html, incinerator-accident.html) (9개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, RECORD_KEY)` |
 | `steam_fluidized_improvement_payment` | 유동상 설비개선 월별 비용 — 유동상 운영내역 › 설비개선 › 월별개선 (unit-fluidized-improvement.html) (6개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, RECORD_KEY)` |
 | `steam_fluidized_improvement_item` | 유동상 설비개선 항목 — 유동상 운영내역 › 설비개선 › 항목개선 (unit-fluidized-improvement.html) (8개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, RECORD_KEY)` |
@@ -283,7 +284,7 @@ DELETE FROM steam_price
 | `steam_fluidized_detail_daily` | 유동상 세부 운영내역 (일별) — 유동상 운영내역 › 세부 운영내역 · 유동상 운전일지 (unit-fluidized-detail.html, fluidized-daily-log.html) (65개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_fluidized_detail_month` | 유동상 세부 운영내역 (월별 단가·비용) — 유동상 운영내역 › 세부 운영내역 (unit-fluidized-detail.html) (50개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO)` |
 | `steam_fluidized_detail_custom_row` | 유동상 세부 운영내역 (추가 행) — 유동상 운영내역 › 세부 운영내역 — 사용자가 추가한 행 (unit-fluidized-detail.html) (33개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO, SECTION, ROW_KEY)` |
-| `steam_fluidized_daily_log` | 유동상 운전일지 — 유동상 운영내역 › 운전일지 (fluidized-daily-log.html) (75개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
+| `steam_fluidized_daily_log` | 유동상 운전일지 — 유동상 운영내역 › 운전일지 (fluidized-daily-log.html) (78개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_move_plan_month` | 이동계획 월 기준값 — 스팀에너지관리 › 운영 최적화 (energy-move-plan.html) (11개 값 컬럼, 2026-11 신규) | `(YEAR_NO, MONTH_NO)` |
 | `steam_move_plan_machine` | 이동계획 호기별 생산계획 — 생산량 · 가동시간 · 스팀 원단위 · 버너 LNG 원단위 직접 입력 (5개 값 컬럼, 2026-11 신규) | `(YEAR_NO, MONTH_NO, MACHINE_CODE)` |
 | `steam_move_plan_boiler` | 이동계획 보일러별 기준값 — 배분 여부 · 하루 최대 · 최소 운용량 · 단가 (5개 값 컬럼, 2026-11 신규) | `(YEAR_NO, MONTH_NO, BOILER_CODE)` |
@@ -1517,6 +1518,7 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | `SLUDGE_OUTSOURCE_10_TON` | DECIMAL(18,6) | `sludgeOutsource10Ton` | 슬러지위탁 10번 칸 (원진영농) — 서식 90행 |
 | `SLUDGE_OUTSOURCE_11_TON` | DECIMAL(18,6) | `sludgeOutsource11Ton` | 슬러지위탁 11번 칸 (산우리) — 서식 91행 |
 | `INSPECTION_FEE_QTY` | DECIMAL(18,6) | `inspectionFeeQty` | 측정검사비 — 서식 92행 |
+| `BOILER_STOP_YN` | CHAR(1) | `boilerStopYn` | 보일러 정비로 멈춘 날(Y) — 운휴시간 고정비를 내지 않는다 (2026-12-29) |
 
 **`steam_fluidized_detail_month`** — 유동상 세부 운영내역 (월별 단가·비용) · 키 `(YEAR_NO, MONTH_NO)` · 옛 저장소: `fluidized_detail_main` 의 `AK15` · `AK16` · `AJ{행}` (AJ6→`steamProducedUnitPrice`, AJ18→`ammoniumCarbonateUnitPrice`, AJ21→`boilerChemInUnitPrice`, AJ22→`boilerChemUseUnitPrice`, AJ24→`activatedCarbonInUnitPrice`, AJ25→`activatedCarbonUseUnitPrice`, AJ27→`causticSodaInUnitPrice`, AJ28→`causticSodaUseUnitPrice`, AJ30→`slakedLimeUnitPrice`, AJ33→`saltUnitPrice`, AJ36→`dieselUnitPrice`, AJ40→`silicaSandUseUnitPrice`, AJ46→`srfUnitPrice`, AJ49→`flyAshGeneratedUnitPrice`, AJ50→`flyAshOut01UnitPrice`, AJ51→`flyAshOut02UnitPrice`, AJ52→`flyAshOut03UnitPrice`, AJ53→`flyAshOut04UnitPrice`, AJ54→`flyAshOut05UnitPrice`, AJ55→`flyAshOut06UnitPrice`, AJ56→`flyAshOut07UnitPrice`, AJ57→`flyAshOut08UnitPrice`, AJ58→`bottomAshGeneratedUnitPrice`, AJ59→`bottomAshOut01UnitPrice`, AJ60→`bottomAshOut02UnitPrice`, AJ61→`bottomAshOut03UnitPrice`, AJ62→`bottomAshOut04UnitPrice`, AJ65→`powerUnitPrice`, AJ71→`powerUreaUnitPrice`, AJ72→`powerFdFanUnitPrice`, AJ74→`reuseWaterUnitPrice`, AJ76→`condensateUnitPrice`, AJ77→`boilerFeedWaterUnitPrice`, AJ78→`wasteWaterUnitPrice`, AJ79→`softWaterUnitPrice`, AJ81→`sludgeOutsource01UnitPrice`, AJ82→`sludgeOutsource02UnitPrice`, AJ83→`sludgeOutsource03UnitPrice`, AJ84→`sludgeOutsource04UnitPrice`, AJ85→`sludgeOutsource05UnitPrice`, AJ86→`sludgeOutsource06UnitPrice`, AJ87→`sludgeOutsource07UnitPrice`, AJ88→`sludgeOutsource08UnitPrice`, AJ89→`sludgeOutsource09UnitPrice`, AJ90→`sludgeOutsource10UnitPrice`, AJ91→`sludgeOutsource11UnitPrice`, AJ92→`inspectionFeeUnitPrice`) · `C40` 의 글자
 
@@ -1682,6 +1684,9 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | `ASH_BOTTOM_OUT` | DECIMAL(18,6) | `ashBottomOut` | 소각재 바닥재 반출량(TON) |
 | `INCOMBUSTIBLE_DAY` | DECIMAL(18,6) | `incombustibleDay` | 불연물 주간(대) |
 | `INCOMBUSTIBLE_NIGHT` | DECIMAL(18,6) | `incombustibleNight` | 불연물 야간(대) |
+| `UNWEIGHED_KG` | DECIMAL(18,6) | `unweighedKg` | 소각량 미계근(KG) — 요약(그외) 직접 입력, 항목 번호 15 (2026-12-29) |
+| `MIXED_FUEL_QTY` | DECIMAL(18,6) | `mixedFuelQty` | 소각량 혼합연료 — 요약(그외) 직접 입력, 항목 번호 16 (2026-12-29) |
+| `AUTO_HOPPER_QTY` | DECIMAL(18,6) | `autoHopperQty` | 소각량 자동호퍼 — 요약(그외) 직접 입력, 항목 번호 17 (2026-12-29) |
 | `POWER_MAIN_PREV` | DECIMAL(18,6) | `powerMainPrev` | 전력 MAIN 전일 지침 — 비어 있으면 전날 금일 지침을 이어 쓴다 |
 | `POWER_MAIN_TODAY` | DECIMAL(18,6) | `powerMainToday` | 전력 MAIN 금일 지침 |
 | `POWER_ASH_SILO_PREV` | DECIMAL(18,6) | `powerAshSiloPrev` | 전력 ASH 저장조 전일 지침 — 비어 있으면 전날 금일 지침을 이어 쓴다 |
@@ -2025,7 +2030,7 @@ DROP TABLE IF EXISTS steam_equipment;
 | 31 | 등록/수정 메뉴마다 대응 업무 테이블 존재 | 통과 |  |
 | 32 | 금지 식별자 없음 (table_name, column_name, attr_value, data_json, field1, tb_table) | 통과 | DDL · Entity · API 에 없다. 엑셀 서비스와 화면 저장소가 메모리에서 주고받는 옛 셀 모양 맵의 키 `table_name` 은 남아 있다 (저장되지 않는다) |
 
-**CREATE TABLE 목록** (`01_schema.sql`, 업무 테이블 49개 — 컬럼 수는 PK · 감사 컬럼 포함)
+**CREATE TABLE 목록** (`01_schema.sql`, 업무 테이블 50개 — 컬럼 수는 PK · 감사 컬럼 포함)
 
 | 테이블 | 컬럼 수 | COMMENT |
 |---|---|---|
@@ -2066,14 +2071,15 @@ DROP TABLE IF EXISTS steam_equipment;
 | `steam_fluidized_contract_daily` | 13 | [module-steam-energy] 유동상 소각로 도급비용 (일자별) |
 | `steam_fluidized_srf_inbound_daily` | 19 | [module-steam-energy] 유동상 SRF(비성형) 입고량 — 업체 칸 10개 (일자별) |
 | `steam_fluidized_srf_rate` | 20 | [module-steam-energy] 유동상 SRF(비성형) 처리단가 — 업체 칸 10개 (연/월별) |
+| `steam_fluidized_ash_vendor` | 12 | [module-steam-energy] 유동상 소각재 반출 업체 — 업체가 바뀐 달의 칸별 이름 |
 | `steam_incident` | 19 | [module-steam-energy] 사고·정비 이력 — 유동상 · SRF 보일러 · 폐합성수지 소각로 (연도 · 기록별, 한 건 한 행) |
 | `steam_fluidized_improvement_payment` | 16 | [module-steam-energy] 유동상 설비개선 비용현황 — 월별 지급·사용 내역 (연도 · 기록별, 한 건 한 행) |
 | `steam_fluidized_improvement_item` | 18 | [module-steam-energy] 유동상 설비개선 리스트 — 항목별 계획·실비용·완료여부 (연도 · 기록별, 한 건 한 행) |
 | `steam_waste_incin_daily_log` | 96 | [module-steam-energy] 폐합성소각로 운전일지 — 소각량·스팀·급수·전력·폐기물·약품·TMS·외부반입·폐기물발생 (일자별) |
-| `steam_fluidized_detail_daily` | 74 | [module-steam-energy] 유동상 세부 운영내역 — 일별 입력 (가동·스팀·소각량·단가·약품·소각재·전력·용수·슬러지위탁) |
+| `steam_fluidized_detail_daily` | 75 | [module-steam-energy] 유동상 세부 운영내역 — 일별 입력 (가동·스팀·소각량·단가·약품·소각재·전력·용수·슬러지위탁) |
 | `steam_fluidized_detail_month` | 60 | [module-steam-energy] 유동상 세부 운영내역 — 월별 입력 (항목 단가 · 설비개선비용 · 추가비용) |
 | `steam_fluidized_detail_custom_row` | 45 | [module-steam-energy] 유동상 세부 운영내역 — 사용자가 추가한 행 (월 · 구역 · 행별, 일자 값 31칸) |
-| `steam_fluidized_daily_log` | 84 | [module-steam-energy] 유동상 운전일지 — 근무자·약품 전일 재고·소각재·전력 지침·유틸리티 전일 사용량·함수율 (일자별) |
+| `steam_fluidized_daily_log` | 87 | [module-steam-energy] 유동상 운전일지 — 근무자·약품 전일 재고·소각재·전력 지침·유틸리티 전일 사용량·함수율 (일자별) |
 | `steam_move_plan_month` | 21 | [module-steam-energy] 이동계획 월 기준값 |
 | `steam_move_plan_machine` | 16 | [module-steam-energy] 이동계획 호기별 생산계획 |
 | `steam_move_plan_boiler` | 16 | [module-steam-energy] 이동계획 보일러별 기준값 |

@@ -90,6 +90,7 @@
         out.push({ rowKey: col + r, value: value });
         if (day === 1 && Number(r) === NOTE_ROW) firstDayNote = true;
       });
+      if (row.boilerStopYn === "Y") out.push({ rowKey: "boilerStop|" + day, value: "Y" });   // 보일러 정비로 멈춘 날 (고정비 없음)
     });
     got[1].forEach(function (row) {
       if (row.monthNo !== p.month) return;

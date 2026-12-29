@@ -25,7 +25,7 @@ import java.util.function.Function;
 public class SteamFluidizedDetailDailyAdapter implements SteamTableAdapter {
 
     private static final List<String> KEY_FIELDS = List.of("usageDate");
-    private static final List<String> VALUE_FIELDS = List.of("runHours", "steamProducedTon", "sludgeBurnTon", "srfBurnTon", "steamUnitPrice", "stopHourUnitPrice", "ammoniumCarbonateInKg", "ammoniumCarbonateUseKg", "boilerChemInKg", "boilerChemUseKg", "activatedCarbonInKg", "activatedCarbonUseKg", "causticSodaInKg", "causticSodaUseKg", "slakedLimeInKg", "slakedLimeUseKg", "saltInKg", "saltUseKg", "dieselInL", "dieselUseL", "silicaSandInKg", "silicaSandUseKg", "activatedCarbonExtraInKg", "emergencyDieselInL", "srfInTon", "flyAshGeneratedTon", "flyAshOut01Ton", "flyAshOut02Ton", "flyAshOut03Ton", "flyAshOut04Ton", "flyAshOut05Ton", "flyAshOut06Ton", "flyAshOut07Ton", "flyAshOut08Ton", "bottomAshGeneratedTon", "bottomAshOut01Ton", "bottomAshOut02Ton", "bottomAshOut03Ton", "bottomAshOut04Ton", "powerMainKwh", "powerAshVentFilterKwh", "powerBagFilterKwh", "powerScrubberKwh", "powerCarbonFeedKwh", "powerLimeFeedKwh", "powerUreaKwh", "powerFdFanKwh", "reuseWaterTon", "riverbedWaterTon", "condensateTon", "boilerFeedWaterTon", "wasteWaterTon", "softWaterTon", "sludgeOutsource01Ton", "sludgeOutsource02Ton", "sludgeOutsource03Ton", "sludgeOutsource04Ton", "sludgeOutsource05Ton", "sludgeOutsource06Ton", "sludgeOutsource07Ton", "sludgeOutsource08Ton", "sludgeOutsource09Ton", "sludgeOutsource10Ton", "sludgeOutsource11Ton", "inspectionFeeQty");
+    private static final List<String> VALUE_FIELDS = List.of("runHours", "steamProducedTon", "sludgeBurnTon", "srfBurnTon", "steamUnitPrice", "stopHourUnitPrice", "ammoniumCarbonateInKg", "ammoniumCarbonateUseKg", "boilerChemInKg", "boilerChemUseKg", "activatedCarbonInKg", "activatedCarbonUseKg", "causticSodaInKg", "causticSodaUseKg", "slakedLimeInKg", "slakedLimeUseKg", "saltInKg", "saltUseKg", "dieselInL", "dieselUseL", "silicaSandInKg", "silicaSandUseKg", "activatedCarbonExtraInKg", "emergencyDieselInL", "srfInTon", "flyAshGeneratedTon", "flyAshOut01Ton", "flyAshOut02Ton", "flyAshOut03Ton", "flyAshOut04Ton", "flyAshOut05Ton", "flyAshOut06Ton", "flyAshOut07Ton", "flyAshOut08Ton", "bottomAshGeneratedTon", "bottomAshOut01Ton", "bottomAshOut02Ton", "bottomAshOut03Ton", "bottomAshOut04Ton", "powerMainKwh", "powerAshVentFilterKwh", "powerBagFilterKwh", "powerScrubberKwh", "powerCarbonFeedKwh", "powerLimeFeedKwh", "powerUreaKwh", "powerFdFanKwh", "reuseWaterTon", "riverbedWaterTon", "condensateTon", "boilerFeedWaterTon", "wasteWaterTon", "softWaterTon", "sludgeOutsource01Ton", "sludgeOutsource02Ton", "sludgeOutsource03Ton", "sludgeOutsource04Ton", "sludgeOutsource05Ton", "sludgeOutsource06Ton", "sludgeOutsource07Ton", "sludgeOutsource08Ton", "sludgeOutsource09Ton", "sludgeOutsource10Ton", "sludgeOutsource11Ton", "inspectionFeeQty", "boilerStopYn");
 
     private static final Map<String, Class<?>> TYPES = Map.ofEntries(
             Map.entry("usageDate", LocalDate.class),
@@ -93,7 +93,8 @@ public class SteamFluidizedDetailDailyAdapter implements SteamTableAdapter {
             Map.entry("sludgeOutsource09Ton", BigDecimal.class),
             Map.entry("sludgeOutsource10Ton", BigDecimal.class),
             Map.entry("sludgeOutsource11Ton", BigDecimal.class),
-            Map.entry("inspectionFeeQty", BigDecimal.class)
+            Map.entry("inspectionFeeQty", BigDecimal.class),
+            Map.entry("boilerStopYn", String.class)
     );
 
     private static final Map<String, Function<SteamFluidizedDetailDailyResponse, Object>> GETTERS = Map.ofEntries(
@@ -162,7 +163,8 @@ public class SteamFluidizedDetailDailyAdapter implements SteamTableAdapter {
             Map.entry("sludgeOutsource09Ton", r -> r.getSludgeOutsource09Ton()),
             Map.entry("sludgeOutsource10Ton", r -> r.getSludgeOutsource10Ton()),
             Map.entry("sludgeOutsource11Ton", r -> r.getSludgeOutsource11Ton()),
-            Map.entry("inspectionFeeQty", r -> r.getInspectionFeeQty())
+            Map.entry("inspectionFeeQty", r -> r.getInspectionFeeQty()),
+            Map.entry("boilerStopYn", r -> r.getBoilerStopYn())
     );
 
     private static final Map<String, BiConsumer<SteamFluidizedDetailDailySaveRequest, Object>> SETTERS = Map.ofEntries(
@@ -231,7 +233,8 @@ public class SteamFluidizedDetailDailyAdapter implements SteamTableAdapter {
             Map.entry("sludgeOutsource09Ton", (r, v) -> r.setSludgeOutsource09Ton((BigDecimal) v)),
             Map.entry("sludgeOutsource10Ton", (r, v) -> r.setSludgeOutsource10Ton((BigDecimal) v)),
             Map.entry("sludgeOutsource11Ton", (r, v) -> r.setSludgeOutsource11Ton((BigDecimal) v)),
-            Map.entry("inspectionFeeQty", (r, v) -> r.setInspectionFeeQty((BigDecimal) v))
+            Map.entry("inspectionFeeQty", (r, v) -> r.setInspectionFeeQty((BigDecimal) v)),
+            Map.entry("boilerStopYn", (r, v) -> r.setBoilerStopYn((String) v))
     );
 
     private final SteamFluidizedDetailDailyService service;

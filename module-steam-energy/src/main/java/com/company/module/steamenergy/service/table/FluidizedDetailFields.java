@@ -20,6 +20,10 @@ public final class FluidizedDetailFields {
     public static final String NOTE_FIELD = "silicaSandUseNote";
     public static final int NOTE_ROW = 40;
 
+    /** 보일러 정비로 멈춘 날(Y). 서식에 없는 값이라 셀 주소 대신 {@code boilerStop|일} 키로 낸다. */
+    public static final String BOILER_STOP_FIELD = "boilerStopYn";
+    public static final String BOILER_STOP_KEY = "boilerStop|";
+
     public static final Map<Integer, String> DAY_ROWS = Map.ofEntries(
             Map.entry(4, "runHours"),
             Map.entry(6, "steamProducedTon"),

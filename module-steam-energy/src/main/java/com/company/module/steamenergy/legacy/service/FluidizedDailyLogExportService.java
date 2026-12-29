@@ -86,6 +86,9 @@ public class FluidizedDailyLogExportService {
                 writeDaySheet(sheet, cells, monthKey, year, month, day);
             }
 
+            Sheet etc = workbook.getSheet(FluidizedDailyLogCellMap.ETC_SHEET);
+            if (etc != null) writeEtcSheet(etc, cells, monthDays);
+
             Sheet moisture = workbook.getSheet(MOISTURE_SHEET);
             if (moisture != null) writeMoistureSheet(moisture, cells, year, month, monthDays);
 
@@ -174,6 +177,20 @@ public class FluidizedDailyLogExportService {
     private String headerText(Sheet sheet, int rowNumber, int colNumber) {
         Cell cell = cellAt(sheet, rowNumber, colNumber, false);
         return cell == null ? "" : HEADER_FORMATTER.formatCellValue(cell).trim();
+    }
+
+    // ── 요약(그외) 시트 — 미계근 · 혼합연료 · 자동호퍼 (나머지 줄은 서식의 수식) ──
+    private void writeEtcSheet(Sheet sheet, Map<String, String> cells, int monthDays) {
+        for (FluidizedDailyLogCellMap.EtcRow item : FluidizedDailyLogCellMap.ETC_ROWS) {
+            int row = FluidizedDailyLogCellMap.findEtcRow(r -> headerText(sheet, r, FluidizedDailyLogCellMap.ETC_LABEL_COL), item.label());
+            if (row < 0) continue;
+            for (int day = 1; day <= 31; day += 1) {
+                Cell target = cellAt(sheet, row, FluidizedDailyLogCellMap.ETC_FIRST_DAY_COL + day - 1, true);
+                Double value = day > monthDays ? null : parse(cells.get(key(LOG_TABLE, String.valueOf(day), item.target())));
+                if (value == null) target.setBlank();   // 서식에 남아 있는 다른 달 값도 지운다
+                else target.setCellValue(value);
+            }
+        }
     }
 
     // ── 함수율 시트 ─────────────────────────────────────────────────

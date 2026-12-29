@@ -1217,6 +1217,26 @@ CREATE TABLE IF NOT EXISTS steam_fluidized_srf_rate (
   COMMENT='[module-steam-energy] 유동상 SRF(비성형) 처리단가 — 업체 칸 10개 (연/월별)';
 CREATE INDEX IF NOT EXISTS IDX_STEAM_FLUIDIZED_SRF_RATE_DELETED_YN ON steam_fluidized_srf_rate (DELETED_YN);
 
+-- ── 유동상 소각재 반출 업체 (2026-12-29) ──
+CREATE TABLE IF NOT EXISTS steam_fluidized_ash_vendor (
+    ASH_VENDOR_ID  BIGINT        NOT NULL AUTO_INCREMENT COMMENT '유동상 소각재 반출 업체 ID (PK)',
+    YEAR_NO        INT           NOT NULL COMMENT '업체가 바뀐 연도',
+    MONTH_NO       INT           NOT NULL COMMENT '업체가 바뀐 월 (1~12) — 다음 변경이 있을 때까지 뒤 달에도 이어진다',
+    SHEET_ROW_NO   INT           NOT NULL COMMENT '세부 운영내역 서식 행 번호 (비산재 50~57, 바닥재 59~62)',
+    VENDOR_NAME    VARCHAR(100)  NULL COMMENT '업체명 — 비우면 이 달부터 쓰지 않는 칸. 행이 없으면 서식의 기본 이름',
+    CREATED_AT     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
+    CREATED_BY     BIGINT        NULL COMMENT '생성자 사용자 ID',
+    UPDATED_AT     DATETIME      NULL COMMENT '수정일시',
+    UPDATED_BY     BIGINT        NULL COMMENT '수정자 사용자 ID',
+    DELETED_YN     CHAR(1)       NOT NULL DEFAULT 'N' COMMENT '삭제 여부 (Y/N)',
+    DELETED_AT     DATETIME      NULL COMMENT '삭제일시',
+    DELETED_BY     BIGINT        NULL COMMENT '삭제자 사용자 ID',
+    PRIMARY KEY (ASH_VENDOR_ID),
+    CONSTRAINT UK_STEAM_FLUIDIZED_ASH_VENDOR_KEY UNIQUE (YEAR_NO, MONTH_NO, SHEET_ROW_NO)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+  COMMENT='[module-steam-energy] 유동상 소각재 반출 업체 — 업체가 바뀐 달의 칸별 이름';
+CREATE INDEX IF NOT EXISTS IDX_STEAM_FLUIDIZED_ASH_VENDOR_DELETED_YN ON steam_fluidized_ash_vendor (DELETED_YN);
+
 
 -- ============================================================
 -- 13) 사고·정비 이력 · 유동상 설비개선 (2026-11 규격 전환, 묶음 3-E)
@@ -1493,6 +1513,9 @@ CREATE TABLE IF NOT EXISTS steam_fluidized_detail_daily (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='[module-steam-energy] 유동상 세부 운영내역 — 일별 입력 (가동·스팀·소각량·단가·약품·소각재·전력·용수·슬러지위탁)';
 CREATE INDEX IF NOT EXISTS IDX_STEAM_FLUIDIZED_DETAIL_DAILY_DELETED_YN ON steam_fluidized_detail_daily (DELETED_YN);
+-- 2026-12-29 보일러 정비 표시 컬럼 추가 — 위 CREATE 전에 만든 표에도 붙인다 (재실행 안전)
+ALTER TABLE steam_fluidized_detail_daily
+    ADD COLUMN IF NOT EXISTS BOILER_STOP_YN CHAR(1) NULL COMMENT '보일러 정비로 멈춘 날(Y) — 운휴시간 고정비를 내지 않는다' AFTER INSPECTION_FEE_QTY;
 
 CREATE TABLE IF NOT EXISTS steam_fluidized_detail_month (
     DETAIL_MONTH_ID                  BIGINT        NOT NULL AUTO_INCREMENT COMMENT '유동상 세부 운영내역 (월별 단가·비용) ID (PK)',
@@ -1709,6 +1732,11 @@ CREATE TABLE IF NOT EXISTS steam_fluidized_daily_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='[module-steam-energy] 유동상 운전일지 — 근무자·약품 전일 재고·소각재·전력 지침·유틸리티 전일 사용량·함수율 (일자별)';
 CREATE INDEX IF NOT EXISTS IDX_STEAM_FLUIDIZED_DAILY_LOG_DELETED_YN ON steam_fluidized_daily_log (DELETED_YN);
+-- 2026-12-29 요약(그외) 직접 입력 컬럼 추가 — 위 CREATE 전에 만든 표에도 붙인다 (재실행 안전)
+ALTER TABLE steam_fluidized_daily_log
+    ADD COLUMN IF NOT EXISTS UNWEIGHED_KG DECIMAL(18,6) NULL COMMENT '소각량 미계근(KG) — 요약(그외) 직접 입력' AFTER INCOMBUSTIBLE_NIGHT,
+    ADD COLUMN IF NOT EXISTS MIXED_FUEL_QTY DECIMAL(18,6) NULL COMMENT '소각량 혼합연료 — 요약(그외) 직접 입력' AFTER UNWEIGHED_KG,
+    ADD COLUMN IF NOT EXISTS AUTO_HOPPER_QTY DECIMAL(18,6) NULL COMMENT '소각량 자동호퍼 — 요약(그외) 직접 입력' AFTER MIXED_FUEL_QTY;
 
 -- ────────────────────────────────────────────────
 -- 17) 운영 최적화 (2026-11 신규)

@@ -767,6 +767,22 @@
       background: #f1f5f8 !important;
       color: #1e293b !important;
     }
+    /* 소각재 반출 업체 — 이름 변경 · 추가 · 삭제 */
+    .excel-table td.ash-vendor-cell { padding-left: 1px !important; padding-right: 1px !important; line-height: 1.25; }
+    .excel-table .ash-vendor-cell > span { display: block; white-space: nowrap; font-size: 10px; font-weight: 500; }
+    .excel-table .ash-vendor-name { max-width: calc(100% - 12px); border: 0; background: none; padding: 0; font: inherit; font-size: 10.5px; letter-spacing: -0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; font-weight: 700; color: inherit; cursor: pointer; border-bottom: 1px dashed #94a3b8; }
+    .excel-table .ash-vendor-name:hover, .excel-table .ash-vendor-name:focus-visible { background: #dbeafe; }
+    .excel-table .ash-vendor-remove { border: 0; background: none; width: 12px; padding: 0; font-size: 10px; vertical-align: middle; color: #94a3b8; cursor: pointer; }
+    .excel-table .ash-vendor-remove:hover, .excel-table .ash-vendor-remove:focus-visible { color: #dc2626; }
+    .excel-table .ash-vendor-add { border: 1px solid #93c5fd; border-radius: 6px; background: #eff6ff; padding: 1px 6px; font: inherit; font-size: 11px; color: #1d4ed8; cursor: pointer; }
+    .excel-table .ash-vendor-input { width: 100%; box-sizing: border-box; border: 1px solid #60a5fa; border-radius: 4px; padding: 1px 4px; font: inherit; }
+    /* 운휴시간 칸 — 더블클릭(끌기)으로 보일러 정비 표시 */
+    .excel-table td.boiler-stop-pick { cursor: pointer; user-select: none; }
+    .excel-table td.boiler-stop-pick:hover,
+    .excel-table td.boiler-stop-pick:focus { outline: 2px solid #f59e0b; outline-offset: -2px; }
+    .detailframe-page .excel-table-fluidized_detail_main td.is-boiler-stop.excel-readonly-cell { background: #fde3c0 !important; color: #9a3412 !important; }
+    .excel-table td.is-boiler-stop::before { content: "정비 "; font-size: 10px; font-weight: 700; }
+    .detailframe-page .excel-table-fluidized_detail_main td.is-dragging.excel-readonly-cell { background: #fcd34d !important; }
     /* 유동상 운전일지 연동 셀은 위 readonly 색상보다 뒤에서 덮어써야 한다 */
     .detailframe-page .excel-table .excel-log-linked-cell,
     .detailframe-page .excel-table-fluidized_detail_main .excel-log-linked-cell,
@@ -1022,8 +1038,8 @@
   <script defer src="/steam/js/unit-pages.js?v=20261229-tier1"></script>
   <script defer src="/steam/js/steam-energy-api.js?v=20261123-spec4"></script>
   <script defer src="/steam/js/steam-row-store.js?v=20261123-spec4"></script>
-  <script defer src="/steam/js/fluidized-detail-store.js?v=20261123-spec4"></script>
-  <script defer src="/steam/js/unit-fluidized-detail-pages.js?v=20261229-avg2"></script>
+  <script defer src="/steam/js/fluidized-detail-store.js?v=20261229-ash1"></script>
+  <script defer src="/steam/js/unit-fluidized-detail-pages.js?v=20261229-ash1"></script>
   <script defer src="/steam/js/fluidized-excel-controls.js?v=20261123-spec5"></script>
   <script defer src="/steam/js/grid-arrow-nav.js?v=20260428-grid-arrow"></script>
 </body>

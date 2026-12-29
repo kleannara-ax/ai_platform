@@ -37,6 +37,7 @@ document.addEventListener("DOMContentLoaded", () => {
     apprLeader: 4, apprAssistant: 5, apprManager: 6,
     srf: 10, sludge: 11,
     steamProd: 12, steamSend: 13, runHours: 14,
+    unweighed: 15, mixedFuel: 16, autoHopper: 17,   // 요약(그외) 표에서 직접 입력
     chemPrev: (i) => 20 + i * 3,
     chemIn: (i) => 21 + i * 3,
     chemUse: (i) => 22 + i * 3,
@@ -1184,16 +1185,20 @@ document.addEventListener("DOMContentLoaded", () => {
     fitSummaryHeight(chemSummaryRoot.parentElement);
   }
 
+  function sumOrNull(a, b) {
+    return a === null && b === null ? null : (a || 0) + (b || 0);
+  }
+
   // 요약(그외) 행 구성 — 엑셀 "요약(그외)" 시트와 동일.
-  // get 이 null 을 돌려주는 항목은 운전일지에 대응 입력이 아직 없는 자리다.
+  // col 이 있는 항목은 이 표에서 직접 입력한다(저장 버튼으로 저장). get 이 null 인 항목은 대응 입력이 아직 없는 자리다.
   const ETC_SUMMARY_ROWS = [
     { group: "가동시간", label: "", digits: D1, get: (m, d) => getNumber(m, d, COL.runHours) },
     { group: "소각량", label: "SRF", digits: D0, get: (m, d) => getNumber(m, d, COL.srf) },
-    { group: "소각량", label: "미계근", digits: D0, get: () => null },
-    { group: "소각량", label: "합계", digits: D0, get: (m, d) => getNumber(m, d, COL.srf) },
+    { group: "소각량", label: "미계근", digits: D0, col: COL.unweighed, get: (m, d) => getNumber(m, d, COL.unweighed) },
+    { group: "소각량", label: "합계", digits: D0, get: (m, d) => sumOrNull(getNumber(m, d, COL.srf), getNumber(m, d, COL.unweighed)) },
     { group: "소각량", label: "Sludge", digits: D0, get: (m, d) => getNumber(m, d, COL.sludge) },
-    { group: "소각량", label: "혼합연료", digits: D1, get: () => null },
-    { group: "소각량", label: "자동호퍼", digits: D0, get: () => null },
+    { group: "소각량", label: "혼합연료", digits: D1, col: COL.mixedFuel, get: (m, d) => getNumber(m, d, COL.mixedFuel) },
+    { group: "소각량", label: "자동호퍼", digits: D0, col: COL.autoHopper, get: (m, d) => getNumber(m, d, COL.autoHopper) },
     { group: "스팀량", label: "FIT-301", digits: D1, get: (m, d) => getNumber(m, d, COL.steamProd) },
     { group: "스팀량", label: "FIT-304", digits: D1, get: (m, d) => getNumber(m, d, COL.steamSend) },
     { group: "소각재", label: "비산재(반출)", digits: D2, get: (m, d) => getNumber(m, d, COL.ashFly) },
@@ -1215,6 +1220,54 @@ document.addEventListener("DOMContentLoaded", () => {
     { group: "TMS OVER", label: "NOX OVER", digits: D2, get: () => null },
   ];
 
+  function etcText(def, value) {
+    return value === null || value === undefined ? "" : formatNumber(value, def.digits);
+  }
+
+  function etcRowSummary(def, monthKey, dayList) {
+    let total = null;
+    let count = 0;   // 평균은 값이 0 이거나 빈 날을 뺀다
+    dayList.forEach((day) => {
+      const value = def.get(monthKey, day);
+      if (value !== null && value !== undefined) total = (total || 0) + value;
+      if (value) count += 1;
+    });
+    return { total: etcText(def, total), average: count ? formatNumber(total / count, def.digits) : "" };
+  }
+
+  // 직접 입력한 뒤 그 날의 계산 칸과 줄 합계·평균만 다시 쓴다 (표를 다시 그리면 옮겨 간 칸의 입력이 끊긴다)
+  function refreshEtcCalc(day) {
+    const monthKey = currentMonthKey();
+    const dayList = Array.from({ length: daysInMonth(monthKey) }, (_unused, index) => index + 1);
+    ETC_SUMMARY_ROWS.forEach((def, index) => {
+      const cell = etcSummaryRoot.querySelector(`[data-etc-cell="${index}:${day}"]`);
+      if (cell) cell.textContent = etcText(def, def.get(monthKey, day));
+      const summary = etcRowSummary(def, monthKey, dayList);
+      etcSummaryRoot.querySelector(`[data-etc-total="${index}"]`).textContent = summary.total;
+      etcSummaryRoot.querySelector(`[data-etc-avg="${index}"]`).textContent = summary.average;
+    });
+  }
+
+  function bindEtcInputs() {
+    etcSummaryRoot.querySelectorAll("input[data-etc-row]").forEach((input) => {
+      const def = ETC_SUMMARY_ROWS[Number(input.dataset.etcRow)];
+      const day = Number(input.dataset.etcDay);
+      const stored = () => getValue(currentMonthKey(), day, def.col);
+      input.addEventListener("focus", () => { input.value = stored(); input.select(); });
+      input.addEventListener("keydown", (event) => { if (event.key === "Enter") input.blur(); });
+      input.addEventListener("blur", () => {
+        const raw = String(input.value ?? "").replace(/,/g, "").trim();
+        const valid = raw === "" || Number.isFinite(Number(raw));
+        if (valid && raw !== stored()) {
+          stageValue(def.col, raw, day);
+          input.classList.add("is-edited");
+          refreshEtcCalc(day);
+        }
+        input.value = etcText(def, def.get(currentMonthKey(), day));   // 숫자가 아니면 원래 값으로
+      });
+    });
+  }
+
   function renderEtcSummary() {
     if (!etcSummaryRoot) return;
     const monthKey = currentMonthKey();
@@ -1228,22 +1281,21 @@ document.addEventListener("DOMContentLoaded", () => {
         ? `<th class="name-col" rowspan="${span}">${escapeHtml(def.group)}</th>`
         : "";
 
-      let total = null;
-      let count = 0;   // 평균은 값이 0 이거나 빈 날을 뺀다
       const cells = dayList.map((day) => {
-        const value = def.get(monthKey, day);
-        if (value !== null && value !== undefined) total = (total || 0) + value;
-        if (value) count += 1;
-        return `<td class="calc">${value === null || value === undefined ? "" : formatNumber(value, def.digits)}</td>`;
+        const text = etcText(def, def.get(monthKey, day));
+        if (!def.col) return `<td class="calc" data-etc-cell="${index}:${day}">${text}</td>`;
+        const edited = pending.has(`${monthKey}|${day}|${def.col}`) ? ' class="is-edited"' : "";
+        return `<td><input${edited} data-etc-row="${index}" data-etc-day="${day}" inputmode="decimal" autocomplete="off" value="${escapeHtml(text)}" /></td>`;
       }).join("");
-
+      const summary = etcRowSummary(def, monthKey, dayList);
       return `<tr>${nameCell}<th class="kind-col">${escapeHtml(def.label)}</th>${cells}` +
-        `<td class="total-cell">${total === null ? "" : formatNumber(total, def.digits)}</td>` +
-        `<td class="total-cell">${count ? formatNumber(total / count, def.digits) : ""}</td></tr>`;
+        `<td class="total-cell" data-etc-total="${index}">${summary.total}</td>` +
+        `<td class="total-cell" data-etc-avg="${index}">${summary.average}</td></tr>`;
     }).join("");
 
     etcSummaryRoot.innerHTML = monthGridTable(dayList, body, 96, resolveDayWidth(etcSummaryRoot.parentElement, days, 96));
     fitSummaryHeight(etcSummaryRoot.parentElement);
+    bindEtcInputs();
   }
 
   // ── 함수율 ─────────────────────────────────────────────────

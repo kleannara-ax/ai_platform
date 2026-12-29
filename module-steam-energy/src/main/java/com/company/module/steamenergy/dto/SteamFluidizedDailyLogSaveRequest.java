@@ -38,6 +38,9 @@ public class SteamFluidizedDailyLogSaveRequest {
     private BigDecimal ashBottomOut;
     private BigDecimal incombustibleDay;
     private BigDecimal incombustibleNight;
+    private BigDecimal unweighedKg;
+    private BigDecimal mixedFuelQty;
+    private BigDecimal autoHopperQty;
     private BigDecimal powerMainPrev;
     private BigDecimal powerMainToday;
     private BigDecimal powerAshSiloPrev;

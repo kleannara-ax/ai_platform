@@ -37,6 +37,9 @@ public class SteamFluidizedDailyLogResponse {
     private BigDecimal ashBottomOut;
     private BigDecimal incombustibleDay;
     private BigDecimal incombustibleNight;
+    private BigDecimal unweighedKg;
+    private BigDecimal mixedFuelQty;
+    private BigDecimal autoHopperQty;
     private BigDecimal powerMainPrev;
     private BigDecimal powerMainToday;
     private BigDecimal powerAshSiloPrev;
@@ -124,6 +127,9 @@ public class SteamFluidizedDailyLogResponse {
                 .ashBottomOut(e.getAshBottomOut())
                 .incombustibleDay(e.getIncombustibleDay())
                 .incombustibleNight(e.getIncombustibleNight())
+                .unweighedKg(e.getUnweighedKg())
+                .mixedFuelQty(e.getMixedFuelQty())
+                .autoHopperQty(e.getAutoHopperQty())
                 .powerMainPrev(e.getPowerMainPrev())
                 .powerMainToday(e.getPowerMainToday())
                 .powerAshSiloPrev(e.getPowerAshSiloPrev())

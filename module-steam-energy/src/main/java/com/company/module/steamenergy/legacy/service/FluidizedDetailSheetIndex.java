@@ -66,22 +66,37 @@ final class FluidizedDetailSheetIndex {
      * @param metadata {@code sheet-metadata/fluidized-detail.json} 내용
      */
     static FluidizedDetailSheetIndex of(Sheet sheet, Map<String, Object> metadata) {
+        return of(sheet, metadata, Map.of());
+    }
+
+    /**
+     * @param fixedRows 이름이 달마다 바뀌는 줄(소각재 반출 업체)의 자리 — {서식 줄 → 시트 0-based 줄}. 음수면 그 줄이 파일에 없다
+     */
+    static FluidizedDetailSheetIndex of(Sheet sheet, Map<String, Object> metadata, Map<Integer, Integer> fixedRows) {
         FluidizedDetailSheetIndex index = new FluidizedDetailSheetIndex();
         if (sheet == null || metadata == null) return index;
 
-        index.mapRows(sheet, metadata);
+        index.mapRows(sheet, metadata, fixedRows);
         index.mapColumns(sheet, metadata);
         return index;
     }
 
     // ── 줄 잇기 ──────────────────────────────────────────────────────────────
 
-    private void mapRows(Sheet sheet, Map<String, Object> metadata) {
+    private void mapRows(Sheet sheet, Map<String, Object> metadata, Map<Integer, Integer> fixedRows) {
         Map<Integer, String> canonical = canonicalRowLabels(metadata);
         Map<String, List<Integer>> actual = actualRowLabels(sheet);
 
         int cursor = 0;
         for (Map.Entry<Integer, String> entry : canonical.entrySet()) {
+            Integer fixed = fixedRows.get(entry.getKey());
+            if (fixed != null) {
+                if (fixed >= 0) {
+                    rowByCanonicalRow.put(entry.getKey(), fixed);
+                    cursor = Math.max(cursor, fixed + 1);
+                }
+                continue;
+            }
             List<Integer> candidates = actual.get(entry.getValue());
             Integer found = null;
             if (candidates != null) {
@@ -129,6 +144,21 @@ final class FluidizedDetailSheetIndex {
             labels.computeIfAbsent(key(group, itemText), k -> new ArrayList<>()).add(row);
         }
         return labels;
+    }
+
+    /** 소각재 반출 업체 줄 — "비산재(반출)-조은" 처럼 적힌 줄의 업체 이름 */
+    private static final java.util.regex.Pattern ASH_VENDOR =
+            java.util.regex.Pattern.compile("^(비산재|바닥재)\\s*\\(?\\s*반출\\s*\\)?\\s*[-–_:]\\s*(.+)$");
+
+    /** 시트에 적힌 소각재 반출 업체 {시트 0-based 줄 → [구분, 이름]} */
+    static Map<Integer, String[]> ashVendorRows(Sheet sheet) {
+        Map<Integer, String[]> rows = new LinkedHashMap<>();
+        if (sheet == null) return rows;
+        for (int row = 0; row <= Math.min(sheet.getLastRowNum(), MAX_ROW); row += 1) {
+            java.util.regex.Matcher matcher = ASH_VENDOR.matcher(Normalizer.normalize(text(sheet, row, ITEM_COL), Normalizer.Form.NFKC).trim());
+            if (matcher.matches()) rows.put(row, new String[]{matcher.group(1), matcher.group(2).trim()});
+        }
+        return rows;
     }
 
     // ── 칸 잇기 ──────────────────────────────────────────────────────────────

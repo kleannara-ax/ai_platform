@@ -83,6 +83,7 @@ public class SteamFluidizedDetailDailyResponse {
     private BigDecimal sludgeOutsource10Ton;
     private BigDecimal sludgeOutsource11Ton;
     private BigDecimal inspectionFeeQty;
+    private String boilerStopYn;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private Boolean isUpdate;
@@ -160,6 +161,7 @@ public class SteamFluidizedDetailDailyResponse {
                 .sludgeOutsource10Ton(e.getSludgeOutsource10Ton())
                 .sludgeOutsource11Ton(e.getSludgeOutsource11Ton())
                 .inspectionFeeQty(e.getInspectionFeeQty())
+                .boilerStopYn(e.getBoilerStopYn())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())
                 .isUpdate(isUpdate)

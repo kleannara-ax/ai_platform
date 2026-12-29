@@ -129,13 +129,30 @@ class FluidizedDetailCellStoreTest {
     }
 
     @Test
-    @DisplayName("항목표: 일별 65 · 단가 47 · 비용 2, 운전일지 75 — 필드 이름이 겹치지 않는다")
+    @DisplayName("보일러 정비 표시: boilerStop|일 로 내고, 엑셀을 다시 올려도 지워지지 않는다")
+    void boilerStopSurvivesImport() {
+        when(daily.load(2026, 7)).thenReturn(List.of(
+                row("usageDate", LocalDate.of(2026, 7, 2), "runHours", BigDecimal.ZERO, "boilerStopYn", "Y"),
+                row("usageDate", LocalDate.of(2026, 7, 3), "runHours", BigDecimal.ZERO, "boilerStopYn", null)));
+        assertEquals("Y", cells("2026-07").get("boilerStop|2"));
+        assertEquals(null, cells("2026-07").get("boilerStop|3"));
+
+        store.replaceMonth(2026, 7, Map.of("D4", "0", "E4", "0"));
+
+        org.mockito.ArgumentCaptor<List<Map<String, Object>>> saved = org.mockito.ArgumentCaptor.captor();
+        verify(daily).saveBulk(org.mockito.ArgumentMatchers.eq(2026), org.mockito.ArgumentMatchers.eq(7), saved.capture(), org.mockito.ArgumentMatchers.eq(true));
+        assertEquals("Y", saved.getValue().get(0).get("boilerStopYn"));
+        assertEquals(null, saved.getValue().get(1).get("boilerStopYn"));
+    }
+
+    @Test
+    @DisplayName("항목표: 일별 65 · 단가 47 · 비용 2, 운전일지 78 — 필드 이름이 겹치지 않는다")
     void fieldMaps() {
         assertEquals(65, FluidizedDetailFields.DAY_ROWS.size());
         assertEquals(47, FluidizedDetailFields.PRICE_ROWS.size());
         assertEquals(2, FluidizedDetailFields.COST_ROWS.size());
         assertEquals(65, FluidizedDetailFields.DAY_ROWS.values().stream().distinct().count());
-        assertEquals(75, FluidizedDailyLogFields.FIELDS.values().stream().distinct().count());
+        assertEquals(78, FluidizedDailyLogFields.FIELDS.values().stream().distinct().count());
         assertEquals("steamUnitPrice", FluidizedDetailFields.DAY_ROWS.get(11));
         assertEquals("stopHourUnitPrice", FluidizedDetailFields.DAY_ROWS.get(13));
     }

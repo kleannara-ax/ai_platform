@@ -73,6 +73,20 @@ public class SteamFluidizedDetailDailyService {
         return SteamBulkSaveResponse.of(inserted, updated, cleared);
     }
 
+    /** 보일러 정비로 멈춘 날 표시 — 켜면 그 날 운휴시간 고정비를 내지 않는다. 바꾼 날 수를 돌려준다. */
+    @Transactional
+    public int setBoilerStop(List<LocalDate> dates, boolean stopped) {
+        int changed = 0;
+        for (LocalDate date : new java.util.TreeSet<>(dates)) {
+            SteamFluidizedDetailDaily row = repository.findActive(date).orElse(null);
+            if (row == null) continue;   // 가동시간이 없는 날은 운휴시간도 없다
+            row.updateBoilerStop(stopped, null);
+            changed += 1;
+        }
+        log.info("[STEAM-ENERGY] 유동상 보일러 정비 표시 {} - {}", stopped ? "켬" : "끔", dates);
+        return changed;
+    }
+
     @Transactional
     public void delete(Long id) {
         findOrThrow(id).delete(null);
@@ -84,13 +98,13 @@ public class SteamFluidizedDetailDailyService {
     private Upsert upsert(SteamFluidizedDetailDailySaveRequest r) {
         SteamFluidizedDetailDaily active = repository.findActive(r.getUsageDate()).orElse(null);
         if (active != null) {
-            active.update(r.getRunHours(), r.getSteamProducedTon(), r.getSludgeBurnTon(), r.getSrfBurnTon(), r.getSteamUnitPrice(), r.getStopHourUnitPrice(), r.getAmmoniumCarbonateInKg(), r.getAmmoniumCarbonateUseKg(), r.getBoilerChemInKg(), r.getBoilerChemUseKg(), r.getActivatedCarbonInKg(), r.getActivatedCarbonUseKg(), r.getCausticSodaInKg(), r.getCausticSodaUseKg(), r.getSlakedLimeInKg(), r.getSlakedLimeUseKg(), r.getSaltInKg(), r.getSaltUseKg(), r.getDieselInL(), r.getDieselUseL(), r.getSilicaSandInKg(), r.getSilicaSandUseKg(), r.getActivatedCarbonExtraInKg(), r.getEmergencyDieselInL(), r.getSrfInTon(), r.getFlyAshGeneratedTon(), r.getFlyAshOut01Ton(), r.getFlyAshOut02Ton(), r.getFlyAshOut03Ton(), r.getFlyAshOut04Ton(), r.getFlyAshOut05Ton(), r.getFlyAshOut06Ton(), r.getFlyAshOut07Ton(), r.getFlyAshOut08Ton(), r.getBottomAshGeneratedTon(), r.getBottomAshOut01Ton(), r.getBottomAshOut02Ton(), r.getBottomAshOut03Ton(), r.getBottomAshOut04Ton(), r.getPowerMainKwh(), r.getPowerAshVentFilterKwh(), r.getPowerBagFilterKwh(), r.getPowerScrubberKwh(), r.getPowerCarbonFeedKwh(), r.getPowerLimeFeedKwh(), r.getPowerUreaKwh(), r.getPowerFdFanKwh(), r.getReuseWaterTon(), r.getRiverbedWaterTon(), r.getCondensateTon(), r.getBoilerFeedWaterTon(), r.getWasteWaterTon(), r.getSoftWaterTon(), r.getSludgeOutsource01Ton(), r.getSludgeOutsource02Ton(), r.getSludgeOutsource03Ton(), r.getSludgeOutsource04Ton(), r.getSludgeOutsource05Ton(), r.getSludgeOutsource06Ton(), r.getSludgeOutsource07Ton(), r.getSludgeOutsource08Ton(), r.getSludgeOutsource09Ton(), r.getSludgeOutsource10Ton(), r.getSludgeOutsource11Ton(), r.getInspectionFeeQty(), null);
+            active.update(r.getRunHours(), r.getSteamProducedTon(), r.getSludgeBurnTon(), r.getSrfBurnTon(), r.getSteamUnitPrice(), r.getStopHourUnitPrice(), r.getAmmoniumCarbonateInKg(), r.getAmmoniumCarbonateUseKg(), r.getBoilerChemInKg(), r.getBoilerChemUseKg(), r.getActivatedCarbonInKg(), r.getActivatedCarbonUseKg(), r.getCausticSodaInKg(), r.getCausticSodaUseKg(), r.getSlakedLimeInKg(), r.getSlakedLimeUseKg(), r.getSaltInKg(), r.getSaltUseKg(), r.getDieselInL(), r.getDieselUseL(), r.getSilicaSandInKg(), r.getSilicaSandUseKg(), r.getActivatedCarbonExtraInKg(), r.getEmergencyDieselInL(), r.getSrfInTon(), r.getFlyAshGeneratedTon(), r.getFlyAshOut01Ton(), r.getFlyAshOut02Ton(), r.getFlyAshOut03Ton(), r.getFlyAshOut04Ton(), r.getFlyAshOut05Ton(), r.getFlyAshOut06Ton(), r.getFlyAshOut07Ton(), r.getFlyAshOut08Ton(), r.getBottomAshGeneratedTon(), r.getBottomAshOut01Ton(), r.getBottomAshOut02Ton(), r.getBottomAshOut03Ton(), r.getBottomAshOut04Ton(), r.getPowerMainKwh(), r.getPowerAshVentFilterKwh(), r.getPowerBagFilterKwh(), r.getPowerScrubberKwh(), r.getPowerCarbonFeedKwh(), r.getPowerLimeFeedKwh(), r.getPowerUreaKwh(), r.getPowerFdFanKwh(), r.getReuseWaterTon(), r.getRiverbedWaterTon(), r.getCondensateTon(), r.getBoilerFeedWaterTon(), r.getWasteWaterTon(), r.getSoftWaterTon(), r.getSludgeOutsource01Ton(), r.getSludgeOutsource02Ton(), r.getSludgeOutsource03Ton(), r.getSludgeOutsource04Ton(), r.getSludgeOutsource05Ton(), r.getSludgeOutsource06Ton(), r.getSludgeOutsource07Ton(), r.getSludgeOutsource08Ton(), r.getSludgeOutsource09Ton(), r.getSludgeOutsource10Ton(), r.getSludgeOutsource11Ton(), r.getInspectionFeeQty(), r.getBoilerStopYn(), null);
             return new Upsert(active, true);
         }
         SteamFluidizedDetailDaily deleted = repository.findAnyByKey(r.getUsageDate()).orElse(null);
         if (deleted != null) {
             deleted.restore(null);
-            deleted.update(r.getRunHours(), r.getSteamProducedTon(), r.getSludgeBurnTon(), r.getSrfBurnTon(), r.getSteamUnitPrice(), r.getStopHourUnitPrice(), r.getAmmoniumCarbonateInKg(), r.getAmmoniumCarbonateUseKg(), r.getBoilerChemInKg(), r.getBoilerChemUseKg(), r.getActivatedCarbonInKg(), r.getActivatedCarbonUseKg(), r.getCausticSodaInKg(), r.getCausticSodaUseKg(), r.getSlakedLimeInKg(), r.getSlakedLimeUseKg(), r.getSaltInKg(), r.getSaltUseKg(), r.getDieselInL(), r.getDieselUseL(), r.getSilicaSandInKg(), r.getSilicaSandUseKg(), r.getActivatedCarbonExtraInKg(), r.getEmergencyDieselInL(), r.getSrfInTon(), r.getFlyAshGeneratedTon(), r.getFlyAshOut01Ton(), r.getFlyAshOut02Ton(), r.getFlyAshOut03Ton(), r.getFlyAshOut04Ton(), r.getFlyAshOut05Ton(), r.getFlyAshOut06Ton(), r.getFlyAshOut07Ton(), r.getFlyAshOut08Ton(), r.getBottomAshGeneratedTon(), r.getBottomAshOut01Ton(), r.getBottomAshOut02Ton(), r.getBottomAshOut03Ton(), r.getBottomAshOut04Ton(), r.getPowerMainKwh(), r.getPowerAshVentFilterKwh(), r.getPowerBagFilterKwh(), r.getPowerScrubberKwh(), r.getPowerCarbonFeedKwh(), r.getPowerLimeFeedKwh(), r.getPowerUreaKwh(), r.getPowerFdFanKwh(), r.getReuseWaterTon(), r.getRiverbedWaterTon(), r.getCondensateTon(), r.getBoilerFeedWaterTon(), r.getWasteWaterTon(), r.getSoftWaterTon(), r.getSludgeOutsource01Ton(), r.getSludgeOutsource02Ton(), r.getSludgeOutsource03Ton(), r.getSludgeOutsource04Ton(), r.getSludgeOutsource05Ton(), r.getSludgeOutsource06Ton(), r.getSludgeOutsource07Ton(), r.getSludgeOutsource08Ton(), r.getSludgeOutsource09Ton(), r.getSludgeOutsource10Ton(), r.getSludgeOutsource11Ton(), r.getInspectionFeeQty(), null);
+            deleted.update(r.getRunHours(), r.getSteamProducedTon(), r.getSludgeBurnTon(), r.getSrfBurnTon(), r.getSteamUnitPrice(), r.getStopHourUnitPrice(), r.getAmmoniumCarbonateInKg(), r.getAmmoniumCarbonateUseKg(), r.getBoilerChemInKg(), r.getBoilerChemUseKg(), r.getActivatedCarbonInKg(), r.getActivatedCarbonUseKg(), r.getCausticSodaInKg(), r.getCausticSodaUseKg(), r.getSlakedLimeInKg(), r.getSlakedLimeUseKg(), r.getSaltInKg(), r.getSaltUseKg(), r.getDieselInL(), r.getDieselUseL(), r.getSilicaSandInKg(), r.getSilicaSandUseKg(), r.getActivatedCarbonExtraInKg(), r.getEmergencyDieselInL(), r.getSrfInTon(), r.getFlyAshGeneratedTon(), r.getFlyAshOut01Ton(), r.getFlyAshOut02Ton(), r.getFlyAshOut03Ton(), r.getFlyAshOut04Ton(), r.getFlyAshOut05Ton(), r.getFlyAshOut06Ton(), r.getFlyAshOut07Ton(), r.getFlyAshOut08Ton(), r.getBottomAshGeneratedTon(), r.getBottomAshOut01Ton(), r.getBottomAshOut02Ton(), r.getBottomAshOut03Ton(), r.getBottomAshOut04Ton(), r.getPowerMainKwh(), r.getPowerAshVentFilterKwh(), r.getPowerBagFilterKwh(), r.getPowerScrubberKwh(), r.getPowerCarbonFeedKwh(), r.getPowerLimeFeedKwh(), r.getPowerUreaKwh(), r.getPowerFdFanKwh(), r.getReuseWaterTon(), r.getRiverbedWaterTon(), r.getCondensateTon(), r.getBoilerFeedWaterTon(), r.getWasteWaterTon(), r.getSoftWaterTon(), r.getSludgeOutsource01Ton(), r.getSludgeOutsource02Ton(), r.getSludgeOutsource03Ton(), r.getSludgeOutsource04Ton(), r.getSludgeOutsource05Ton(), r.getSludgeOutsource06Ton(), r.getSludgeOutsource07Ton(), r.getSludgeOutsource08Ton(), r.getSludgeOutsource09Ton(), r.getSludgeOutsource10Ton(), r.getSludgeOutsource11Ton(), r.getInspectionFeeQty(), r.getBoilerStopYn(), null);
             return new Upsert(deleted, true);
         }
         SteamFluidizedDetailDaily created = repository.save(SteamFluidizedDetailDaily.builder()
@@ -160,6 +174,7 @@ public class SteamFluidizedDetailDailyService {
                 .sludgeOutsource10Ton(r.getSludgeOutsource10Ton())
                 .sludgeOutsource11Ton(r.getSludgeOutsource11Ton())
                 .inspectionFeeQty(r.getInspectionFeeQty())
+                .boilerStopYn(r.getBoilerStopYn())
                 .build());
         return new Upsert(created, false);
     }

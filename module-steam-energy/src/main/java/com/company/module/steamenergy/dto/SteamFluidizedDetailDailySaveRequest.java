@@ -84,4 +84,6 @@ public class SteamFluidizedDetailDailySaveRequest {
     private BigDecimal sludgeOutsource10Ton;
     private BigDecimal sludgeOutsource11Ton;
     private BigDecimal inspectionFeeQty;
+    /** 보일러 정비로 멈춘 날(Y) — 운휴시간 고정비를 내지 않는다 */
+    private String boilerStopYn;
 }

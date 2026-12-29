@@ -22,7 +22,7 @@
     1: "workerAm", 2: "workerPm", 3: "workerNight", 4: "apprLeader", 5: "apprAssistant", 6: "apprManager", 20: "chemAmmoniumCarbonatePrev",
     23: "chemBoilerAgentPrev", 26: "chemActivatedCarbonPrev", 29: "chemCausticSodaPrev", 32: "chemSlakedLimePrev", 35: "chemSaltPrev",
     38: "chemDieselPrev", 41: "chemSrfPrev", 44: "chemSilicaSandPrev", 50: "ashFlyOut", 51: "ashBottomOut", 52: "incombustibleDay",
-    53: "incombustibleNight", 60: "powerMainPrev", 61: "powerMainToday", 62: "powerAshSiloPrev", 63: "powerAshSiloToday", 64: "powerBagFilterPrev",
+    53: "incombustibleNight", 15: "unweighedKg", 16: "mixedFuelQty", 17: "autoHopperQty", 60: "powerMainPrev", 61: "powerMainToday", 62: "powerAshSiloPrev", 63: "powerAshSiloToday", 64: "powerBagFilterPrev",
     65: "powerBagFilterToday", 66: "powerScrubberPrev", 67: "powerScrubberToday", 68: "powerCarbonFeedPrev", 69: "powerCarbonFeedToday",
     70: "powerLimeFeedPrev", 71: "powerLimeFeedToday", 72: "powerUreaFeedPrev", 73: "powerUreaFeedToday", 74: "powerFdPrev", 75: "powerFdToday",
     76: "powerCarbonBagPrev", 77: "powerCarbonBagToday", 78: "powerLimeBagPrev", 79: "powerLimeBagToday", 90: "utilReuseWaterPrev",

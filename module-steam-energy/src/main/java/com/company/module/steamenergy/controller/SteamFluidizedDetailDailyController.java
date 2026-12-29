@@ -2,6 +2,7 @@ package com.company.module.steamenergy.controller;
 
 import com.company.core.common.response.ApiResponse;
 import com.company.module.steamenergy.dto.SteamBulkSaveResponse;
+import com.company.module.steamenergy.dto.SteamFluidizedBoilerStopRequest;
 import com.company.module.steamenergy.dto.SteamFluidizedDetailDailyBulkRequest;
 import com.company.module.steamenergy.dto.SteamFluidizedDetailDailyResponse;
 import com.company.module.steamenergy.dto.SteamFluidizedDetailDailySaveRequest;
@@ -43,6 +44,13 @@ public class SteamFluidizedDetailDailyController {
     @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
     public ResponseEntity<ApiResponse<SteamFluidizedDetailDailyResponse>> save(@Valid @RequestBody SteamFluidizedDetailDailySaveRequest request) {
         return ResponseEntity.ok(ApiResponse.created(service.save(request)));
+    }
+
+    /** 보일러 정비로 멈춘 날 표시(운휴시간 고정비 제외)를 여러 날 한 번에 바꾼다 */
+    @PostMapping("/boiler-stop")
+    @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
+    public ResponseEntity<ApiResponse<Integer>> setBoilerStop(@Valid @RequestBody SteamFluidizedBoilerStopRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(service.setBoilerStop(request.getDates(), request.isStopped())));
     }
 
     /** 범위(한 해 또는 한 달) 일괄 저장 */

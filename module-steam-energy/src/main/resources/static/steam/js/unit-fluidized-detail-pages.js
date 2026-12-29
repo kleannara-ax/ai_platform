@@ -67,13 +67,13 @@ document.addEventListener("DOMContentLoaded", () => {
     consumables: {
       label: "\uC18C\uBAA8\uD488",
       description: "\uD0C4\uC0B0\uC554\uBAA8\uB284\uBD80\uD130 \uC77C \uC57D\uD488 \uC0AC\uC6A9\uB7C9\uAE4C\uC9C0 \uD45C\uC2DC \uC911\uC785\uB2C8\uB2E4.",
-      rows: [18, 44],
+      rows: [18, 45],
       showSummary: false,
     },
     srf: {
       label: "SRF \uC18C\uAC01\uC7AC",
       description: "SRF\uBD80\uD130 SRF.\uD3D0\uAE30\uBB3C \uC18C\uACC4\uAE4C\uC9C0 \uD45C\uC2DC \uC911\uC785\uB2C8\uB2E4.",
-      rows: [45, 64],
+      rows: [46, 64],
       showSummary: false,
     },
     "power-water": {
@@ -169,6 +169,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 메인 표에서 제거하는 행 (예: 16=추가비용). renderTable 에서 skip + merge rowspan 보정.
   const HIDDEN_MAIN_ROWS = new Set([16]);
+  // 소각재 반출 업체 칸 — 이 달에 쓰지 않는 칸은 감춘다 (서버가 main.ashVendors 로 행 → 이름을 준다)
+  const ASH_KINDS = [
+    { code: "FLY", label: "비산재", headRow: 49, first: 50, last: 57 },
+    { code: "BOTTOM", label: "바닥재", headRow: 58, first: 59, last: 62 },
+  ];
+  function isHiddenMainRow(row) {
+    if (HIDDEN_MAIN_ROWS.has(row)) return true;
+    const vendors = detailData?.main?.ashVendors;
+    return Boolean(vendors) && vendors[row] === "";
+  }
 
   // 재고 그룹 { 반입행, 사용행, 재고행 }
   // 서버 FluidizedDetailWorkbookService.INVENTORY_ROW_GROUPS 와 동일해야 한다.
@@ -207,7 +217,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // merge 범위에 hidden row 가 포함되면 rowspan 에서 차감
       let hiddenInRange = 0;
       for (let r = start.row; r <= end.row; r += 1) {
-        if (HIDDEN_MAIN_ROWS.has(r)) hiddenInRange += 1;
+        if (isHiddenMainRow(r)) hiddenInRange += 1;
       }
       mergeStarts.set(key, {
         rowspan: end.row - start.row + 1 + (isKnePaymentMerge ? 1 : 0) - hiddenInRange,
@@ -494,12 +504,109 @@ document.addEventListener("DOMContentLoaded", () => {
     if (hasLocalValue(detailData.main, MAIN_TABLE, stopRef)) {
       setRenderedReadonlyCell(
         fixedCostRef,
-        readLocalNumber(detailData.main, MAIN_TABLE, stopRef) * readLocalNumber(detailData.main, MAIN_TABLE, `${colLabel}13`)
+        isBoilerStop(colToNumber(colLabel) - 2) ? 0 : readLocalNumber(detailData.main, MAIN_TABLE, stopRef) * readLocalNumber(detailData.main, MAIN_TABLE, `${colLabel}13`)
       );
     } else {
       setRenderedReadonlyCell(fixedCostRef, "");
     }
   }
+
+  // ── 보일러 정비 표시 ─────────────────────────────────────────────
+  //  운휴시간(5행) 칸을 더블클릭하면 그 날을 "보일러 정비"로 표시한다 — 업체 사정이라 우리 고정비(14행)가 0 이 된다.
+  //  다시 더블클릭하면 해제. 옆으로 끌면 여러 날을 한 번에 바꾼다. Enter 도 같다.
+  const STOP_ROW = 5;
+  function isBoilerStop(day) {
+    return getStoredValue(MAIN_TABLE, `boilerStop|${day}`, 0) === "Y";
+  }
+  function stopCellDay(target) {
+    const td = target instanceof Element ? target.closest("td.boiler-stop-pick") : null;
+    return td ? Number(td.dataset.boilerDay) : null;
+  }
+  // 운휴시간이 있는 날(또는 이미 표시한 날)만 고를 수 있다
+  function canPickBoilerStop(day) {
+    if (day > daysInMonth()) return false;
+    return isBoilerStop(day) || parseNumber(getCellRawValue(detailData.main, MAIN_TABLE, `${numberToCol(day + 2)}${STOP_ROW}`)) > 0;
+  }
+  function paintBoilerStop() {
+    for (let day = 1; day <= 31; day += 1) {
+      const td = mainWrap.querySelector(`[data-cell-ref="${numberToCol(day + 2)}${STOP_ROW}"]`);
+      if (!td) return;
+      const pick = canPickBoilerStop(day);
+      const on = isBoilerStop(day);
+      td.classList.toggle("boiler-stop-pick", pick);
+      td.classList.toggle("is-boiler-stop", on);
+      if (!pick) { td.removeAttribute("tabindex"); td.removeAttribute("title"); continue; }
+      td.dataset.boilerDay = String(day);
+      td.tabIndex = 0;
+      td.title = on ? "보일러 정비 — 고정비 없음 (더블클릭하면 해제)" : "더블클릭: 보일러 정비로 표시 (고정비 없음) · 끌면 여러 날";
+    }
+  }
+  let stopSaving = false;
+  async function setBoilerStop(days, stopped) {
+    const targets = days.filter((day) => canPickBoilerStop(day) && isBoilerStop(day) !== stopped);
+    if (!targets.length || stopSaving) return;
+    stopSaving = true;
+    const month = monthKey();
+    try {
+      await flushDirtyInputs();
+      await window.SteamEnergyApi.post("/fluidized-detail-dailies/boiler-stop",
+        { dates: targets.map((day) => `${month}-${String(day).padStart(2, "0")}`), stopped });
+      window.SteamRowStore?.clearCache();
+      // 다른 보기에 남아 있는 옛 계산값은 버린다
+      Array.from(detailViewCache.keys()).forEach((key) => { if (detailViewCache.get(key) !== detailData) detailViewCache.delete(key); });
+      if (month !== monthKey()) return;
+      targets.forEach((day) => {
+        setCellRow({ id: `boilerStop#${month}#${day}`, month, table_name: MAIN_TABLE, row_key: `boilerStop|${day}`, col_index: 0, cell_value: stopped ? "Y" : "" });
+        recalcDailyOperationCell(numberToCol(day + 2));
+      });
+      recalcRowTotal(14);
+      recalcOperationCostTotals();
+      paintBoilerStop();
+    } catch (error) {
+      window.alert(`저장 실패: ${error.message || error}`);
+    } finally {
+      stopSaving = false;
+    }
+  }
+  function bindBoilerStop() {
+    let drag = null;
+    const range = () => { const lo = Math.min(drag.from, drag.to), hi = Math.max(drag.from, drag.to); return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i); };
+    const paintDrag = () => {
+      const days = drag ? range() : [];
+      mainWrap.querySelectorAll("td.boiler-stop-pick").forEach((td) => td.classList.toggle("is-dragging", days.length > 1 && days.includes(Number(td.dataset.boilerDay))));
+    };
+    mainWrap.addEventListener("mousedown", (event) => {
+      const day = event.button === 0 ? stopCellDay(event.target) : null;
+      if (day === null) return;
+      event.preventDefault();
+      event.target.closest("td").focus();
+      drag = { from: day, to: day };
+    });
+    mainWrap.addEventListener("mouseover", (event) => {
+      const td = drag && event.target instanceof Element ? event.target.closest("td[data-cell-ref]") : null;
+      const ref = td ? decodeRef(td.dataset.cellRef) : null;
+      if (!ref || ref.row !== STOP_ROW || !isDayColumn(ref.colLabel)) return;
+      drag.to = colToNumber(ref.colLabel) - 2;
+      paintDrag();
+    });
+    document.addEventListener("mouseup", () => {
+      if (!drag) return;
+      const days = range();
+      const on = !isBoilerStop(drag.from);
+      drag = null;
+      paintDrag();
+      if (days.length > 1) setBoilerStop(days, on);
+    });
+    mainWrap.addEventListener("dblclick", (event) => {
+      const day = stopCellDay(event.target);
+      if (day !== null) setBoilerStop([day], !isBoilerStop(day));
+    });
+    mainWrap.addEventListener("keydown", (event) => {
+      const day = event.key === "Enter" && !event.repeat ? stopCellDay(event.target) : null;
+      if (day !== null) { event.preventDefault(); setBoilerStop([day], !isBoilerStop(day)); }
+    });
+  }
+  bindBoilerStop();
 
   function recalcRowTotal(rowNumber) {
     if (!detailData?.main) return;
@@ -657,6 +764,88 @@ document.addEventListener("DOMContentLoaded", () => {
       recalcOperationCostTotals();
     }
   }
+
+  // ─── 소각재 반출 업체 이름 변경 · 추가 · 삭제 ───────────────────────
+  //  바꾼 달부터 적용되고 지난달 이름은 그대로다. 엑셀을 올릴 때 이름이 다르면 서버가 같은 방식으로 바꾼다.
+  function decorateAshVendors() {
+    const vendors = detailData?.main?.ashVendors;
+    if (!vendors) return;
+    ASH_KINDS.forEach((kind) => {
+      const head = mainWrap.querySelector(`[data-cell-ref="B${kind.headRow}"]`);
+      if (head) head.insertAdjacentHTML("beforeend", ` <button type="button" class="ash-vendor-add" data-ash-add="${kind.code}" title="${kind.label} 반출 업체를 추가합니다">+ 업체</button>`);
+      for (let row = kind.first; row <= kind.last; row += 1) {
+        const cell = mainWrap.querySelector(`[data-cell-ref="B${row}"]`);
+        if (!cell || !vendors[row]) continue;
+        cell.classList.add("ash-vendor-cell");
+        cell.innerHTML = `<span>${kind.label}(반출)-</span><button type="button" class="ash-vendor-name" data-ash-rename="${row}" title="${escapeAttr(vendors[row])} — 눌러서 업체명 변경">${escapeHtml(vendors[row])}</button>` +
+          `<button type="button" class="ash-vendor-remove" data-ash-remove="${row}" title="이 달부터 업체 삭제" aria-label="${escapeAttr(vendors[row])} 삭제">✕</button>`;
+      }
+    });
+  }
+
+  async function changeAshVendor(action, body) {
+    try {
+      await flushDirtyInputs();
+      await window.SteamEnergyApi.post(`/fluidized-ash-vendors/${action}`, { yearNo: Number(yearValue()), monthNo: Number(monthValue()), ...body });
+      window.SteamRowStore?.clearCache();
+      detailViewCache.clear();
+      loaded = false;
+      const left = mainWrap.scrollLeft, top = mainWrap.scrollTop, pageTop = window.scrollY;
+      await renderAll();
+      mainWrap.scrollLeft = left; mainWrap.scrollTop = top; window.scrollTo(window.scrollX, pageTop);
+    } catch (error) {
+      window.alert(error.message || String(error));
+      await renderAll();
+    }
+  }
+
+  function openAshNameInput(anchor, value, save) {
+    const input = document.createElement("input");
+    input.type = "text"; input.maxLength = 100; input.className = "ash-vendor-input"; input.value = value; input.placeholder = "업체명";
+    anchor.replaceWith(input);
+    input.focus(); input.select();
+    let done = false;
+    const finish = (commit) => {
+      if (done) return;
+      done = true;
+      const name = input.value.trim();
+      input.replaceWith(anchor);
+      if (commit && name && name !== value) save(name);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.key === "Enter") finish(true);
+      else if (event.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+  }
+
+  function addAshVendor(kind, name) {
+    const vendors = detailData.main.ashVendors;
+    const rows = Array.from({ length: kind.last - kind.first + 1 }, (_, i) => kind.first + i);
+    if (rows.some((row) => vendors[row] === "")) return changeAshVendor("add", { ashKind: kind.code, vendorName: name });
+    // 칸이 다 찼으면 이 달 반출량이 없는 업체의 자리를 쓴다
+    const unused = rows.filter((row) => !parseNumber(getCellRawValue(detailData.main, MAIN_TABLE, `AH${row}`)));
+    if (!unused.length) return window.alert(`${kind.label} 반출 업체는 ${rows.length}곳까지 넣을 수 있습니다. 이 달에는 모든 업체에 반출량이 있습니다.`);
+    const row = unused[unused.length - 1];
+    if (!window.confirm(`${kind.label} 업체 ${rows.length}칸이 모두 찼습니다.\n이 달 반출량이 없는 '${vendors[row]}' 자리에 '${name}'을(를) 넣을까요?\n('${vendors[row]}'은(는) 이 달부터 빠지고 단가도 비워집니다)`)) return undefined;
+    return changeAshVendor("add", { ashKind: kind.code, vendorName: name, sheetRowNo: row });
+  }
+
+  mainWrap.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-ash-rename],[data-ash-add],[data-ash-remove]") : null;
+    if (!button || addRowSelectMode) return;
+    if (button.dataset.ashRename) {
+      const row = Number(button.dataset.ashRename);
+      openAshNameInput(button, detailData.main.ashVendors[row], (name) => changeAshVendor("rename", { sheetRowNo: row, vendorName: name }));
+    } else if (button.dataset.ashAdd) {
+      const kind = ASH_KINDS.find((item) => item.code === button.dataset.ashAdd);
+      openAshNameInput(button, "", (name) => addAshVendor(kind, name));
+    } else {
+      const row = Number(button.dataset.ashRemove);
+      if (window.confirm(`'${detailData.main.ashVendors[row]}'을(를) ${monthValue()}월부터 삭제할까요?\n(지난달 자료는 그대로 남습니다)`)) changeAshVendor("remove", { sheetRowNo: row });
+    }
+  });
 
   // ─── 사용자 정의 추가 행 (인라인) ─────────────────────────────────
   function customRowKey(section, rowId, kind, day) {
@@ -1041,7 +1230,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const rows = [];
 
     for (let row = start.row; row <= end.row; row += 1) {
-      if (tableName === MAIN_TABLE && HIDDEN_MAIN_ROWS.has(row)) continue;
+      if (tableName === MAIN_TABLE && isHiddenMainRow(row)) continue;
       if (tableName === MAIN_TABLE && row === 1) continue;
       if (row === 2) continue;
       if (!isRowVisible(row, rowRange)) continue;
@@ -1251,6 +1440,8 @@ document.addEventListener("DOMContentLoaded", () => {
     bindInputs();
     rebuildCustomRowsFromCells();
     renderAllCustomRows();
+    paintBoilerStop();
+    decorateAshVendors();
     syncStickyOffsets();
   }
 
