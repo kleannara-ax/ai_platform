@@ -141,7 +141,7 @@ CREATE TABLE IF NOT EXISTS steam_unit_daily_common (
     UNIT_COMMON_ID  BIGINT        NOT NULL AUTO_INCREMENT COMMENT '원단위 공통값 ID (PK, 자동 증가)',
     USAGE_DATE      DATE          NOT NULL                COMMENT '일자',
     DISPERSER_TOTAL DECIMAL(18,6) NULL                    COMMENT '디스퍼져 스팀량 총량(톤)',
-    TOC_STEAM       DECIMAL(18,6) NULL                    COMMENT 'TOC 스팀량 (환경관리)',
+    TOC_STEAM       DECIMAL(18,6) NULL                    COMMENT '원조관 + 1.5K 스팀량 (옛 이름 TOC 스팀량, 총 스팀량에 포함)',
     PICA121_VENT    DECIMAL(18,6) NULL                    COMMENT 'PICA-121 Vent',
     CREATED_AT      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     UPDATED_AT      DATETIME      NULL                    COMMENT '수정일시',

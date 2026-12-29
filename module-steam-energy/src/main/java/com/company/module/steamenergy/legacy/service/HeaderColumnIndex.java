@@ -22,7 +22,7 @@ import java.util.Map;
  *
  * <p>머리글은 두 줄이다 — 위가 설비(PM-2, PM-3, TM-3 …), 아래가 항목(Main 스팀량, 생산량(kg) …).
  * 병합 셀은 좌상단에만 글자가 있으므로 <b>직전 값을 이어서</b> 설비명으로 쓴다.
- * 디스퍼져 총량·TOC 스팀량처럼 설비 없이 맨 윗줄에만 이름이 있는 열은 그 이름으로 찾는다.
+ * 디스퍼져 총량·원조관 + 1.5K 처럼 설비 없이 맨 윗줄에만 이름이 있는 열은 그 이름으로 찾는다.
  *
  * <p>못 찾으면 <b>그 항목은 건너뛴다.</b> 열 번호로 폴백하면 값이 엉뚱한 항목에 붙기 때문이다.
  */
@@ -113,9 +113,10 @@ public final class HeaderColumnIndex {
         return null;
     }
 
-    /** 설비 없이 맨 윗줄에만 이름이 있는 열(디스퍼져 총량·TOC 스팀량 등). */
-    public Integer columnByTopLabel(String label) {
+    /** 설비 없이 맨 윗줄에만 이름이 있는 열(디스퍼져 총량·원조관 + 1.5K 등). 이름이 바뀐 열은 옛 이름을 {@code aliases} 로 준다. */
+    public Integer columnByTopLabel(String label, String... aliases) {
         Integer col = byTopLabel.get(normalize(label));
+        for (int i = 0; col == null && i < aliases.length; i += 1) col = byTopLabel.get(normalize(aliases[i]));
         if (col == null) notFound.add(label);
         return col;
     }

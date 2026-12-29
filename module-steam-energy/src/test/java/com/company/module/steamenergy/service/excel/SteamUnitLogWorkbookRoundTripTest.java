@@ -106,6 +106,39 @@ class SteamUnitLogWorkbookRoundTripTest {
     }
 
     @Test
+    @DisplayName("원조관 + 1.5K: 열 이름을 바꾸고 총 스팀량에 더한다. 호기 배분 기준은 그대로, 새 이름의 파일도 읽는다")
+    void tocIsPartOfTotalSteam() throws Exception {
+        Path workbookPath = findWorkbook();
+        Assumptions.assumeTrue(workbookPath != null, "원단위 일지 원본이 없어 건너뜀");
+        try (InputStream in = Files.newInputStream(workbookPath); HSSFWorkbook workbook = new HSSFWorkbook(in)) {
+            Sheet sheet = workbook.getSheet("3월일지");
+            SteamUnitDailyCommonResponse common = SteamUnitDailyCommonResponse.builder()
+                    .usageDate(LocalDate.of(2026, 3, 1)).tocSteam(new BigDecimal("77")).build();
+            SteamUnitLogWorkbookWriter writer = new SteamUnitLogWorkbookWriter();
+            writer.fill(sheet, 2026, 3, List.of(), List.of(common), List.of(), List.of());
+            writer.fill(sheet, 2026, 3, List.of(), List.of(common), List.of(), List.of());   // 두 번 해도 한 번만 더한다
+
+            assertEquals("원조관 + 1.5K", sheet.getRow(2).getCell(34).getStringCellValue());
+            assertEquals("SUM(P6,AB6,AI6)", sheet.getRow(5).getCell(30).getCellFormula());
+            assertEquals("P43+AB43+AI6", sheet.getRow(42).getCell(30).getCellFormula());
+            assertEquals("$G$183*D6/(AE6-AI6)", sheet.getRow(182).getCell(1).getCellFormula());
+            assertEquals(77, workbook.getCreationHelper().createFormulaEvaluator().evaluate(sheet.getRow(5).getCell(30)).getNumberValue());
+
+            Sheet summary = workbook.getSheet("25년 종합");
+            writer.fillYearSummary(summary);
+            assertEquals("원조관 + 1.5K", summary.getRow(2).getCell(32).getStringCellValue());
+            for (int row = 5; row <= 16; row += 1) {
+                int n = row + 1;
+                assertEquals("SUM(N" + n + ",Z" + n + ",AG" + n + ")", summary.getRow(row).getCell(28).getCellFormula());
+            }
+
+            UnitLogSheetData read = new SteamUnitLogWorkbookReader().read(sheet, 2026, 3);
+            assertTrue(read.notFound().isEmpty(), "못 찾은 칸: " + read.notFound());
+            assertSame(new BigDecimal("77"), read.commonRows().get(0).getTocSteam(), "원조관 + 1.5K");
+        }
+    }
+
+    @Test
     @DisplayName("1월 1일 PM-2 Main 스팀량은 시트 1번 구역의 값과 같다 (자리 확인)")
     void spotCheckFirstDay() throws Exception {
         Path workbookPath = findWorkbook();

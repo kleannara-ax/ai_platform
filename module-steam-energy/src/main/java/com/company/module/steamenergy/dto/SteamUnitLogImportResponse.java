@@ -25,4 +25,6 @@ public class SteamUnitLogImportResponse {
     private int fuelRows;
     /** 제목을 못 찾아 건너뛴 칸 — "시트: 칸" */
     private List<String> notFound;
+    /** 엑셀의 LNG 단가 대신 단가 입력 값을 쓴 달 */
+    private List<Integer> lngPriceKept;
 }

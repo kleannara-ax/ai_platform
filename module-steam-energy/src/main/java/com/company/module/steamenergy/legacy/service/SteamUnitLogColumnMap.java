@@ -44,7 +44,10 @@ public final class SteamUnitLogColumnMap {
     private static final String DISPERSER_EQUIPMENT = "PM-3";
     private static final String DISPERSER_ITEM = "디스퍼져 스팀량";
     /** 설비 없이 맨 윗줄에만 이름이 있는 열. */
-    private static final String TOC_LABEL = "TOC 스팀량  (환경관리)";
+    /** 2026-12 이름이 "TOC 스팀량 (환경관리)" → "원조관 + 1.5K" 로 바뀌었다. 옛 이름으로 된 파일도 읽는다. */
+    public static final String TOC_LABEL = "원조관 + 1.5K";
+    private static final String OLD_TOC_LABEL = "TOC 스팀량  (환경관리)";
+    private static final String TOTAL_LABEL = "총 스팀량";
     private static final String PICA_LABEL = "PICA-121Vent";
 
     /** 설비의 항목별 열 번호. 머리글에서 못 찾은 항목은 담지 않는다(→ 호출부가 건너뛴다). */
@@ -57,16 +60,21 @@ public final class SteamUnitLogColumnMap {
         return columns;
     }
 
-    /** 설비에 속하지 않는 항목들(디스퍼져 총량·TOC·PICA-121). */
+    /** 설비에 속하지 않는 항목들(디스퍼져 총량·원조관 + 1.5K·PICA-121). */
     public static Map<String, Integer> rawColumns(HeaderColumnIndex index) {
         Map<String, Integer> columns = new LinkedHashMap<>();
         Integer disperser = index.column(DISPERSER_EQUIPMENT, DISPERSER_ITEM);
         if (disperser != null) columns.put("disperser_total", disperser);
-        Integer toc = index.columnByTopLabel(TOC_LABEL);
+        Integer toc = index.columnByTopLabel(TOC_LABEL, TOC_LABEL + " 스팀량", OLD_TOC_LABEL);
         if (toc != null) columns.put("toc_steam", toc);
         Integer pica = index.columnByTopLabel(PICA_LABEL);
         if (pica != null) columns.put("pica121_vent", pica);
         return columns;
+    }
+
+    /** 1번 구역의 "총 스팀량" 열 — 수식 칸이라 값을 읽거나 쓰지는 않고, 내보낼 때 수식만 맞춘다. 없으면 null. */
+    public static Integer totalSteamColumn(HeaderColumnIndex index) {
+        return index.columnByTopLabel(TOTAL_LABEL);
     }
 
     /** 다운로드에서 비울 열 목록 — 찾은 열만 모은다. */

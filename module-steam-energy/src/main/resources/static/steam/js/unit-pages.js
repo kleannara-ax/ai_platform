@@ -335,7 +335,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ]);
       setHeaderTexts('[data-machine-panel="paper-total"] .unit-table', ["일자", `제지 스팀량(${ton})`, `제지 생산량(${kg})`, `제지 원단위(${unitTonTon})`]);
       setHeaderTexts('[data-machine-panel="tissue-total"] .unit-table', ["일자", `화장지 스팀량(${ton})`, `화장지 생산량(${kg})`, `화장지 원단위(${unitTonTon})`]);
-      setHeaderTexts('[data-machine-panel="other-total"] .unit-table', ["일자", `총 스팀량(${ton})`, `총 생산량(${kg})`, `총 원단위(${unitTonTon})`, `디스퍼져 총량(FI 122)`, `TOC 스팀량(환경관리)`, `PICA-121 Vent(${ton})`]);
+      setHeaderTexts('[data-machine-panel="other-total"] .unit-table', ["일자", `총 스팀량(${ton})`, `총 생산량(${kg})`, `총 원단위(${unitTonTon})`, `디스퍼져 총량(FI 122)`, `원조관 + 1.5K(${ton})`, `PICA-121 Vent(${ton})`]);
       setHeaderTexts('[data-yearly-table="pm2"]', ["월", `Main 스팀량(${ton})`, `Coater 스팀량(${ton})`, `스팀량합계(${ton})`, `생산량(${kg})`, `원단위(${unitTonTon})`]);
       setHeaderTexts('[data-yearly-table="pm3"]', ["월", `Main 스팀량(${ton})`, `Coater 스팀량(${ton})`, `디스퍼져 스팀량(${ton})`, `환기시스템 스팀량(${ton})`, `스팀량 합계(${ton})`, `생산량(${kg})`, `원단위(${unitTonTon})`]);
       setHeaderTexts('[data-yearly-table="tm"]', ["월", `TM-3 스팀량(${ton})`, `TM-3 생산량(${kg})`, `TM-3 원단위(${unitTonTon})`, `TM-4 스팀량(${ton})`, `TM-4 생산량(${kg})`, `TM-4 원단위(${unitTonTon})`, `TM-5 스팀량(${ton})`, `TM-5 생산량(${kg})`, `TM-5 원단위(${unitTonTon})`]);
@@ -506,7 +506,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const result = (await response.json())?.data || {};
         alert(`엑셀 업로드가 완료되었습니다. (${result.year ?? yearSelect.value}년, 시트 ${(result.sheets || []).length}개)\n` +
           `호기별 ${result.unitRows ?? 0}건 · 공통값 ${result.commonRows ?? 0}건 · LNG ${result.lngRows ?? 0}건 · 스팀 구매 ${result.fuelRows ?? 0}건` +
-          (result.notFound && result.notFound.length ? `\n찾지 못한 칸: ${result.notFound.join(", ")}` : ""));
+          (result.notFound && result.notFound.length ? `\n찾지 못한 칸: ${result.notFound.join(", ")}` : "") +
+          (result.lngPriceKept && result.lngPriceKept.length ? `\nLNG 단가는 엑셀 값 대신 단가 입력 값을 썼습니다: ${result.lngPriceKept.join(", ")}월` : ""));
         window.location.reload();
       } catch (error) {
         alert(error instanceof Error ? error.message : "엑셀 업로드 중 오류가 발생했습니다.");

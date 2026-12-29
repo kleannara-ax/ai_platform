@@ -9,8 +9,10 @@ import com.company.module.steamenergy.legacy.service.SteamUnitLngLayout;
 import com.company.module.steamenergy.legacy.service.SteamUnitLogColumnMap;
 import com.company.module.steamenergy.legacy.service.SteamUnitSectionLayout;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.util.CellReference;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -22,8 +24,8 @@ import java.util.regex.Pattern;
 /**
  * 네 표의 응답 목록 → 원단위 일지 월 시트("N월일지"). DB 는 모른다 (순수 POI).
  *
- * <p>칸 자리는 {@link SteamUnitLogWorkbookReader} 와 같은 배치 클래스로 찾는다. 서식의 수식 칸은 건드리지 않는다
- * (배치가 돌려주는 칸은 모두 입력 칸이다). 데이터가 없는 날은 비운다.
+ * <p>칸 자리는 {@link SteamUnitLogWorkbookReader} 와 같은 배치 클래스로 찾는다. 서식의 수식 칸은 총 스팀량 수식
+ * ({@link #includeTocInTotal})만 고친다 (배치가 돌려주는 칸은 모두 입력 칸이다). 데이터가 없는 날은 비운다.
  */
 public final class SteamUnitLogWorkbookWriter {
 
@@ -124,6 +126,7 @@ public final class SteamUnitLogWorkbookWriter {
         Map<String, Map<String, Integer>> machineCols = new LinkedHashMap<>();
         for (String machine : SteamUnitLogWorkbookReader.MACHINES) machineCols.put(machine, SteamUnitLogColumnMap.columns(index, machine));
         Map<String, Integer> rawCols = SteamUnitLogColumnMap.rawColumns(index);
+        includeTocInTotal(sheet, index, rawCols.get("toc_steam"));
         int[] allCols = SteamUnitLogColumnMap.allColumns(machineCols.get("PM-2"), machineCols.get("PM-3"),
                 machineCols.get("TM-3"), machineCols.get("TM-4"), machineCols.get("TM-5"), rawCols);
 
@@ -147,6 +150,76 @@ public final class SteamUnitLogWorkbookWriter {
             setValueAt(row, rawCols.get("toc_steam"), c == null ? null : c.getTocSteam());
             setValueAt(row, rawCols.get("pica121_vent"), c == null ? null : c.getPica121Vent());
         }
+    }
+
+    /**
+     * 옛 서식을 지금 규칙에 맞춘다: 열 이름 "원조관 + 1.5K", 총 스팀량 = 제지 + 화장지 + 원조관 + 1.5K.
+     * <ul>
+     *   <li>1번 구역 총 스팀량 {@code SUM(P6,AB6)} → {@code SUM(P6,AB6,AI6)}, 2번 구역 총 사용스팀 {@code P43+AB43} → {@code P43+AB43+AI6}</li>
+     *   <li>일별 호기 배분 {@code …*D6/AE6} → {@code …*D6/(AE6-AI6)} — 비용은 지금처럼 호기들이 쓴 스팀 비율로 모두 나눈다</li>
+     * </ul>
+     * 이미 고쳐진 서식이면 그대로 둔다.
+     */
+    private static void includeTocInTotal(Sheet sheet, HeaderColumnIndex index, Integer tocCol) {
+        Integer totalCol = SteamUnitLogColumnMap.totalSteamColumn(index);
+        Integer firstRow = index.rowOfDay(1);
+        if (tocCol == null || totalCol == null || firstRow == null) return;
+        String toc = CellReference.convertNumToColString(tocCol);
+        String total = CellReference.convertNumToColString(totalCol);
+
+        for (int row = 0; row < firstRow; row += 1) {
+            Cell cell = sheet.getRow(row) == null ? null : sheet.getRow(row).getCell(tocCol);
+            if (cell != null && cell.getCellType() == CellType.STRING && cell.getStringCellValue().contains("TOC")) {
+                cell.setCellValue(SteamUnitLogColumnMap.TOC_LABEL);
+            }
+        }
+        for (int day = 1; day <= 31; day += 1) {
+            Integer row = index.rowOfDay(day);
+            if (row == null) continue;
+            replaceFormula(sheet, row, totalCol, "^SUM\\((P\\d+,AB\\d+)\\)$", "SUM($1," + toc + (row + 1) + ")");
+        }
+        SteamUnitSectionLayout.usage(sheet).dayRows().forEach((day, row) -> {
+            Integer unitRow = index.rowOfDay(day);
+            if (unitRow != null) replaceFormula(sheet, row, totalCol, "^(P\\d+\\+AB\\d+)$", "$1+" + toc + (unitRow + 1));
+        });
+        for (Row row : sheet) {
+            for (Cell cell : row) {
+                replaceFormula(sheet, cell.getRowIndex(), cell.getColumnIndex(),
+                        "^(\\$G\\$\\d+\\*[A-Z]+\\d+)/" + total + "(\\d+)$", "$1/(" + total + "$2-" + toc + "$2)");
+            }
+        }
+    }
+
+    /** "25년 종합" 시트 — 월 총 스팀량 {@code SUM(N6,Z6)} 에 원조관 + 1.5K(AG열)를 더하고 열 이름을 바꾼다. */
+    public void fillYearSummary(Sheet sheet) {
+        if (sheet == null) return;
+        for (int rowIndex = 0; rowIndex < 20; rowIndex += 1) {
+            Row row = sheet.getRow(rowIndex);
+            if (row == null) continue;
+            for (Cell cell : row) {
+                if (cell.getCellType() == CellType.STRING && cell.getStringCellValue().replace(" ", "").startsWith("TOC스팀량")) {
+                    int tocCol = cell.getColumnIndex();
+                    cell.setCellValue(SteamUnitLogColumnMap.TOC_LABEL);
+                    String toc = CellReference.convertNumToColString(tocCol);
+                    for (Row monthRow : sheet) {
+                        for (Cell formula : monthRow) {
+                            replaceFormula(sheet, formula.getRowIndex(), formula.getColumnIndex(),
+                                    "^SUM\\((N(\\d+),Z\\2)\\)$", "SUM($1," + toc + "$2)");
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    private static void replaceFormula(Sheet sheet, int rowIndex, int colIndex, String pattern, String replacement) {
+        Row row = sheet.getRow(rowIndex);
+        Cell cell = row == null ? null : row.getCell(colIndex);
+        if (cell == null || cell.getCellType() != CellType.FORMULA) return;
+        String formula = cell.getCellFormula();
+        String changed = formula.replaceAll(pattern, replacement);
+        if (!changed.equals(formula)) cell.setCellFormula(changed);
     }
 
     private void fillUsageSection(Sheet sheet, Map<String, SteamUnitDailyUsageResponse> unitByKey) {

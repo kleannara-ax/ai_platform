@@ -30,7 +30,7 @@ import java.util.function.BiConsumer;
  * 2·4번 구역은 {@link SteamUnitSectionLayout}, 3번 LNG 구역은 {@link SteamUnitLngLayout}.
  * 세 배치 클래스는 예전 셀 저장소의 (표 이름, col_index) 로 칸을 돌려주므로 여기서 새 표의 항목으로 바꾼다.
  *
- * <p>읽기 정책(예전 가져오기와 같다): 수식 칸은 건너뛴다. 단, 디스퍼져 총량·TOC·PICA 는 원본에서 수식 칸이고
+ * <p>읽기 정책(예전 가져오기와 같다): 수식 칸은 건너뛴다. 단, 디스퍼져 총량·원조관 + 1.5K(옛 TOC)·PICA 는 원본에서 수식 칸이고
  * 그 계산 결과가 유일한 데이터원이라 캐시된 숫자를 읽는다. "-" 는 0 으로 본다.
  */
 public final class SteamUnitLogWorkbookReader {

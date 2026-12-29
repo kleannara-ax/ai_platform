@@ -13,7 +13,7 @@ import java.time.ZoneId;
  * 원단위 일지 — 호기에 속하지 않는 일자별 공통 계측값
  *
  * <p>화면: 스팀사용 원단위, 스팀 사용량, 오늘 일지 등록
- * <p>디스퍼져 스팀량 총량 / TOC 스팀량(환경관리) / PICA-121 Vent
+ * <p>디스퍼져 스팀량 총량 / 원조관 + 1.5K 스팀량(TOC_STEAM, 옛 이름 "TOC 스팀량" — 총 스팀량에 들어간다) / PICA-121 Vent
  *
  * <p>Table: steam_unit_daily_common
  * <p>PK: UNIT_COMMON_ID, UNIQUE: USAGE_DATE

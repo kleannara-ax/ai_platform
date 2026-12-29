@@ -1,4 +1,4 @@
-﻿/* 스팀사용 원단위 — 호기별 스팀량·생산량·생산지종과 일자별 공통값(디스퍼져·TOC·PICA)을 넣는 화면. 2026-11 규격 전환.
+﻿/* 스팀사용 원단위 — 호기별 스팀량·생산량·생산지종과 일자별 공통값(디스퍼져·원조관 + 1.5K·PICA)을 넣는 화면. 2026-11 규격 전환.
  *  - 호기별: steam_unit_daily_usage (/steam-energy-api/unit-daily-usages, 일자+호기 업서트). 가동시간·비고는 스팀 사용량 화면이 넣는다.
  *  - 공통값: steam_unit_daily_common (/steam-energy-api/unit-daily-commons, 일자 업서트)
  *  - 엑셀: 원단위 일지 누계 .xls → POST /unit-log/import-excel?year= / GET /unit-log/export-excel?year=
@@ -208,7 +208,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const tissueSteam = tm3Steam + tm4Steam + tm5Steam;
     const tissueProd = tm3Prod + tm4Prod + tm5Prod;
     const tissueUnit = tissueProd ? (tissueSteam * TON_PER_KG) / tissueProd : 0;
-    const totalSteam = paperSteam + tissueSteam;
+    const toc = Number(raw.tocSteam || 0);   // 원조관 + 1.5K (옛 TOC 스팀량)
+    const totalSteam = paperSteam + tissueSteam + toc;
     const totalProd = paperProd + tissueProd;
     const totalUnit = totalProd ? (totalSteam * TON_PER_KG) / totalProd : 0;
 
@@ -527,7 +528,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const paperRows = [];
     const tissueRows = [];
-    const totalRows = [];
 
     pm2Rows.forEach((pm2Row, index) => {
       const pm3Row = pm3Rows[index];
@@ -554,22 +554,25 @@ document.addEventListener("DOMContentLoaded", () => {
       const tissueSteam = tm3Steam + tm4Steam + tm5Steam;
       const tissueProd = tm3Prod + tm4Prod + tm5Prod;
       const tissueUnit = tissueProd ? (tissueSteam * 1000) / tissueProd : 0;
-      const totalSteam = paperSteam + tissueSteam;
+      const currentTotalRow = totalBody.children[index];
+      // 총 스팀량 = 제지 + 화장지 + 원조관 + 1.5K
+      const totalSteam = paperSteam + tissueSteam + (currentTotalRow ? getNumericInput(currentTotalRow, "tocSteam") : 0);
       const totalProd = paperProd + tissueProd;
       const totalUnit = totalProd ? (totalSteam * 1000) / totalProd : 0;
       const disperserValue = pm3Row.querySelector('[data-field="disperserTotal"]')?.value ?? "";
-      const currentTotalRow = totalBody.children[index];
-      const tocValue = currentTotalRow?.querySelector('[data-field="tocSteam"]')?.value ?? "";
-      const picaValue = currentTotalRow?.querySelector('[data-field="pica121Vent"]')?.value ?? "";
-
       paperRows.push(`<tr${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${day}</td><td>${format(paperSteam)}</td><td>${format(paperProd)}</td><td>${format(paperUnit, 2)}</td></tr>`);
       tissueRows.push(`<tr${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${day}</td><td>${format(tissueSteam)}</td><td>${format(tissueProd)}</td><td>${format(tissueUnit, 2)}</td></tr>`);
-      totalRows.push(`<tr data-day="${day}"${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${day}</td><td>${format(totalSteam)}</td><td>${format(totalProd)}</td><td>${format(totalUnit, 2)}</td><td>${disperserValue}</td><td>${inputCell(tocValue, 'data-kind="raw" data-field="tocSteam"', inactiveDay)}</td><td>${inputCell(picaValue, 'data-kind="raw" data-field="pica121Vent"', inactiveDay)}</td></tr>`);
+      // 총합 표에는 입력칸이 있어 다시 그리지 않고 계산 칸만 바꾼다 (다시 그리면 입력 중인 칸이 사라진다)
+      if (currentTotalRow) {
+        setCellText(currentTotalRow, 1, format(totalSteam));
+        setCellText(currentTotalRow, 2, format(totalProd));
+        setCellText(currentTotalRow, 3, format(totalUnit, 2));
+        setCellText(currentTotalRow, 4, disperserValue);
+      }
     });
 
     paperBody.innerHTML = paperRows.join("");
     tissueBody.innerHTML = tissueRows.join("");
-    totalBody.innerHTML = totalRows.join("");
     renderMonthlyTotals();
   }
 
@@ -604,7 +607,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       paperRows.push(`<tr><td>${d}</td><td>${format(m.paperSteam)}</td><td>${format(m.paperProd)}</td><td>${format(m.paperUnit, 2)}</td></tr>`);
       tissueRows.push(`<tr><td>${d}</td><td>${format(m.tissueSteam)}</td><td>${format(m.tissueProd)}</td><td>${format(m.tissueUnit, 2)}</td></tr>`);
-      totalRows.push(`<tr${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${d}</td><td>${format(m.totalSteam)}</td><td>${format(m.totalProd)}</td><td>${format(m.totalUnit, 2)}</td><td>${cell(format(m.disperser))}</td><td>${inputCell(m.raw.tocSteam ?? "", 'data-kind="raw" data-field="tocSteam"', inactiveDay)}</td><td>${inputCell(m.raw.pica121Vent ?? "", 'data-kind="raw" data-field="pica121Vent"', inactiveDay)}</td></tr>`);
+      totalRows.push(`<tr data-day="${d}"${inactiveDay ? ' class="invalid-day-row"' : ""}><td>${d}</td><td>${format(m.totalSteam)}</td><td>${format(m.totalProd)}</td><td>${format(m.totalUnit, 2)}</td><td>${cell(format(m.disperser))}</td><td>${inputCell(m.raw.tocSteam ?? "", 'data-kind="raw" data-field="tocSteam"', inactiveDay)}</td><td>${inputCell(m.raw.pica121Vent ?? "", 'data-kind="raw" data-field="pica121Vent"', inactiveDay)}</td></tr>`);
     }
 
     pm2Body.innerHTML = pm2Rows.join("");
@@ -1124,6 +1127,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const lines = [`엑셀 업로드가 완료되었습니다. (${result.year ?? year}년, 시트 ${(result.sheets || []).length}개)`,
         `호기별 ${result.unitRows ?? 0}건 · 공통값 ${result.commonRows ?? 0}건 · LNG ${result.lngRows ?? 0}건 · 스팀 구매 ${result.fuelRows ?? 0}건`];
       if (result.notFound && result.notFound.length) lines.push(`찾지 못한 칸: ${result.notFound.join(", ")}`);
+      if (result.lngPriceKept && result.lngPriceKept.length) lines.push(`LNG 단가는 엑셀 값 대신 단가 입력 값을 썼습니다: ${result.lngPriceKept.join(", ")}월`);
       alert(lines.join("\n"));
     } catch (error) {
       alert(error instanceof Error ? error.message : "엑셀 처리 중 오류가 발생했습니다.");

@@ -150,6 +150,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const tm3Steam = Number(tm3.steam || 0);
     const tm4Steam = Number(tm4.steam || 0);
     const tm5Steam = Number(tm5.steam || 0);
+    // 비용을 호기에 모두 나누는 기준이라 호기 스팀만 더한다 — 원조관 + 1.5K(tocSteam)는 넣지 않는다
     const totalSteam = pm2Steam + pm3Steam + tm3Steam + tm4Steam + tm5Steam;
 
     const pm2Prod = n(pm2.productionKg);

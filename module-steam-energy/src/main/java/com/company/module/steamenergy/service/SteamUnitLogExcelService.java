@@ -3,7 +3,9 @@ package com.company.module.steamenergy.service;
 import com.company.core.common.exception.BusinessException;
 import com.company.core.common.exception.ErrorCode;
 import com.company.module.steamenergy.dto.*;
+import com.company.module.steamenergy.entity.SteamPrice;
 import com.company.module.steamenergy.legacy.service.OriginalWorkbookFiles;
+import com.company.module.steamenergy.repository.SteamPriceRepository;
 import com.company.module.steamenergy.service.excel.SteamUnitLogWorkbookReader;
 import com.company.module.steamenergy.service.excel.SteamUnitLogWorkbookWriter;
 import com.company.module.steamenergy.service.excel.UnitLogSheetData;
@@ -20,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ import java.util.regex.Pattern;
  * 원단위 일지 누계 엑셀(월 시트 "N월일지" × 12) ↔ 네 표
  *
  * <p>가져오기: 시트마다 읽어 네 서비스의 한 달치 일괄 저장(clearMissing) 으로 넣는다 — 파일이 그 달의 기준이 된다.
+ *    단, LNG 단가는 단가 입력(steam_price)에 등록된 달이면 그 값을 쓴다.
  * <p>내보내기: 서식(원본 폴더의 "원단위 일지" 파일)에 연도 데이터를 채워 돌려준다.
  */
 @Slf4j
@@ -45,6 +49,7 @@ public class SteamUnitLogExcelService {
     private final SteamUnitDailyCommonService unitDailyCommonService;
     private final SteamLngDailyUsageService lngDailyUsageService;
     private final SteamFuelDailyUsageService fuelDailyUsageService;
+    private final SteamPriceRepository priceRepository;
 
     private final SteamUnitLogWorkbookReader reader = new SteamUnitLogWorkbookReader();
     private final SteamUnitLogWorkbookWriter writer = new SteamUnitLogWorkbookWriter();
@@ -56,6 +61,7 @@ public class SteamUnitLogExcelService {
         }
         List<String> sheets = new ArrayList<>();
         List<String> notFound = new ArrayList<>();
+        List<Integer> lngPriceKept = new ArrayList<>();
         int unitRows = 0, commonRows = 0, lngRows = 0, fuelRows = 0;
 
         try (InputStream in = file.getInputStream(); Workbook workbook = WorkbookFactory.create(in)) {
@@ -77,6 +83,7 @@ public class SteamUnitLogExcelService {
                 commonRows += c.getInserted() + c.getUpdated();
                 lngRows += l.getInserted() + l.getUpdated();
                 fuelRows += f.getInserted() + f.getUpdated();
+                if (applyRegisteredLngPrice(year, monthNo, data.lngRows())) lngPriceKept.add(monthNo);
                 sheets.add(sheet.getSheetName());
             }
         } catch (IOException e) {
@@ -91,7 +98,25 @@ public class SteamUnitLogExcelService {
                 .year(year).sheets(sheets)
                 .unitRows(unitRows).commonRows(commonRows).lngRows(lngRows).fuelRows(fuelRows)
                 .notFound(notFound)
+                .lngPriceKept(lngPriceKept)
                 .build();
+    }
+
+    /**
+     * 단가 입력에 LNG 단가가 있는 달은 그 값이 기준이다 — 엑셀에 적힌 단가(또는 빈칸)로 덮이지 않게 다시 넣는다.
+     *
+     * @return 엑셀에 다른 단가가 적혀 있어 단가 입력 값으로 바꿨으면 true
+     */
+    private boolean applyRegisteredLngPrice(int year, int month, List<SteamLngDailyUsageSaveRequest> rows) {
+        BigDecimal price = priceRepository.findByYearNoAndMonthNoAndItemCode(year, month, "lng_unit")
+                .map(SteamPrice::getPriceValue).orElse(null);
+        if (price == null) return false;
+        lngDailyUsageService.applyUnitPrice(year, month, price);
+        return rows.stream().anyMatch(r -> differs(r.getBoilerUnitPrice(), price) || differs(r.getBurnerUnitPrice(), price));
+    }
+
+    private static boolean differs(BigDecimal value, BigDecimal price) {
+        return value != null && value.compareTo(price) != 0;
     }
 
     public byte[] exportWorkbook(int year) {
@@ -120,6 +145,9 @@ public class SteamUnitLogExcelService {
                         commonYear.stream().filter(r -> r.getUsageDate().getMonthValue() == m).toList(),
                         lngYear.stream().filter(r -> r.getUsageDate().getMonthValue() == m).toList(),
                         fuelYear.stream().filter(r -> r.getUsageDate().getMonthValue() == m).toList());
+            }
+            for (Sheet sheet : workbook) {
+                if (sheet.getSheetName().endsWith("종합")) writer.fillYearSummary(sheet);
             }
             workbook.write(out);
             return out.toByteArray();

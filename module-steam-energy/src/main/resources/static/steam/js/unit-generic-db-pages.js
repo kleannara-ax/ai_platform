@@ -324,7 +324,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const paperSteam = pm2Steam + pm3McSteam + disperser + ventilation;
     const tissueSteam = tm3Steam + tm4Steam + tm5Steam;
 
-    return { pm2Steam, pm3McSteam, disperser, ventilation, tm3Steam, tm4Steam, tm5Steam, paperSteam, tissueSteam, totalSteam: paperSteam + tissueSteam };
+    const toc = Number(raw.tocSteam || 0);   // 원조관 + 1.5K — 총 스팀량에만 들어간다
+
+    return { pm2Steam, pm3McSteam, disperser, ventilation, tm3Steam, tm4Steam, tm5Steam, paperSteam, tissueSteam, totalSteam: paperSteam + tissueSteam + toc };
   }
 
   function buildInput(tableName, rowMode, rowKey, colIndex, value, forceReadonly = false) {
@@ -469,7 +471,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function yearlyUsageRatio(monthNo) {
     const a = yearlyUsageAggregate(monthNo);
-    const total = a.totalSteam || 0;
+    // 비율은 호기끼리 나눈 것이라 원조관 + 1.5K 는 넣지 않는다 (다섯 호기 합 = 100%)
+    const total = a.paperSteam + a.tissueSteam;
     const ratioOf = (value) => (total > 0 ? (value / total) * 100 : 0);
     return {
       pm2: ratioOf(a.pm2Steam),
@@ -477,7 +480,7 @@ document.addEventListener("DOMContentLoaded", () => {
       tm3: ratioOf(a.tm3Steam),
       tm4: ratioOf(a.tm4Steam),
       tm5: ratioOf(a.tm5Steam),
-      total: ratioOf(a.totalSteam),
+      total: ratioOf(total),
     };
   }
 
@@ -836,23 +839,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     rows.push(buildSummaryRow(tableName, "total", "합계", totalCols - 1));
     rows.push(buildSummaryRow(tableName, "avg", "평균", totalCols - 1));
-    tbody.innerHTML = rows.join("");
-  }
-
-  function renderYearlyTable(table) {
-    const tableName = table.dataset.cellTable;
-    const tbody = table.querySelector("tbody");
-    const totalCols = getLeafColumnCount(table);
-    if (!tbody || !tableName || totalCols < 2) return;
-    const rows = [];
-    for (let monthNo = 1; monthNo <= 12; monthNo += 1) {
-      const values = yearlyValues(tableName, monthNo);
-      const cells = [`<td>${monthNo}월</td>`];
-      for (const col of columnOrder(tableName, totalCols - 1)) {
-        cells.push(`<td>${buildInput(tableName, "yearly", String(monthNo).padStart(2, "0"), col, values[col] ?? "")}</td>`);
-      }
-      rows.push(`<tr>${cells.join("")}</tr>`);
-    }
     tbody.innerHTML = rows.join("");
   }
 
@@ -1309,7 +1295,7 @@ document.addEventListener("DOMContentLoaded", () => {
     for (let monthNo = 1; monthNo <= 12; monthNo += 1) {
       const values = yearlyValues(tableName, monthNo);
       const cells = [`<td>${monthNo}\uC6D4</td>`];
-      for (let col = 0; col < totalCols - 1; col += 1) {
+      for (const col of columnOrder(tableName, totalCols - 1)) {
         cells.push(`<td>${buildInput(tableName, "yearly", String(monthNo).padStart(2, "0"), col, values[col] ?? "")}</td>`);
       }
       rows.push(`<tr>${cells.join("")}</tr>`);
