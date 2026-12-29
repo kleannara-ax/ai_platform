@@ -767,9 +767,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ─── 소각재 반출 업체 이름 변경 · 추가 · 삭제 ───────────────────────
   //  바꾼 달부터 적용되고 지난달 이름은 그대로다. 엑셀을 올릴 때 이름이 다르면 서버가 같은 방식으로 바꾼다.
+  //  이름 변경은 늘 되고, 추가 · 삭제 버튼은 '소각재' 칸의 편집을 켠 동안만 보인다. 월이나 보기를 바꾸면 편집은 꺼진다.
+  let ashEditKey = "";
+  const ashViewKey = () => `${monthKey()}|${activeView}`;
+
+  function syncAshEditMode() {
+    const editing = ashEditKey === ashViewKey();
+    if (!editing) ashEditKey = "";
+    mainWrap.classList.toggle("is-ash-editing", editing);
+    const toggle = mainWrap.querySelector("[data-ash-edit]");
+    if (!toggle) return;
+    toggle.textContent = editing ? "완료" : "편집";
+    toggle.title = editing ? "업체 편집을 마칩니다" : "반출 업체를 추가하거나 삭제합니다";
+    toggle.setAttribute("aria-pressed", String(editing));
+  }
+
   function decorateAshVendors() {
     const vendors = detailData?.main?.ashVendors;
     if (!vendors) return;
+    mainWrap.querySelector(`[data-cell-ref="A${ASH_KINDS[0].headRow}"]`)
+      ?.insertAdjacentHTML("beforeend", `<button type="button" class="ash-vendor-edit" data-ash-edit="1"></button>`);
+    syncAshEditMode();
     ASH_KINDS.forEach((kind) => {
       const head = mainWrap.querySelector(`[data-cell-ref="B${kind.headRow}"]`);
       if (head) head.insertAdjacentHTML("beforeend", ` <button type="button" class="ash-vendor-add" data-ash-add="${kind.code}" title="${kind.label} 반출 업체를 추가합니다">+ 업체</button>`);
@@ -833,9 +851,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   mainWrap.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest("[data-ash-rename],[data-ash-add],[data-ash-remove]") : null;
+    const button = event.target instanceof Element ? event.target.closest("[data-ash-edit],[data-ash-rename],[data-ash-add],[data-ash-remove]") : null;
     if (!button || addRowSelectMode) return;
-    if (button.dataset.ashRename) {
+    if (button.dataset.ashEdit) {
+      ashEditKey = ashEditKey ? "" : ashViewKey();
+      syncAshEditMode();
+    } else if (button.dataset.ashRename) {
       const row = Number(button.dataset.ashRename);
       openAshNameInput(button, detailData.main.ashVendors[row], (name) => changeAshVendor("rename", { sheetRowNo: row, vendorName: name }));
     } else if (button.dataset.ashAdd) {
