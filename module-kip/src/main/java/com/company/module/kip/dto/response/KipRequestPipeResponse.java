@@ -22,6 +22,7 @@ public class KipRequestPipeResponse {
     private String material;
     private BigDecimal amount;
     private String viaText;
+    private String labelCell;
     private String boxEquipmentNo;
     private String boxSide;
     private Integer boxRow;
@@ -44,6 +45,7 @@ public class KipRequestPipeResponse {
                 .material(e.getMaterial())
                 .amount(e.getAmount())
                 .viaText(e.getViaText())
+                .labelCell(e.getLabelCell())
                 .boxEquipmentNo(e.getBoxEquipmentNo())
                 .boxSide(e.getBoxSide())
                 .boxRow(e.getBoxRow())

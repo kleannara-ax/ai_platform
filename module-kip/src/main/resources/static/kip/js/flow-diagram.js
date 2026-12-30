@@ -39,8 +39,9 @@
     function ends(s) { return { f: s.p.from && info[s.p.from] ? s.p.from : null, t: s.p.to && info[s.p.to] ? s.p.to : null }; }
     pipes.forEach(function (s) {
       var e = ends(s);
-      if (e.f) { T(e.f).outOld += val(s.old); T(e.f).outNow += val(s.now); if (s.over > 0) T(e.f).over++; }
-      if (e.t) { T(e.t).inOld += val(s.old); T(e.t).inNow += val(s.now); if (s.over > 0) T(e.t).over++; }
+      var cnt = s.gas ? 0 : 1;      // 기체(공기) 유량은 설비 입출량 합계에 넣지 않는다
+      if (e.f) { T(e.f).outOld += cnt * val(s.old); T(e.f).outNow += cnt * val(s.now); if (s.over > 0) T(e.f).over++; }
+      if (e.t) { T(e.t).inOld += cnt * val(s.old); T(e.t).inNow += cnt * val(s.now); if (s.over > 0) T(e.t).over++; }
       // 확정 설계와 달라진 배관(신규·제거·유량 변경·수동 지정·필요시 표기 변경)과 그 양 끝 설비 → 검토 화면에서 노란색으로 강조
       s.changed = s.isNew || s.removed || s.fixed || Math.abs(val(s.now) - val(s.old)) > SAME || (s.now === null) !== (s.old === null) || s.standbyNow !== s.standbyOld;
       if (s.changed) { if (e.f) T(e.f).changed = true; if (e.t) T(e.t).changed = true; }
@@ -294,7 +295,7 @@
   function label(m, id) {
     var n = m.nodes[id];
     if (!n) return id;
-    if (n.type === 'eq') return id + (n.name ? ' ' + n.name : '');
+    if (n.type === 'eq') return KIP.redistribute.idText(id) + (n.name ? ' ' + n.name : '');
     return (n.type === 'src' ? '외부 공급원: ' : n.type === 'sink' ? '외부 배출처: ' : '') + n.labels.join(', ');
   }
 
@@ -399,7 +400,7 @@
     out += '<div class="rq-row fd-bar"><label class="chk fd-auto" title="켜면 이 변경으로 영향을 받는 전단·후단의 모든 설비에서 조정 가능한 기존 배관 유량을 확정 설계 비율대로 자동 계산합니다. 기본은 꺼짐(손으로 조절)입니다."><input type="checkbox" data-rf="autoRatio"' + (req.autoRatio ? ' checked' : '') + '> 연결 배관 비율별 분배</label> <span>공정 전체(순환수 제외) 유입 <b>' + fmt(t.extIn.now) + '</b> · 배출 <b>' + fmt(t.extOut.now) + '</b> · 차이 <b>' + (Math.abs(diffNow) <= SAME ? '0' : signed(diffNow)) + '</b> 톤/일</span> ' + state +
       ' <button class="small primary" data-act="ee-pipe" title="기존 설비 사이에 새 배관을 놓습니다">＋ 배관설치</button>' +
       ' <span>하천 유입 <b>' + fmt(t.riverIn.now) + '</b> · 하천 방류 <b>' + fmt(t.riverOut.now) + '</b></span> ' +
-      (Math.abs(t.riverIn.now - t.riverIn.old) > SAME || Math.abs(t.riverOut.now - t.riverOut.old) > SAME ? '<span class="pill error">하천 유입·방류량이 바뀜 · 확정 불가</span>' : '<span class="pill ok">하천 유입·방류 변동 없음</span>') +
+      (Math.abs(t.riverIn.now - t.riverIn.old - t.riverNew) > SAME || Math.abs(t.riverOut.now - t.riverOut.old) > SAME ? '<span class="pill error">하천 유입·방류량이 바뀜 · 확정 불가</span>' : t.riverNew > SAME ? '<span class="pill warn">신규 설비 하천수 +' + fmt(t.riverNew) + ' · 유입량 인허가 변경 확인</span>' : '<span class="pill ok">하천 유입·방류 변동 없음</span>') +
       '<span class="spacer"></span><span>표시 범위 <button class="small" data-act="fd-depth" data-d="-1"' + (ui.depth > 0 ? '' : ' disabled') + '>− 좁게</button> ' +
       '<b>' + (ui.depth ? '주변 ' + ui.depth + '단계까지' : ui.scope ? (ui.near ? '선택 설비와 전·후단 설비' : '선택 설비만') : '변경 설비와 앞뒤 설비만') + '</b> <button class="small" data-act="fd-depth" data-d="1"' + (ui.depth < 4 ? '' : ' disabled') + '>＋ 넓게</button>' +
       (Object.keys(ui.extra).length ? ' <button class="small" data-act="fd-reset">펼친 설비 접기</button>' : '') + '</span></div>' +
@@ -440,13 +441,13 @@
       var p = s.p, where = a.type === 'src' ? ' ← ' + (p.fromLabel || '외부') : c.type === 'sink' ? ' → ' + (p.toLabel || '외부') : '';
       var tags = (s.isNew ? '<span class="pill new">신규</span> ' : '') + (s.standbyOld ? '<span class="tag gray">원래 (필요시) 배관</span> ' : '') +
         (s.standbyNow && !s.standbyOld ? '<span class="tag gray">(필요시) 표기로 전환</span> ' : '') +
-        (s.river ? '<span class="pill error">하천 ' + (a.type === 'src' ? '유입' : '방류') + ' · 변동 불가</span> ' : '') +
+        (s.riverOk ? '<span class="pill warn">신규 설비 하천수 · 유입량 인허가 변경 확인</span> ' : s.river ? '<span class="pill error">하천 ' + (a.type === 'src' ? '유입' : '방류') + ' · 변동 불가</span> ' : '') +
         (s.over > 0 ? '<span class="pill warn">인허가 기준 초과 +' + fmt(s.over) + ' (순환 배관, 허용)</span> ' : '') +
         (s.fixed ? '<span class="pill auto">수동 지정</span> <button class="small" data-act="fd-unfix" data-key="' + esc(s.key) + '">자동으로 되돌리기</button>' : '');
       return '<tr><td><b>' + esc(p.material || '(물질명 없음)') + '</b>' + esc(where) + '<br><small>기존 확정 ' + (s.old === null ? (s.isNew ? '—' : '(필요시)') : fmt(s.old)) +
         ' · 인허가 상한 ' + (p.permit === null || p.permit === undefined ? '없음' : fmt(p.permit)) + '</small></td>' +
         '<td class="num">' + (s.removed ? '<span class="pill error">폐쇄 · 0</span>' :
-          '<input data-fdk="' + esc(s.key) + '" data-now="' + (s.now === null ? '' : s.now) + '" value="' + (s.now === null ? '' : s.now) + '" placeholder="미배정" size="10"' + (s.river && !s.fixed ? ' disabled' : '') + '> 톤/일') +
+          '<input data-fdk="' + esc(s.key) + '" data-now="' + (s.now === null ? '' : s.now) + '" value="' + (s.now === null ? '' : s.now) + '" placeholder="미배정" size="10"' + (s.river && !s.riverOk && !s.fixed ? ' disabled' : '') + '> 톤/일') +
         (s.isNew || s.removed || s.river ? '' : '<br><label class="chk fd-sb" title="체크하고 적용하면 이 배관을 수치 없는 (필요시) 배관으로 표기합니다. 유량도 0이 됩니다. 체크를 풀고 적용하면 원래대로 돌아갑니다."><input type="checkbox" data-fds="' + esc(s.key) + '" data-was="' + (s.standbyNow ? 1 : 0) + '" data-orig="' + (s.standbyOld ? 1 : 0) + '"' + (s.standbyNow ? ' checked' : '') + '> (필요시) 배관으로 변경 <small>· 유량 0</small></label>') + '</td>' +
         '<td>' + tags + '</td></tr>';
     }).join('');
@@ -480,7 +481,7 @@
       if (key.indexOf('new:') === 0) {
         var np = req.addPipes.filter(function (x) { return 'new:' + x.uid === key; })[0];
         if (np) { np.amount = v; delete req.fixed[key]; }
-      } else req.fixed[key] = v;
+      } else req.fixed[key] = KIP.redistribute.stored(key, v);
       changed = true;
     });
     if (bad) { alert('유량은 0 이상의 숫자로 입력하세요.'); return; }
@@ -490,8 +491,8 @@
       req.standby = req.standby || {};
       if (cb.checked === (cb.dataset.orig === '1')) delete req.standby[cb.dataset.fds]; else req.standby[cb.dataset.fds] = cb.checked;
       // (필요시)로 바꾸면 유량도 0으로 한다(사용자 결정 2026-12-02). 체크를 풀면 0으로 묶어 둔 것을 풀어 자동 계산으로 되돌린다.
-      if (cb.checked && cb.dataset.orig !== '1') req.fixed[cb.dataset.fds] = 0;
-      else if (req.fixed[cb.dataset.fds] === 0) delete req.fixed[cb.dataset.fds];
+      if (cb.checked && cb.dataset.orig !== '1') req.fixed[cb.dataset.fds] = KIP.redistribute.stored(cb.dataset.fds, 0);
+      else if (req.fixed[cb.dataset.fds] === KIP.redistribute.stored(cb.dataset.fds, 0)) delete req.fixed[cb.dataset.fds];
       changed = true;
     });
     closePop();

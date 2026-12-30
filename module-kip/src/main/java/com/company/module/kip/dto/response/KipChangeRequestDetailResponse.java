@@ -21,4 +21,5 @@ public class KipChangeRequestDetailResponse {
     private List<KipRequestScopeEquipmentResponse> scopeEquipment;
     private List<KipRequestResultRowResponse> resultRows;
     private List<KipRequestResultCheckResponse> resultChecks;
+    private List<KipRequestMemoResponse> memos;
 }

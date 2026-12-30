@@ -715,13 +715,18 @@
    *   유출 = 그 설비에서 나가는 문구(out, treat) + 그 설비에서 출발하는 시트 내부 흐름
    * 취소선 문구는 뺀다. 단위가 다른 수치는 섞지 않고 단위별로 따로 더한다. in/out 은 "톤/일" 합계.
    */
-  function balances(sheet) {
+  // "ton/일"은 톤/일과 같고, "187.28/일"처럼 톤을 빠뜨린 문구도 톤/일이다(담당 부서 점검결과 2026-12-09 의 질량과 같음)
+  function unitOf(fl) { var u = String(fl.unit || '').toLowerCase(); return u === 'ton/일' || u === '/일' ? '톤/일' : fl.unit; }
+  // merges: 합류 배관 목록(merge.js). 주지 않으면 이 시트에서 이미 판정한 것을 쓴다. calcNow: 문구 없는 합류 배관의 지금 유량
+  function balances(sheet, merges, calcNow) {
+    var list = merges || (KIP.merge && KIP.merge.known(sheet.blocks)), joined = list && list.length ? KIP.merge.apply(sheet.flows, list, calcNow) : null;
+    if (joined) sheet = { blocks: sheet.blocks, flows: joined.flows };
     var res = {}, byId = {};
     sheet.blocks.forEach(function (b) { res[b.cell] = { 'in': 0, out: 0, units: {} }; if (!byId[b.id]) byId[b.id] = b.cell; });
     function add(cell, side, fl) {
       var r = res[cell];
       if (!r) return;
-      var unit = fl.unit.toLowerCase() === 'ton/일' ? '톤/일' : fl.unit;   // "ton/일" 표기는 톤/일과 같다
+      var unit = unitOf(fl);   // "ton/일" 표기는 톤/일과 같다
       var u = r.units[unit] = r.units[unit] || { 'in': 0, out: 0 };
       u[side] += fl.amount;
       if (unit === '톤/일') r[side] += fl.amount;
@@ -730,7 +735,8 @@
     var byCell = {};
     sheet.flows.forEach(function (fl) { byCell[fl.cell] = fl; });
     sheet.flows.forEach(function (fl) {
-      if (fl.strike || fl.closed || fl.duplicate || fl.amount === null) return;
+      if (fl.strike || fl.closed || fl.gone || fl.duplicate || fl.amount === null) return;
+      if (KIP.redistribute && KIP.redistribute.isGas(fl.material)) return;      // 기체(공기) 유량은 입출량 합계에 넣지 않는다(사용자 결정 2026-12-22)
       if (!fl.ownerCell && fl.dir !== 'internal') return;   // 도착 설비를 못 찾은 시트 내부 흐름도 출발 설비의 유출로는 센다
       if (fl.dir === 'in' || fl.dir === 'internal') add(fl.ownerCell, 'in', fl);
       if (fl.dir === 'out' || fl.dir === 'treat') add(fl.ownerCell, 'out', fl);
@@ -745,29 +751,36 @@
     //   A에서 똑같은 양으로 두 설비에 나눠 보내는 경우(A의 수지가 이미 맞음)는 건드리지 않는다.
     var bySrc = {};
     sheet.flows.forEach(function (fl) {
-      if (fl.dir !== 'internal' || fl.strike || fl.closed || fl.duplicate || fl.amount === null || !fl.ownerCell) return;
+      if (fl.dir !== 'internal' || fl.strike || fl.closed || fl.gone || fl.duplicate || fl.amount === null || !fl.ownerCell) return;
       if (!fl.other || !fl.other.ids.length || !byId[fl.other.ids[0]]) return;
       var k = byId[fl.other.ids[0]] + '|' + fl.material.replace(/\s+/g, '') + '|' + fl.amount + '|' + fl.unit;
       var prev = bySrc[k];
       if (!prev) { bySrc[k] = fl; return; }
       if (prev.ownerCell === fl.ownerCell) return;
-      var a = res[byId[fl.other.ids[0]]], unit = fl.unit.toLowerCase() === 'ton/일' ? '톤/일' : fl.unit;
+      var a = res[byId[fl.other.ids[0]]], unit = unitOf(fl);
       if (unit !== '톤/일' || Math.abs((a.out - a['in']) - fl.amount) > 0.03) return;
       a.out -= fl.amount; a.units[unit].out -= fl.amount;
       res[prev.ownerCell]['in'] -= fl.amount; res[prev.ownerCell].units[unit]['in'] -= fl.amount;
       (a.passed = a.passed || []).push(prev.cell);
       (res[prev.ownerCell].passed = res[prev.ownerCell].passed || []).push(prev.cell);
     });
+    if (joined) joined.add.forEach(function (a) {
+      var r = res[a.cell], u;
+      if (!r) return;
+      u = r.units['톤/일'] = r.units['톤/일'] || { 'in': 0, out: 0 };
+      u[a.side] += a.amount; r[a.side] += a.amount;
+    });
+    // 아래는 합류 배관으로 판정하지 못한 것(배치 정보가 없는 시트 등)에만 쓰는 예전 규칙이다.
     // 합류 유입 X 와 그 아래에 적힌 흐름 수치 T (출발 설비 A → 도착 설비 B):
     //   T 가 합류 뒤의 양이면 A가 내보낸 양은 T − X 이고 B의 유입은 T 다(X를 또 더하면 안 된다).
     //   T 가 합류 앞의 양이면 A의 유출은 T, B의 유입은 T + X 다.
     // 그림만으로는 어느 쪽인지 셀 위치로 가를 수 없어, A의 유입·유출이 T 그대로 이미 맞으면 "합류 앞",
     // 아니면 "합류 뒤"로 읽는다. 적용한 문구는 res[셀].merged 에 적어 화면에서 알린다.
     sheet.flows.forEach(function (fl) {
-      if (!fl.inStream || fl.strike || fl.closed || fl.duplicate || fl.amount === null || !res[fl.ownerCell]) return;
+      if (!fl.inStream || fl.strike || fl.closed || fl.gone || fl.duplicate || fl.amount === null || !res[fl.ownerCell]) return;
       var st = byCell[fl.inStream], src = st && st.other && st.other.ids.length ? byId[st.other.ids[0]] : null;
       if (!src || !res[src] || src === fl.ownerCell) return;
-      var unit = fl.unit.toLowerCase() === 'ton/일' ? '톤/일' : fl.unit;
+      var unit = unitOf(fl);
       if (unit !== '톤/일') return;
       if (Math.abs(res[src]['in'] - res[src].out) <= 0.03) return;   // 합류 앞의 양으로 이미 맞음
       if (Math.abs(res[fl.ownerCell]['in'] - res[fl.ownerCell].out) <= 0.03) return;
@@ -805,27 +818,55 @@
         s.blocks.forEach(function (b) {
           if (masterKeys && !masterKeys[b.id] && !seenIds[b.id]) { seenIds[b.id] = true; stats.notInMaster++; }
         });
+        var alt = {};
+        ((KIP.merge && KIP.merge.known(s.blocks)) || []).forEach(function (m) {
+          if (!m.mode) return;
+          var o = m.mode === 'up' ? { id: m.up, cell: m.upCell } : { id: m.low, cell: m.lowCell };
+          m.xs.forEach(function (c) { alt[c] = o; });
+        });
         s.flows.forEach(function (fl) {
           stats.flows++;
           if (fl.strike) stats.strike++;
           if (fl.dir === 'unknown') stats.unknown++;
           if (fl.amount === null) { stats.standby++; return; }
-          if (fl.duplicate || fl.closed) return;
+          if (fl.duplicate || fl.closed || fl.gone) return;
           if (s.hidden || fl.strike || !fl.owner || !fl.other || !fl.other.ids.length) return;
           if (fl.dir !== 'in' && fl.dir !== 'out') return;
-          list.push({ key: fi + ':' + si + ':' + fl.cell, sheet: s.name, flow: fl });
+          list.push({ key: fi + ':' + si + ':' + fl.cell, sheet: s.name, flow: fl, alt: alt[fl.cell] || null });
         });
       });
     });
-    var index = {};   // "출발>도착" → 문구 목록 (방향별)
-    list.forEach(function (x) {
-      x.flow.other.ids.forEach(function (id) {
-        var pair = x.flow.dir === 'in' ? id + '>' + x.flow.owner : x.flow.owner + '>' + id;
-        var k = x.flow.dir + '|' + pair;
-        (index[k] = index[k] || []).push(x);
-      });
-    });
     function same(a, b) { return a.replace(/\s+/g, '') === b.replace(/\s+/g, ''); }
+    var index;   // "출발>도착" → 문구 목록 (방향별)
+    function build() {
+      index = {};
+      list.forEach(function (x) {
+        x.flow.other.ids.forEach(function (id) {
+          var pair = x.flow.dir === 'in' ? id + '>' + x.flow.owner : x.flow.owner + '>' + id;
+          var k = x.flow.dir + '|' + pair;
+          (index[k] = index[k] || []).push(x);
+        });
+      });
+    }
+    function hit(fl, owner) {
+      return fl.other.ids.some(function (id) {
+        var pair = fl.dir === 'in' ? id + '>' + owner : owner + '>' + id;
+        return (index[(fl.dir === 'in' ? 'out' : 'in') + '|' + pair] || []).some(function (y) { return same(y.flow.material, fl.material) && y.flow.unit === fl.unit && Math.abs(y.flow.amount - fl.amount) < 0.0051; });
+      });
+    }
+    build();
+    // 두 설비 사이 세로선 중간에 붙는 유입 문구(합류, merge.js)는 위 설비 옆에 적혀 있어도 아래 설비로 들어가는 것이다.
+    // 원래 읽은 설비로는 짝이 맞지 않고 합류로 읽은 설비로는 물질·수치가 같은 짝이 있을 때만 그 설비의 문구로 대조한다
+    // (예: 위 설비와 아래 설비 사이로 들어오는 7.36 — 사용자 지적 2026-12-29)
+    var moved = 0;
+    list.forEach(function (x) {
+      if (!x.alt || x.alt.id === x.flow.owner || hit(x.flow, x.flow.owner) || !hit(x.flow, x.alt.id)) return;
+      var copy = {};
+      Object.keys(x.flow).forEach(function (k) { copy[k] = x.flow[k]; });
+      copy.owner = x.alt.id; copy.ownerCell = x.alt.cell;
+      x.flow = copy; moved++;
+    });
+    if (moved) build();
     list.forEach(function (x) {
       var fl = x.flow, cands = [], seen = {};
       fl.other.ids.forEach(function (id) {
@@ -840,7 +881,7 @@
       stats[st]++;
       status[x.key] = {
         status: st,
-        others: (sameMat.length ? sameMat : cands).slice(0, 6).map(function (y) { return { sheet: y.sheet, cell: y.flow.cell, text: y.flow.text }; })
+        others: (sameMat.length ? sameMat : cands).slice(0, 6).map(function (y) { return { sheet: y.sheet, cell: y.flow.cell, text: y.flow.text, amount: y.flow.amount }; })
       };
     });
     return { stats: stats, status: status };

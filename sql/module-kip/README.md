@@ -9,7 +9,7 @@
 - 화면: `/kip/index.html` (정적 HTML/JS, 플랫폼 SPA 안에서 iframe 으로 로드)
 - API: `/kip-api/**`
 - 패키지: `com.company.module.kip`
-- DB: 플랫폼과 같은 DB(`platform_db`)의 `kip_*` 테이블 31개
+- DB: 플랫폼과 같은 DB(`platform_db`)의 `kip_*` 테이블 32개
 
 엑셀 해석과 물질수지 계산은 화면(브라우저)이 한다. 서버는 저장·조회·동시 수정 확인만 맡는다.
 
@@ -35,7 +35,7 @@
 | 테이블 | 컬럼 수(공통 7개 포함) | 설명 |
 |---|---|---|
 | `kip_flowsheet_file` | 13 | 공정도 엑셀 파일 |
-| `kip_flowsheet_sheet` | 24 | 공정도 시트 |
+| `kip_flowsheet_sheet` | 28 | 공정도 시트 |
 | `kip_sheet_block` | 15 | 공정도 설비 블록 |
 | `kip_sheet_block_line` | 11 | 설비 블록의 줄 |
 | `kip_sheet_block_permit` | 11 | 설비 블록의 범위 관리번호 |
@@ -56,15 +56,20 @@
 | `kip_request_pipe` | 26 | 변경 요청의 신규 배관 |
 | `kip_request_pipe_replace` | 12 | 신규 배관이 대체하는 기존 배관 |
 | `kip_request_pipe_setting` | 12 | 변경 요청의 기존 배관 설정 |
-| `kip_request_equipment_setting` | 22 | 변경 요청의 기존 설비 설정 |
+| `kip_request_equipment_setting` | 26 | 변경 요청의 기존 설비 설정 |
 | `kip_request_result_row` | 16 | 변경 요청 확정 결과(배관) |
 | `kip_request_result_check` | 11 | 변경 요청 확정 결과(확인 항목) |
+| `kip_request_memo` | 16 | 변경 요청의 공정도 메모(시트의 칸에 적는 글자) |
 | `kip_request_scope_equipment` | 11 | 시나리오에서 고른 설비 |
 | `kip_request_comment` | 10 | 시나리오·확정 이력의 댓글 |
 | `kip_design_pipe_amount` | 12 | 확정 설계의 배관 유량 |
 | `kip_design_pipe` | 24 | 확정 설계의 신규 배관 |
 | `kip_design_equipment` | 29 | 확정 설계의 신규 설비 |
-| `kip_design_equipment_edit` | 20 | 확정 설계의 설비 정보 수정 |
+| `kip_design_equipment_edit` | 24 | 확정 설계의 설비 정보 수정 |
+
+**원본 정정 요청**(`kip_change_request.SOURCE_UID = 'correction'`): 원래 맞지 않던 기존 유량을 담당 부서가 확인한 값으로 바로잡는 확정 요청이다.
+화면에서는 만들 수 없고 정정 SQL 로만 넣는다. 수지·상한 검사와 하천 유입·방류량 변경은 오류가 아니라 확인 항목으로 알리고, 연결 오류와 음수 유량은 그대로 막는다(일반 변경 요청에서는 기존 설비의 하천 유량을 바꿀 수 없다).
+엑셀에서 가져온 원본(`kip_sheet_flow`)은 고치지 않는다. 정정 SQL 에는 실제 유량이 들어가므로 저장소에 올리지 않는다.
 
 모든 테이블에 공통 컬럼 7개(`CREATED_AT, CREATED_BY, UPDATED_AT, UPDATED_BY, DELETED_YN, DELETED_AT, DELETED_BY`)가 있다.
 삭제는 모두 `DELETED_YN='Y'` 소프트 삭제다. 메타(EAV) 테이블·JSON 컬럼·범용 저장 테이블은 없다.
@@ -106,6 +111,10 @@
 |  |  | DEFAULT_ROW_HEIGHT | INT | Y | 기본 행 높이(px) | 기본 행 높이(px) |
 |  |  | MAX_COL | INT | Y | 마지막 열 | 마지막 열 |
 |  |  | MAX_ROW | INT | Y | 마지막 행 | 마지막 행 |
+|  |  | PRINT_COL_FROM | INT | Y | 인쇄영역 첫 열(0부터, 인쇄영역이 없으면 NULL) | 엑셀 인쇄영역 |
+|  |  | PRINT_ROW_FROM | INT | Y | 인쇄영역 첫 행 | 엑셀 인쇄영역 |
+|  |  | PRINT_COL_TO | INT | Y | 인쇄영역 마지막 열(0부터) | 엑셀 인쇄영역 |
+|  |  | PRINT_ROW_TO | INT | Y | 인쇄영역 마지막 행 | 엑셀 인쇄영역 |
 | 공정도 설비 블록 | kip_sheet_block | BLOCK_ID | BIGINT | N | 블록 ID | (PK) |
 |  |  | SHEET_ID | BIGINT | N | 시트 ID | (부모 ID) |
 |  |  | PERMIT_NO | VARCHAR(30) | N | 인허가 관리번호 | 인허가 관리번호 |
@@ -213,6 +222,7 @@
 |  |  | FLIP_H_YN | CHAR(1) | N | 좌우 뒤집힘 여부 | 좌우 뒤집힘 여부 |
 |  |  | FLIP_V_YN | CHAR(1) | N | 상하 뒤집힘 여부 | 상하 뒤집힘 여부 |
 |  |  | BENT_YN | CHAR(1) | N | 꺾인 선 여부 | 꺾인 선 여부 |
+|  |  | ARC_YN | CHAR(1) | N | 교차 구간 반원(원호 도형) 여부 | 교차 구간 반원 여부 |
 | 시트 유입원·유출처 상자 자리 | kip_sheet_ref_box | REF_BOX_ID | BIGINT | N | 상자 자리 ID | (PK) |
 |  |  | SHEET_ID | BIGINT | N | 시트 ID | (부모 ID) |
 |  |  | SIDE | VARCHAR(10) | N | 쪽(left/final 등) | 쪽(left/final 등) |
@@ -275,7 +285,7 @@
 |  |  | CONFIRMED_BY | VARCHAR(50) | Y | 확정한 사용자 로그인 ID | 확정한 사용자 로그인 ID |
 |  |  | VERSION_NO | BIGINT | N | 저장 횟수(동시 수정 덮어쓰기 방지) | 저장 횟수(동시 수정 덮어쓰기 방지) |
 |  |  | SCENARIO_NO | INT | Y | 시나리오 번호(임시저장한 시나리오에만) | 시나리오 번호(서버가 1부터 차례로 매긴다) |
-|  |  | SOURCE_UID | VARCHAR(40) | Y | 어느 요청에서 나왔는지(REQUEST_UID) | 임시저장이면 작업하던 요청, 불러온 작업본이면 불러온 시나리오 |
+|  |  | SOURCE_UID | VARCHAR(40) | Y | 어느 요청에서 나왔는지(REQUEST_UID) | 임시저장이면 작업하던 요청, 불러온 작업본이면 불러온 시나리오. `correction` 이면 원본 정정 요청 |
 | 변경 요청의 신규 설비 | kip_request_equipment | REQUEST_EQUIPMENT_ID | BIGINT | N | 신규 설비 ID | (PK) |
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
@@ -311,6 +321,7 @@
 |  |  | MATERIAL | VARCHAR(100) | Y | 물질명 | 물질명 |
 |  |  | AMOUNT | DECIMAL(18,6) | Y | 유량 | 유량 |
 |  |  | VIA_TEXT | VARCHAR(100) | Y | 경유 표시 | 경유 표시 |
+|  |  | LABEL_CELL | VARCHAR(150) | Y | 문구를 적을 자리(시트!셀) | 이미 그려진 화살표 옆에 유량 문구만 적는 새 연결. 비면 유입원·유출처 상자로 그림 |
 |  |  | BOX_EQUIPMENT_NO | VARCHAR(30) | Y | 상자를 놓은 설비 | 상자를 놓은 설비 |
 |  |  | BOX_SIDE | VARCHAR(5) | Y | 상자 쪽(in/out) | 상자 쪽(in/out) |
 |  |  | BOX_ROW | INT | Y | 상자 행 | 상자 행 |
@@ -342,6 +353,10 @@
 |  |  | EDIT_WASTE_CODE | VARCHAR(30) | Y | 고친 폐기물 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
 |  |  | EDIT_NOISE_CODE | VARCHAR(30) | Y | 고친 소음진동 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
 |  |  | EDIT_AIR_CODE | VARCHAR(30) | Y | 고친 대기 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | MOVE_FILE | VARCHAR(200) | Y | 옮긴 자리 파일 | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
+|  |  | MOVE_SHEET | VARCHAR(100) | Y | 옮긴 자리 시트 | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
+|  |  | MOVE_AFTER | VARCHAR(30) | Y | 옮긴 자리(이 설비 다음) | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
+|  |  | MOVE_ZONE | VARCHAR(10) | Y | 옮긴 자리 구역 | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
 |  |  | NO_BALANCE_YN | CHAR(1) | N | 물질수지 미계산 시설 지정 | Y: 지정, C: 지정 해제, N: 변경 없음(기본) |
 |  |  | CLOSE_YN | CHAR(1) | N | 설비 폐쇄 요청 여부 | 기본 N |
 | 변경 요청 확정 결과(배관) | kip_request_result_row | RESULT_ROW_ID | BIGINT | N | 결과 행 ID | (PK) |
@@ -357,6 +372,15 @@
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
 |  |  | CHECK_TEXT | VARCHAR(1000) | N | 확인 항목 글자 | 확인 항목 글자 |
+| 변경 요청의 공정도 메모 | kip_request_memo | REQUEST_MEMO_ID | BIGINT | N | 메모 ID | (PK) |
+|  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
+|  |  | SEQ_NO | INT | N | 순서 | 순서 |
+|  |  | MEMO_UID | VARCHAR(40) | N | 메모 고유값 | (화면 내부 값) |
+|  |  | FILE_NAME | VARCHAR(255) | N | 공정도 파일 이름 | 메모를 적은 공정 |
+|  |  | SHEET_NAME | VARCHAR(100) | N | 시트 이름 | 메모를 적은 시트 |
+|  |  | CELL_REF | VARCHAR(10) | N | 글자를 적는 칸 | 적을 칸 |
+|  |  | MEMO_TEXT | VARCHAR(500) | N | 메모 글자 | 글자 |
+|  |  | PERMIT_NO | VARCHAR(30) | Y | 폐쇄 메모일 때 그 설비의 인허가 관리번호 | 설비 폐쇄 때 적은 메모 |
 | 시나리오에서 고른 설비 | kip_request_scope_equipment | SCOPE_EQUIPMENT_ID | BIGINT | N | 선택 설비 ID | (PK) |
 |  |  | REQUEST_ID | BIGINT | N | 변경 요청 ID | (부모 ID) |
 |  |  | SEQ_NO | INT | N | 순서 | 순서 |
@@ -379,6 +403,7 @@
 |  |  | MATERIAL | VARCHAR(100) | Y | 물질명 | 물질명 |
 |  |  | AMOUNT | DECIMAL(18,6) | Y | 유량 | 유량 |
 |  |  | VIA_TEXT | VARCHAR(100) | Y | 경유 표시 | 경유 표시 |
+|  |  | LABEL_CELL | VARCHAR(150) | Y | 문구를 적을 자리(시트!셀) | 이미 그려진 화살표 옆에 유량 문구만 적는 새 연결. 비면 유입원·유출처 상자로 그림 |
 |  |  | BOX_EQUIPMENT_NO | VARCHAR(30) | Y | 상자를 놓은 설비 | 상자를 놓은 설비 |
 |  |  | BOX_SIDE | VARCHAR(5) | Y | 상자 쪽(in/out) | 상자 쪽(in/out) |
 |  |  | BOX_ROW | INT | Y | 상자 행 | 상자 행 |
@@ -418,6 +443,10 @@
 |  |  | EDIT_WASTE_CODE | VARCHAR(30) | Y | 고친 폐기물 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
 |  |  | EDIT_NOISE_CODE | VARCHAR(30) | Y | 고친 소음진동 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
 |  |  | EDIT_AIR_CODE | VARCHAR(30) | Y | 고친 대기 배출 번호 | 설비 정보 창의 발생물질 번호(기존 설비) |
+|  |  | MOVE_FILE | VARCHAR(200) | Y | 옮긴 자리 파일 | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
+|  |  | MOVE_SHEET | VARCHAR(100) | Y | 옮긴 자리 시트 | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
+|  |  | MOVE_AFTER | VARCHAR(30) | Y | 옮긴 자리(이 설비 다음) | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
+|  |  | MOVE_ZONE | VARCHAR(10) | Y | 옮긴 자리 구역 | 설비 정보 창의 위치 이동(기존 설비). 비면 원래 자리 |
 |  |  | REQUEST_ID | BIGINT | Y | 마지막으로 바꾼 변경 요청 ID | 마지막으로 바꾼 변경 요청 ID |
 |  |  | NO_BALANCE_YN | CHAR(1) | N | 물질수지 미계산 시설 여부(확정) | 기본 N |
 |  |  | CLOSED_YN | CHAR(1) | N | 폐쇄된 설비 여부(확정) | 기본 N |
@@ -476,7 +505,7 @@ core 에 권한 코드(`hasAuthority`) 체계가 아직 쓰이지 않아 다른 
 
 | 순서 | 파일 | 설명 |
 |---|---|---|
-| 1 | `01_schema.sql` | `kip_*` 테이블 31개. 여러 번 실행해도 된다. 나중에 더한 컬럼도 이 파일 끝에 있어, 예전 판을 실행한 DB 는 이 파일을 다시 실행하면 빠진 컬럼만 채워진다 |
+| 1 | `01_schema.sql` | `kip_*` 테이블 32개. 여러 번 실행해도 된다. 나중에 더한 컬럼도 이 파일 끝에 있어, 예전 판을 실행한 DB 는 이 파일을 다시 실행하면 빠진 컬럼만 채워진다 |
 | 2 | `02_seed_data.sql` | 넣는 데이터 없음(안내만 있다). 실행하지 않아도 된다 |
 | 3 | `03_menu.sql` | 플랫폼 메뉴 4개(그룹 1 + 세부 3)와 관리자 노출. 여러 번 실행해도 된다 |
 

@@ -48,6 +48,10 @@ public class KipRequestPipeItem {
     @Size(max = 100)
     private String viaText;
 
+    /** 문구를 적을 자리(시트!셀). 이미 그려진 화살표 옆에 유량 문구만 적는 연결 */
+    @Size(max = 150)
+    private String labelCell;
+
     /** 상자를 놓은 설비 */
     @Size(max = 30)
     private String boxEquipmentNo;

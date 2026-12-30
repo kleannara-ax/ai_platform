@@ -106,8 +106,20 @@
     var g = G(L), key = 'ref:' + zone;
     if (g.boxes[key]) return g.boxes[key];
     var refs = (L.refs || []).filter(function (r) { return r[0] === zone; }).sort(function (a, b) { return a[2] - b[2]; });
-    var f = null;
-    refs.some(function (r) {
+    var f = null, hs = {};
+    // 가장 흔한 높이의 상자를 본으로 삼는다(설비 두 개를 묶어 적은 3행짜리 상자가 맨 위에 있는 시트가 있다)
+    refs.forEach(function (r) { var h = r[3] - r[2] + 1; hs[h] = (hs[h] || 0) + 1; });
+    // 높이가 같으면 상자와 유량 문구에 색 글씨나 취소선이 없는 것을 먼저 쓴다(빨간 글씨가 새 문구로 옮겨 가지 않게)
+    // 유량 문구가 제자리(유입은 상자 바로 아래, 유출은 화살표 위)에 없는 상자는 빈 칸의 서식을 따오게 되므로 뒤로 미룬다
+    function marked(r) {
+      var at = zone === 'left' ? r[3] + 1 : r[2] + Math.ceil((r[3] - r[2] + 1) / 2) - 1, a = zone === 'left' ? r[1] : r[1] - 5, b = zone === 'left' ? r[1] + 3 : r[1] - 1;
+      if (!L.tx.some(function (t) { return t[0] === at && t[1] >= a && t[1] <= b; })) return 1;
+      return L.tx.some(function (t) {
+        var s = L.st[t[3]] || {};
+        return (s.c || s.k) && t[0] >= r[2] && t[0] <= r[3] + (zone === 'left' ? 1 : 0) && t[1] >= r[1] - (zone === 'left' ? 1 : 5) && t[1] <= r[1] + 3;
+      }) ? 1 : 0;
+    }
+    refs.slice().sort(function (a, b) { return hs[b[3] - b[2] + 1] - hs[a[3] - a[2] + 1] || marked(a) - marked(b) || a[2] - b[2]; }).some(function (r) {
       var col = r[1], row = r[2], i, left = null, right = null, limit = zone === 'left' ? hdr.emit : L.maxCol + 1;
       for (i = col; i >= Math.max(0, col - 3) && left === null; i--) if (g.left(row, i)) left = i;
       for (i = col; i < limit; i++) if (g.right(row, i)) { right = i; if (g.X[i + 1] - g.X[left === null ? col : left] > 90) break; }
@@ -151,15 +163,79 @@
     return { id: isIn ? (p.from || p.fromLabel) : (p.to || p.toLabel), sheet: t.sheet !== undefined ? t.sheet : d.sheet, itemNo: t.itemNo !== undefined ? t.itemNo : d.itemNo, purpose: t.purpose !== undefined ? t.purpose : d.purpose };
   }
 
+  /* ---------- 기존 설비끼리 새로 이은 배관 (사용자 요구 2026-12-17) ----------
+   * 신규 설비에 붙지 않은 새 배관은 놓을 상자(box)가 없다. 배관 양 끝의 기존 설비 옆에 유입원·유출처 상자를 그린다.
+   *   자리는 저장하지 않고 그릴 때마다 정한다: 설비 높이 안의 빈 행이 있으면 거기에, 없으면 기존 유입원·유출처 상자 사이에 행을 끼운다.
+   */
+  function linkEnds(p) {
+    if (p.box || p.via || p.labelCell) return [];       // labelCell: 이미 그려진 화살표 옆에 문구만 적는 연결(상자 없음)
+    var ids = [p.from, p.to].filter(Boolean);
+    if (!ids.length || ids.some(function (id) { return !refIdx[id] || refIdx[id].kind !== 'sheet' || refIdx[id].moved; })) return [];
+    return [p.from ? { p: p, side: 'out', id: p.from } : null, p.to ? { p: p, side: 'in', id: p.to } : null].filter(Boolean);
+  }
+  // 이 배관의 상자를 그릴 시트: [{ file, sheet }]
+  function linkSheets(p) {
+    refIdx = KIP.equipEdit ? KIP.equipEdit.index(null) : {};
+    return linkEnds(p).map(function (k) { return { file: refIdx[k.id].file, sheet: refIdx[k.id].sheet }; });
+  }
+  function linkInfo(k) {
+    var isIn = k.side === 'in', i = refInfo(k.p, isIn);
+    if (!(isIn ? k.p.from : k.p.to)) { i.purpose = ''; if (!/^[A-Z]-[A-Z]{2}\d{5}/.test(i.id || '')) i.wide = i.id || '(미지정)'; }      // 설비가 아닌 상대는 이름만 적는다
+    return i;
+  }
+  // 상자 자리: { row: 원본 행 } = 빈 행, { I: 원본 행 } = 그 행 앞에 끼우기, null = 자리 없음
+  function linkSpot(L, box, side, f, total, refs, taken) {
+    var g = G(L), X = g.X, isIn = side === 'in', r, c, best = null, mid = (box.top + box.bottom + 1) / 2;
+    if (!g.full) {
+      g.full = {};
+      L.tx.forEach(function (t) { for (var a = t[0]; a < t[0] + t[5]; a++) for (var b = t[1]; b < t[1] + t[4]; b++) g.full[a + ':' + b] = true; });
+    }
+    var c1 = isIn ? f.left : Math.max(0, f.left - 4), c2 = f.right, w1 = isIn ? f.right + 1 : box.outer + 1, w2 = isIn ? box.left - 1 : f.left - 1;
+    function clean(r0, a, b) {
+      for (c = a; c <= b; c++) { var s = g.style(r0, c); if (g.full[r0 + ':' + c] || (s && (s.b || s.f))) return false; }
+      return (L.rh[r0] === undefined ? L.dh : L.rh[r0]) >= 10;
+    }
+    function lineHit(r1, r2, a, b) {       // 이 범위를 지나는 연결선(설비와 상자 사이를 세로로 지나는 선은 원본에도 있으므로 괜찮다)
+      return L.cn.some(function (n) {
+        var xa = X[n[0]] + n[1], xb = X[n[4]] + n[5];
+        if (n[6] < r1 || n[2] > r2 || Math.max(xa, xb) < X[a] || Math.min(xa, xb) > X[b + 1]) return false;
+        return Math.abs(xa - xb) > 3 || (xa >= X[c1] && xa <= X[c2 + 1]);
+      });
+    }
+    var up = Math.ceil(total / 2);
+    for (r = box.top; r + total <= box.bottom + 1; r++) {
+      if (r + up <= box.top + 1 || r + up > box.bottom) continue;       // 화살표가 설비 상자 옆면에 닿아야 한다
+      var ok = !taken.some(function (t) { return r <= t[1] + 1 && r + total >= t[0] - 1; });
+      for (var k = r - 1; ok && k <= r + total; k++) ok = clean(k, c1, c2);
+      if (ok) ok = clean(r + up - 1, w1, w2) && clean(r + up, w1, w2) && !lineHit(r, r + total, Math.min(c1, w1), Math.max(c2, w2));
+      if (ok && (best === null || Math.abs(r + up - mid) < Math.abs(best + up - mid))) best = r;
+    }
+    if (best !== null) return { row: best };
+    // 빈 행이 없다: 설비 높이 안의 유입원·유출처 상자와 그 유량 문구 다음 줄에 끼운다(아래쪽부터)
+    var I = null;
+    refs.filter(function (x) { return x[0] === (isIn ? 'left' : 'final') && x[2] > box.top; }).forEach(function (x) {
+      var n = x[3] + 2;
+      if (n <= box.top + 1 || n > box.bottom || refs.some(function (y) { return y[2] < n && y[3] >= n; })) return;
+      if (I === null || n > I) I = n;
+    });
+    if (I === null && box.bottom - box.top >= 2 && !refs.some(function (y) { return y[2] < box.bottom && y[3] >= box.bottom; })) I = box.bottom;
+    return I === null ? null : { I: I };
+  }
+
+  // 이 상자가 그 설비의 원래 자리인가(같은 번호가 다른 시트에도 적힌 설비가 있다)
+  function atHome(blk, sheet) { var x = refIdx[blk.id], h = x && (x.home || x); return !!(h && h.sheet === sheet.name); }
+
   // 설비 상자 위에 겹쳐 그리는 표시. 클릭을 가로채지 않는다(pointer-events: none)
   function markSvg(marks, id, x1, y1, x2, y2, xMain, rowsY) {
     var closed = marks.closed && marks.closed[id], exempt = marks.exempt && marks.exempt[id], notes = (marks.notes && marks.notes[id]) || [], sel = marks.sel === id;
     if (!closed && !exempt && !notes.length && !sel) return '';
     var s = '<g class="se-mark' + (closed ? ' closed' : '') + (exempt ? ' exempt' : '') + (notes.length ? ' bad' : '') + (sel ? ' sel' : '') + '">' +
       '<rect x="' + (x1 - 2) + '" y="' + (y1 - 2) + '" width="' + (x2 - x1 + 4) + '" height="' + (y2 - y1 + 4) + '"/>';
-    // 폐쇄: 글자가 적힌 줄마다 가로줄을 긋는다(엑셀의 취소선과 같은 뜻)
-    if (closed) s += rowsY.map(function (y) { return '<path class="strike" d="M' + (x1 + 4) + ' ' + y + 'H' + (xMain - 4) + '"/>'; }).join('');
-    var tags = (closed ? ['폐쇄'] : []).concat(exempt && !closed ? ['물질수지 미계산'] : []);
+    // 폐쇄: 원본에 있는 설비는 글자마다 글자 폭만큼만 취소선을 긋는다(글자를 그릴 때 처리 — 사용자 요구 2026-12-30). 줄 전체에 긋는 선은 새로 그린 설비(rowsY 를 넘긴 때)에만 쓴다
+    if (closed) s += (rowsY || []).map(function (y) { return '<path class="strike" d="M' + (x1 + 4) + ' ' + y + 'H' + (xMain - 4) + '"/>'; }).join('');
+    // 폐쇄 글자는 상자 밖, 오른쪽 위 모서리 바로 옆에 작게 적는다(엑셀에서는 상자 오른쪽 옆 칸 — 사용자 요구 2026-12-30)
+    if (closed) s += '<text class="tag in" x="' + (x2 + 3) + '" y="' + (y1 + 9) + '" style="font-size:8px;stroke:none;font-weight:700">폐쇄</text>';
+    var tags = exempt && !closed ? ['물질수지 미계산'] : [];
     if (tags.length) s += '<text class="tag" x="' + (x2 - 3) + '" y="' + (y1 - 5) + '" text-anchor="end">' + esc(tags.join(' · ')) + '</text>';
     notes.forEach(function (t, i) { s += '<text class="note" x="' + x1 + '" y="' + (y1 - 5 - 12 * (notes.length - 1 - i)) + '">' + esc(t) + '</text>'; });
     return s + '</g>';
@@ -195,8 +271,22 @@
         var next = null;
         for (var k = i + 1; k < zb.length && !next; k++) if (zb[k].box.top > a.box.bottom) next = zb[k];
         if (i + 1 < zb.length && zb[i + 1].box.top <= a.box.bottom) return;       // 상자 안에 든 블록(겹침)은 자리로 쓰지 않는다
-        var gap = next ? next.box.top - a.box.bottom - 1 : 3;
-        slots.push({ zone: zone, after: a.b.cell, A: a.b, B: next ? next.b : null, boxA: a.box, boxB: next ? next.box : null, I: a.box.bottom + 1, gap: Math.max(2, Math.min(8, gap)) });
+        // 삽입 행: 위 설비 바로 아래가 기본. 다만 위 설비 아래 세로줄에서 오른쪽으로 갈라져 나가는 유출 화살표가 있으면 그 아래에 넣는다
+        // (그 위에 넣으면 위 설비의 유출이 신규 설비에서 나가는 것처럼 보인다 — 사용자 요구 2026-12-30)
+        var I = a.box.bottom + 1, lim = next ? next.box.top : a.box.bottom + 13, low = 0;
+        L.cn.forEach(function (c) {
+          var r = Math.max(c[2], c[6]);
+          if (Math.abs(c[2] - c[6]) > 1 || r <= a.box.bottom || r >= lim) return;            // 가로줄이고 두 설비 사이
+          var cL = Math.min(c[0], c[4]), cR = Math.max(c[0], c[4]);
+          if (cL < a.box.left || cL > a.box.outer + 1 || cR <= a.box.outer + 1) return;        // 상자 폭 안에서 시작해 상자 오른쪽 밖으로 나간다
+          if (r > low) low = r;
+        });
+        if (low) {
+          (L.refs || []).forEach(function (rf) { if (rf[2] <= low + 1 && rf[3] >= low && rf[3] < lim) low = Math.max(low, rf[3]); });     // 그 화살표가 닿는 유출처 상자의 아랫줄까지
+          I = Math.min(low + 1, lim);
+        }
+        var gap = next ? next.box.top - I : 3;
+        slots.push({ zone: zone, after: a.b.cell, A: a.b, B: next ? next.b : null, boxA: a.box, boxB: next ? next.box : null, I: I, gap: Math.max(2, Math.min(8, gap)) });
       });
     });
     var slotOf = {};
@@ -219,18 +309,33 @@
       P.pitch = Math.max(refFmt['in'].pitch, refFmt.out.pitch) + P.conns.reduce(function (a, c) { return Math.max(a, c.top2 + c.bot2); }, 0);     // 두 줄짜리 칸이 있으면 상자가 커지므로 간격도 넓힌다
 
       P.up = Math.max(cnt['in'].up, cnt.out.up); P.band = Math.max(cnt['in'].band, cnt.out.band); P.down = Math.max(cnt['in'].down, cnt.out.down);
-      P.K = Math.max(MIN_K + (extrasList(it.e).length > 1 ? 2 : 0), 1 + P.up + P.pitch * P.band + P.down + 1);      // 발생물질 칸이 3개면 상자를 조금 키운다
+      P.K = Math.max(MIN_K + (extrasList(it.e).length > 1 || (it.e.cells || []).length > 2 ? 2 : 0), 1 + P.up + P.pitch * P.band + P.down + 1);      // 발생물질 칸이 3개면 상자를 조금 키운다
       P.D = P.g + P.K;
       placed.push(P);
     });
     placed.sort(function (a, b) { return a.I - b.I; });
 
+    // 기존 설비끼리 새로 이은 배관의 상자
+    var links = [], linkMiss = [], taken = {};
+    (items.links || []).forEach(function (k) {
+      var bl = blocks.filter(function (b) { return b.id === k.id && atHome(b, sheet); })[0];
+      if (!bl) return;
+      var bx = blockBox(L, hdr, bl), f = refFmt[k.side], info = linkInfo(k), c = { p: k.p, side: k.side, blk: bl, bx: bx, info: info, link: true };
+      c.top2 = !info.wide && (tilde(info.id) || tilde(info.itemNo)) ? 1 : 0; c.bot2 = !info.wide && (tilde(info.sheet) || tilde(info.purpose)) ? 1 : 0;
+      var total = f.h + c.top2 + c.bot2, t = taken[k.side] = taken[k.side] || [], at = linkSpot(L, bx, k.side, f, total, L.refs || [], t);
+      if (!at) { linkMiss.push(bl.id + ' ' + (k.side === 'in' ? '유입' : '유출') + ' "' + (k.p.material || '') + '"'); return; }
+      if (at.row) { c.orig = at.row; t.push([at.row, at.row + total]); }
+      else c.band = { link: true, I: at.I, g: 0, D: total + 1 };
+      links.push(c);
+    });
+    var ins = placed.concat(links.filter(function (c) { return c.band; }).map(function (c) { return c.band; })).sort(function (a, b) { return a.I - b.I; });
+
     // 새 행 목록: 원본 행 사이에 삽입 띠를 끼운다
     var rowsNew = [null], map = {}, Y = [0, 0], pi = 0;
     function push(row) { rowsNew.push(row); Y.push(Y[Y.length - 1] + row.h); }
     function bands(r) {
-      while (pi < placed.length && placed[pi].I <= r) {
-        var P = placed[pi++];
+      while (pi < ins.length && ins[pi].I <= r) {
+        var P = ins[pi++];
         P.bandTop = rowsNew.length; P.boxTop = P.bandTop + P.g; P.boxBottom = P.bandTop + P.D - 1;
         for (var k = 0; k < P.D; k++) push({ orig: null, P: P, h: RH });
       }
@@ -254,8 +359,20 @@
       if (s.b & 1) border += 'M' + x1 + ' ' + y1 + 'V' + y2;
       if (s.b & 4) border += 'M' + x2 + ' ' + y1 + 'V' + y2;
     }
+    // 병합한 칸(엑셀의 "병합하고 가운데 맞춤"): 엑셀은 병합 범위의 바깥 테두리만 그린다. 범위 안쪽 칸에 남아 있는 테두리는 그리지 않는다(사용자 요구 2026-12-21).
+    // inner[행][열] = 그 칸에 남길 테두리(왼1 위2 오른4 아래8). 병합 범위는 글자가 있는 칸의 것만 저장돼 있다
+    var inner = g.inner;
+    if (!inner) {
+      inner = g.inner = {};
+      L.tx.forEach(function (t) {
+        if (t[4] < 2 && t[5] < 2) return;
+        for (var r = t[0]; r < t[0] + t[5]; r++) for (var c = t[1]; c < t[1] + t[4]; c++) {
+          (inner[r] = inner[r] || {})[c] = (c === t[1] ? 1 : 0) | (r === t[0] ? 2 : 0) | (c === t[1] + t[4] - 1 ? 4 : 0) | (r === t[0] + t[5] - 1 ? 8 : 0);
+        }
+      });
+    }
     // 삽입한 행: 위아래로 이어지는 상자(삽입 위치를 가로지르는 상자)의 옆 테두리와 채우기를 이어 준다
-    placed.forEach(function (P) {
+    ins.forEach(function (P) {
       P.cont = [];
       for (var c = 0; c <= L.maxCol; c++) {
         var a = g.style(P.I - 1, c), b2 = g.style(P.I, c);
@@ -266,8 +383,21 @@
     });
     for (var n = 1; n < rowsNew.length; n++) {
       var row = rowsNew[n];
+      if (row.orig !== null && !row.h) continue;       // 엑셀에서 숨긴 행(높이 0)은 그리지 않는다
       if (row.orig === null) row.P.cont.forEach(function (x) { drawRun(n, x[0], x[0], x[1]); });
-      else (L.rows[row.orig] || []).forEach(function (run) { drawRun(n, run[0], run[1], L.st[run[2]]); });
+      else {
+        var keep = inner[row.orig];
+        (L.rows[row.orig] || []).forEach(function (run) {
+          var s = L.st[run[2]];
+          if (!keep || !s.b) { drawRun(n, run[0], run[1], s); return; }
+          // 병합한 칸에 걸친 줄: 칸마다 남길 테두리가 달라 같은 것끼리 끊어 그린다
+          for (var a = run[0]; a <= run[1]; a = b + 1) {
+            var k = keep[a] === undefined ? 15 : keep[a], b = a;
+            while (b < run[1] && (keep[b + 1] === undefined ? 15 : keep[b + 1]) === k) b++;
+            drawRun(n, a, b, k === 15 ? s : { f: s.f, b: s.b & k });
+          }
+        });
+      }
     }
     function textEl(x, y, s, anchor, size, extra) {
       return '<text x="' + Math.round(x * 10) / 10 + '" y="' + Math.round(y * 10) / 10 + '" font-size="' + size + '"' + (anchor ? ' text-anchor="' + anchor + '"' : '') + (extra || '') + '>' + esc(s) + '</text>';
@@ -302,19 +432,66 @@
       var cut = str[best] === ' ' ? best : (str[best] === '(' ? best : best + 1);
       return [str.slice(0, cut).trim(), str.slice(cut).trim()];
     }
-    L.tx.forEach(function (t) {
+    var now = items.texts || {};       // 확정 설계(와 작성 중인 변경안)로 수치가 바뀐 문구
+    var struck = items.strikes || {}, chg = items.changed || {};      // 취소선을 그을 칸 · 이 변경안에서 달라진 칸(고치기 전 글자)
+    // 고치기 전 수치와 늘거나 준 양: "기존 30.90 · +18.23"
+    function chgNote(oldStr, newStr) {
+      var a = String(oldStr).match(/\d[\d,]*(?:\.\d+)?/g) || [], b = String(newStr).match(/\d[\d,]*(?:\.\d+)?/g) || [], i;
+      for (i = 0; i < Math.min(a.length, b.length); i++) {
+        var va = Number(a[i].replace(/,/g, '')), vb = Number(b[i].replace(/,/g, ''));
+        if (Math.abs(va - vb) > 1e-9) return '기존 ' + a[i] + ' · ' + (vb > va ? '+' : '−') + fmt(Math.round(Math.abs(vb - va) * 1e6) / 1e6);
+      }
+      return '기존: ' + String(oldStr).replace(/\s+/g, ' ').slice(0, 30);
+    }
+    // 공정도 메모: 적어 둔 칸의 왼쪽 위에서 시작해 한 줄로 그린다. 작성 중인 요청의 메모는 파란색
+    (items.memos || []).forEach(function (mm) {
+      var n = m(mm.r); if (mm.c >= X.length - 1 || !(Y[n + 1] > Y[n])) return;
+      texts += textEl(X[mm.c] + 2, (Y[n] + Y[n + 1]) / 2 + 3.2, mm.text, '', 9, ' class="se-memo" data-memo="' + esc(mm.uid) + '"' + (mm.draft ? ' fill="#0B57D0"' : ''));
+    });
+    // 새 연결의 문구(화살표는 이미 그려져 있다): 바로 아래 칸 문구와 같은 서식·같은 폭으로 그린다
+    var labelTx = (items.labels || []).map(function (c) { return c.ref ? [c.r, c.c, c.text, c.ref[3], c.ref[4], 1] : null; }).filter(Boolean);
+    L.tx.concat(labelTx).forEach(function (t) {
       var s = L.st[t[3]] || {}, n1 = m(t[0]), n2 = m(t[0] + t[5] - 1), x0 = X[t[1]], w = X[Math.min(t[1] + t[4], X.length - 1)] - x0;
       var extra = (s.c ? ' fill="' + s.c + '"' : '') + (s.k ? ' text-decoration="line-through"' : '') + (s.w ? ' font-weight="700"' : '');
       var anchor = s.a === 'c' ? 'middle' : s.a === 'r' ? 'end' : '', x = s.a === 'c' ? x0 + w / 2 : s.a === 'r' ? x0 + w - 2 : x0 + 2;
-      var str = String(t[2]), z = s.z, cy = (Y[n1] + Y[n2 + 1]) / 2;
+      var ref0 = KIP.xlsx.columnName(t[1]) + t[0], str = String(now[ref0] || t[2]), z = s.z, cy = (Y[n1] + Y[n2 + 1]) / 2;
+      if (!(Y[n2 + 1] > Y[n1])) return;       // 숨긴 행에만 걸친 글자는 엑셀처럼 보이지 않는다
+      if (struck[ref0] && !s.k) extra += ' text-decoration="line-through"';
+      if (chg[ref0]) {
+        // 이 변경안에서 달라진 글자: 파란색으로 적고, 바로 위에 고치기 전 값과 변경량을 작게 적는다(사용자 요구 2026-12-29)
+        extra = extra.replace(/ fill="[^"]*"/, '') + ' fill="#0B57D0"';
+        var was0 = chg[ref0].old === undefined ? t[2] : chg[ref0].old;
+        var note0 = struck[ref0] ? '' : chgNote(was0, str);      // 취소선을 그은 글자에는 덧붙이지 않는다
+        if (note0) texts += textEl(x, cy - Math.max(z, 7) * 0.75 - 1, note0, anchor, 6.5, ' fill="#0B57D0"');
+      }
       if (TEXT_FIT !== 'auto') {
         // 'excel': 엑셀의 "셀에 맞춤"을 그대로 따른다 — 그 서식이 켜진 칸만, 자기 칸(병합 범위) 폭에 맞게 글자를 줄인다. 줄바꿈은 하지 않는다.
         // 칸 안에서 Alt+Enter 로 줄을 나눈 글자는 엑셀처럼 여러 줄로 그린다('excel' 방식일 때만).
-        var parts = TEXT_FIT === 'excel' && /\n/.test(str) ? str.split(/\r?\n/).filter(function (q) { return q.trim(); }) : [str];
-        if (!parts.length) return;
-        var cellW = w - 5, real = 0;
-        if (TEXT_FIT === 'excel' && s.h && cellW > 4) parts.forEach(function (q) { real = Math.max(real, realW(q, z, s.w)); });
+        // 줄 사이에 비워 둔 줄도 엑셀처럼 한 줄로 친다(맨 앞·맨 뒤의 빈 줄만 뺀다). 사용자 요구 2026-12-21
+        var multi = TEXT_FIT === 'excel' && /\n/.test(str);
+        var parts = multi ? str.replace(/^(\s*\n)+|(\n\s*)+$/g, '').split(/\r?\n/).map(function (q) { return q.trim(); }) : [str];
+        if (!parts.length || !parts.some(function (q) { return q; })) return;
+        var cellW = w - 5, real = 0, boxH = Y[n2 + 1] - Y[n1];
+        if (multi && parts.length < 2) multi = false;
+        if (multi && cellW > 4) {
+          // Alt+Enter 로 줄을 나눈 칸은 엑셀에서 "자동 줄 바꿈"이 켜져 있다: 칸보다 긴 줄은 띄어쓴 곳에서 다음 줄로 넘긴다
+          var wrapped = [];
+          parts.forEach(function (q) {
+            if (!q || realW(q, z, s.w) <= cellW || q.indexOf(' ') < 0) { wrapped.push(q); return; }
+            var cur = '';
+            q.split(/\s+/).forEach(function (word) {
+              if (cur && realW(cur + ' ' + word, z, s.w) > cellW) { wrapped.push(cur); cur = word; }
+              else cur = cur ? cur + ' ' + word : word;
+            });
+            if (cur) wrapped.push(cur);
+          });
+          parts = wrapped;
+          parts.forEach(function (q) { if (q) real = Math.max(real, realW(q, z, s.w)); });
+        }
+        else if (TEXT_FIT === 'excel' && s.h && cellW > 4) parts.forEach(function (q) { real = Math.max(real, realW(q, z, s.w)); });
         var zz = real > cellW ? Math.max(3, Math.floor(z * cellW / real * 10) / 10) : z;
+        // 여러 줄이 칸(병합 범위) 높이를 넘으면 글자를 줄여 칸 안에 넣는다
+        if (multi && parts.length * zz * 1.2 > boxH - 2 && boxH > 6) { var zh = Math.max(3, Math.floor((boxH - 2) / (parts.length * 1.2) * 10) / 10); if (zh < zz) { real = 0; zz = zh; } }
         // 셀에 맞춰도 5px 미만이 되는 글자(사용자 요구 2026-12-02): 한글과 영문·숫자가 섞여 있으면
         // 띄어쓴 곳이나 한글↔영문·숫자가 바뀌는 곳에서 두 줄로 나눈 뒤 다시 칸에 맞춘다. 나눠도 더 커지지 않으면 그대로 둔다.
         if (zz < 5 && parts.length === 1 && /[가-힣]/.test(str) && /[A-Za-z0-9]/.test(str)) {
@@ -333,8 +510,9 @@
             if (z2 > zz + 0.3) { parts = [str.slice(0, bestCut).trim(), str.slice(bestCut).trim()]; real = bestW; zz = z2; }
           }
         }
-        var lh = zz * 1.15;
+        var lh = zz * (multi ? 1.2 : 1.15);
         parts.forEach(function (q, qi) {
+          if (!q) return;
           var yy = cy + (qi - (parts.length - 1) / 2) * lh + zz * 0.36;
           var squeeze = real > cellW && realW(q, z, s.w) >= real - 0.5;
           texts += textEl(x, yy, q, anchor, zz, extra + (squeeze ? ' textLength="' + Math.round(cellW) + '" lengthAdjust="spacingAndGlyphs"' : ''));
@@ -377,10 +555,20 @@
         handled[i] = P; P.cross.push(i);
       });
     });
+    // 교차 구간의 반원(원본의 원호 도형): 네모에 꼭 맞는 타원의 위쪽 절반. 흰색으로 채워 아래를 지나는 선을 가리고, 둥근 선만 긋는다. 선들 위에 그린다
+    var arcs = '', r2 = function (v) { return Math.round(v * 100) / 100; };
+    (L.ar || []).forEach(function (c) {
+      var ax = X[c[0]] + c[1], ay = Y[m(c[2])] + c[3], bx2 = X[c[4]] + c[5], by = Y[m(c[6])] + c[7];
+      if (!(Y[m(c[2]) + 1] > Y[m(c[2])]) || !(bx2 > ax)) return;        // 숨긴 행에 놓인 것은 그리지 않는다
+      var rx = (bx2 - ax) / 2, ry = Math.max((by - ay) / 2, 0.01), cy0 = (ay + by) / 2;
+      var d0 = 'M' + r2(ax) + ' ' + r2(cy0) + 'A' + r2(rx) + ' ' + r2(ry) + ' 0 0 1 ' + r2(bx2) + ' ' + r2(cy0);
+      arcs += '<path class="se-arc-fill" d="' + d0 + 'Z"/><path class="se-ln se-arc" d="' + d0 + '"/>';
+    });
     L.cn.forEach(function (c, i) {
       var xa = X[c[0]] + c[1], ya = Y[m(c[2])] + c[3], xb = X[c[4]] + c[5], yb = Y[m(c[6])] + c[7], f = c[8];
       var s = [f & 8 ? xb : xa, f & 16 ? yb : ya], e = [f & 8 ? xa : xb, f & 16 ? ya : yb];
       var P = handled[i];
+      if (!P && !(Y[m(Math.max(c[2], c[6])) + 1] > Y[m(Math.min(c[2], c[6]))])) return;       // 숨긴 행 안에서만 이어지는 선
       if (!P) {
         if (f & 32 && Math.abs(xa - xb) > 3 && Math.abs(ya - yb) > 3) { var mid = (xa + xb) / 2; lines += line([s, [mid, s[1]], [mid, e[1]], e], f); }
         else lines += line([s, e], f);
@@ -395,9 +583,39 @@
         lines += line([[x, P.px.bottom], [x, bot[1]]], (headDown ? 2 : 0) | (headUp ? 1 : 0) | (f & 4), 'se-new');
       } else {
         var xj = P.px.left - 10 - 7 * k, y1 = P.px.top - 8, y2 = P.px.bottom + 8;
+        placed.forEach(function (Q) { if (Q.slot === P.slot) y2 = Math.max(y2, Q.px.bottom + 8); });      // 같은 자리에 상자가 여러 개면 모두 비켜 간다
         lines += line([[x, yA], [x, y1], [xj, y1], [xj, y2], [x, y2], [x, bot[1]]], (headDown ? 2 : 0) | (headUp ? 1 : 0) | (f & 4), 'se-kept');
       }
     });
+
+    // 유입원·유출처 상자 하나
+    function refBoxSvg(c, attrs, title) {
+      var p = c.p, isIn = c.side === 'in', b = c.box;
+      var info = c.info, rf = refFmt[c.side], unit = b.w / (REF_COLS[0] + REF_COLS[1] + REF_COLS[2]);
+      // 왼쪽 칸 · 공백 · 오른쪽 칸: 같은 시트의 기존 상자가 세 열이면 그 열 경계를, 아니면 엑셀 규격 비율(6 : 0.54 : 15)을 쓴다
+      var three = rf.right - rf.left === 2, xl2 = three ? X[rf.left + 1] : b.x + unit * REF_COLS[0], xr1 = three ? X[rf.right] : b.x + unit * (REF_COLS[0] + REF_COLS[1]);
+      // 칸 하나의 글자: 크기 7, " ~ "가 있으면 두 줄. shrink 면 엑셀의 "셀에 맞춤"처럼 칸 너비에 맞게 줄인다
+      var fz = rf.z || {}, cellText = function (str, x1, x2, y1, y2, z0, shrink) {
+        str = String(str || '');
+        var parts = tilde(str) ? [str.slice(0, str.indexOf('~') + 1).trim(), str.slice(str.indexOf('~') + 1).trim()].filter(Boolean) : [str], z = z0 || REF_FONT, real = 0, cw = x2 - x1 - 4;
+        if (shrink) { parts.forEach(function (q) { real = Math.max(real, realW(q, z, false)); }); if (real > cw && cw > 4) z = Math.max(3, Math.floor(z * cw / real * 10) / 10); }
+        return parts.map(function (q, qi) { return textEl((x1 + x2) / 2, (y1 + y2) / 2 + (qi - (parts.length - 1) / 2) * (REF_ROW * 0.75) + z * 0.36, q, 'middle', z); }).join('');
+      };
+      // 유입원·유출처 상자: 좌상단 설비 번호 · 우상단 인허가 번호 · 좌하단 엑셀 시트명 · 우하단 설비 목적 (원본 엑셀과 같은 자리)
+      return '<g' + attrs + ' data-ruid="' + esc(p.uid) + '" data-other="' + esc((isIn ? p.from : p.to) || '') + '"><rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '"/>' + title +
+        (info.wide ? cellText(info.wide, b.x, b.x + b.w, b.y, b.y + b.h, fz.tr, true) :
+        cellText(info.id || '(미지정)', b.x, xl2, b.y, c.yMid, fz.tl) + cellText(info.itemNo, xr1, b.x + b.w, b.y, c.yMid, fz.tr) +
+        cellText(info.sheet, b.x, xl2, c.yMid, b.y + b.h, fz.bl) + cellText(info.purpose, xr1, b.x + b.w, c.yMid, b.y + b.h, fz.br, true)) + '</g>';
+    }
+    // 상자의 화면 좌표: 화살표는 상자 세로변의 가운데에 닿는다
+    function placeRefBox(c, row) {
+      var f = refFmt[c.side], bh;
+      c.row = row;
+      c.yMid = Y[c.row + (f.h === 2 ? 1 : Math.round(f.h / 2)) + c.top2];            // 윗줄과 아랫줄의 경계
+      bh = Y[c.row + f.h + c.top2 + c.bot2] - Y[c.row];
+      c.box = { x: X[f.left], y: Y[c.row], w: X[f.right + 1] - X[f.left], h: bh };
+      c.yt = c.box.y + bh / 2;                               // 원본 엑셀과 같은 방식(사용자 요구 2026-12-03)
+    }
 
     // 신규 설비 상자, 유입원·유출처 상자, 화살표
     var boxesOut = [];
@@ -405,14 +623,16 @@
       var e = P.e, px = P.px, bx = P.slot.boxA, rowH = RH;
       px.bodyTop = px.top + (bx.hasStrip ? rowH : 0);
       // 발생물질 칸: 폐수 칸 + 추가 발생물질 칸(최대 2개)을 본체 높이에 똑같이 나눈다
-      var cells = (e.ww === false ? [] : [{ key: 'ww', label: '폐수' }]).concat(extrasList(e).map(function (k) { return { key: k, label: k }; }));
-      cells.forEach(function (z) { z.code = (e.codes && e.codes[z.key]) || ''; });
+      var cells = e.cells ? e.cells.map(function (z) { return { key: z.key, label: z.label, code: z.code }; })
+        : (e.ww === false ? [] : [{ key: 'ww', label: '폐수' }]).concat(extrasList(e).map(function (k) { return { key: k, label: k }; }));
+      if (!e.cells) cells.forEach(function (z) { z.code = (e.codes && e.codes[z.key]) || ''; });
       P.cells = cells;
+      if (!cells.length) px.main = px.right;      // 발생물질 칸이 없는 설비(비대상 설비)는 칸을 나누지 않고 상자 하나로 그린다
 
       cells.forEach(function (z, i) { z.y1 = Math.round(px.bodyTop + (px.bottom - px.bodyTop) * i / cells.length); z.y2 = Math.round(px.bodyTop + (px.bottom - px.bodyTop) * (i + 1) / cells.length); });
-      var cls = 'se-eq' + (P.it.preview ? ' preview' : P.it.draft ? ' draft' : ' fixed');
+      var cls = 'se-eq' + (P.it.preview ? ' preview' : P.it.draft ? ' draft' : ' fixed') + (P.it.moved ? ' moved' : '');
       // 이 변경안의 신규 설비는 끌어서 다른 자리로 옮길 수 있다(data-drag="move", 사용자 요구 2026-12-10)
-      over += '<g class="' + cls + '" data-eq="' + esc(e.id) + '"' + (P.it.draft && !P.it.preview ? ' data-drag="move"' : '') + '><rect x="' + px.left + '" y="' + px.top + '" width="' + (px.right - px.left) + '" height="' + (px.bottom - px.top) + '" fill="' + esc(e.color || P.slot.A.fill || '#FAFABF') + '"/>' +
+      over += '<g class="' + cls + '" data-eq="' + esc(e.id) + '"' + ((P.it.draft || P.it.movable) && !P.it.preview ? ' data-drag="move"' : '') + '><rect x="' + px.left + '" y="' + px.top + '" width="' + (px.right - px.left) + '" height="' + (px.bottom - px.top) + '" fill="' + esc(e.color || P.slot.A.fill || '#FAFABF') + '"/>' +
         (bx.hasStrip ? '<path d="M' + px.left + ' ' + (px.top + rowH) + 'H' + px.right + '"/>' : '') +
         // 발생물질 칸(원본 엑셀 설비 상자와 같은 구분선): 폐수 칸은 항상 긋고, 폐기물 칸은 폐기물을 내보내는 설비만 흰색으로 그린다(사용자 요구 2026-12-03)
         (px.main < px.right ? '<path d="M' + px.main + ' ' + px.bodyTop + 'V' + px.bottom + '"/>' +
@@ -423,7 +643,7 @@
               (z.code ? textEl((px.main + px.right) / 2, (z.y1 + z.y2) / 2 + 9, fit(z.code, px.right - px.main - 2, 7.5), 'middle', 7.5) : '');
 
           }).join('') : '') +
-        textEl(px.left + 4, px.top + rowH * 0.5 + 4, e.id + (P.it.preview ? '' : P.it.draft ? '  (신규 · 변경안)' : '  (신규)'), '', 11) +
+        textEl(px.left + 4, px.top + rowH * 0.5 + 4, e.id + (P.it.preview ? '' : P.it.draft ? '  (신규 · 변경안)' : P.it.moved ? '  (위치 이동)' : '  (신규)'), '', 11) +
         // 본체 칸: 위에서부터 설비 목적 · 설비 이름 · 인허가 번호 · 용량 · 갯수 (원본 엑셀 설비 상자와 같은 순서)
         (e.permitName ? textEl((px.left + px.main) / 2, px.top + rowH * 1.5 + 4, fit(e.permitName, px.main - px.left - 6, 8), 'middle', 8) : '') +
         textEl((px.left + px.main) / 2, px.top + rowH * 2.5 + 4, fit(e.name || '(설비명)', px.main - px.left - 8), 'middle', 12, ' font-weight="700"') +
@@ -431,7 +651,7 @@
         textEl((px.left + px.main) / 2, px.top + rowH * 4.5 + 4, fit(e.capacity || '', px.main - px.left - 8), 'middle', 11) +
         textEl((px.left + px.main) / 2, px.top + rowH * 5.5 + 4, e.count || '', 'middle', 11) +
         // 더블클릭하면 오른쪽에 설비 정보 창이 열린다(사용자 요구 2026-12-10: 칸마다 뜨던 수정 창 대신 한 곳에서 본다)
-        (!P.it.preview ? '<rect class="se-hit" x="' + px.left + '" y="' + px.top + '" width="' + (px.right - px.left) + '" height="' + (px.bottom - px.top) + '" data-eq="' + esc(e.id) + '"><title>더블클릭하면 설비 정보가 오른쪽에 열립니다' + (P.it.draft ? '. 끌면 다른 자리로 옮깁니다' : '') + '</title></rect>' : '') + '</g>';
+        (!P.it.preview ? '<rect class="se-hit" x="' + px.left + '" y="' + px.top + '" width="' + (px.right - px.left) + '" height="' + (px.bottom - px.top) + '" data-eq="' + esc(e.id) + '"><title>더블클릭하면 설비 정보가 오른쪽에 열립니다' + (P.it.draft || P.it.movable ? '. 끌면 다른 자리로 옮깁니다' : '') + '</title></rect>' : '') + '</g>';
       if (marks && !P.it.preview) {
         var rowsY = [];
         for (var q = 0; q < 6 && P.boxTop + q <= P.boxBottom; q++) rowsY.push(Y[P.boxTop + q] + rowH / 2);
@@ -445,21 +665,14 @@
       // 화살표가 나가고 들어오는 높이
       var ups = { 'in': [], out: [] }, downs = { 'in': [], out: [] };
       P.conns.forEach(function (c) {
-        var f = refFmt[c.side], bw = X[f.right + 1] - X[f.left], bh;
-        if (c.kind === 'band') c.row = P.boxTop + 1 + P.up + c.n * P.pitch;
-        else c.row = m(c.p.box.row);
-        c.yMid = Y[c.row + (f.h === 2 ? 1 : Math.round(f.h / 2)) + c.top2];            // 윗줄과 아랫줄의 경계
-        bh = Y[c.row + f.h + c.top2 + c.bot2] - Y[c.row];
-
-        c.box = { x: X[f.left], y: Y[c.row], w: bw, h: bh };
-        c.yt = c.box.y + bh / 2;                               // 화살표는 상자 세로변의 가운데에 닿는다(원본 엑셀과 같은 방식, 사용자 요구 2026-12-03)
+        placeRefBox(c, c.kind === 'band' ? P.boxTop + 1 + P.up + c.n * P.pitch : m(c.p.box.row));
         if (c.side === 'out') return;
         if (c.kind === 'up') ups[c.side].push(c); else if (c.kind === 'down') downs[c.side].push(c);
       });
       // 유출은 세 방향으로 나간다: 물질수지(본체 아래), 폐수(폐수 칸), 폐기물(폐기물 칸). 방향은 배관마다 사용자가 정한다(box.lane)
       var lanes = { main: [] }, side = [];
       cells.forEach(function (z) { lanes[z.key] = []; });
-      P.conns.forEach(function (c) { if (c.side === 'out') { c.lane = laneKey(e, c.p.box.lane); lanes[c.lane].push(c); if (c.lane !== 'main') side.push(c); } });
+      P.conns.forEach(function (c) { if (c.side === 'out') { c.lane = e.cells ? (lanes[c.p.box.lane] ? c.p.box.lane : 'main') : laneKey(e, c.p.box.lane); lanes[c.lane].push(c); if (c.lane !== 'main') side.push(c); } });
       cells.forEach(function (z) {
         lanes[z.key].sort(function (a, b) { return a.yt - b.yt; }).forEach(function (c, i, arr) { c.ye = z.y1 + (z.y2 - z.y1) * (i + 1) / (arr.length + 1); });
         // 한 칸에서 나가는 유출이 하나뿐이고 유출처 상자가 그 칸 높이 안에 있으면 꺾지 않고 직선으로 나간다(사용자 요구 2026-12-03)
@@ -478,21 +691,8 @@
       });
       P.conns.forEach(function (c) {
         var p = c.p, isIn = c.side === 'in', other = isIn ? (p.from || p.fromLabel) : (p.to || p.toLabel), b = c.box;
-        var info = c.info, rf = refFmt[c.side], unit = b.w / (REF_COLS[0] + REF_COLS[1] + REF_COLS[2]);
-        // 왼쪽 칸 · 공백 · 오른쪽 칸: 같은 시트의 기존 상자가 세 열이면 그 열 경계를, 아니면 엑셀 규격 비율(6 : 0.54 : 15)을 쓴다
-        var three = rf.right - rf.left === 2, xl2 = three ? X[rf.left + 1] : b.x + unit * REF_COLS[0], xr1 = three ? X[rf.right] : b.x + unit * (REF_COLS[0] + REF_COLS[1]);
-        // 칸 하나의 글자: 크기 7, " ~ "가 있으면 두 줄. shrink 면 엑셀의 "셀에 맞춤"처럼 칸 너비에 맞게 줄인다
-        var fz = rf.z || {}, cellText = function (str, x1, x2, y1, y2, z0, shrink) {
-          str = String(str || '');
-          var parts = tilde(str) ? [str.slice(0, str.indexOf('~') + 1).trim(), str.slice(str.indexOf('~') + 1).trim()].filter(Boolean) : [str], z = z0 || REF_FONT, real = 0, cw = x2 - x1 - 4;
-          if (shrink) { parts.forEach(function (q) { real = Math.max(real, realW(q, z, false)); }); if (real > cw && cw > 4) z = Math.max(3, Math.floor(z * cw / real * 10) / 10); }
-          return parts.map(function (q, qi) { return textEl((x1 + x2) / 2, (y1 + y2) / 2 + (qi - (parts.length - 1) / 2) * (REF_ROW * 0.75) + z * 0.36, q, 'middle', z); }).join('');
-        };
-        // 유입원·유출처 상자: 좌상단 설비 번호 · 우상단 인허가 번호 · 좌하단 엑셀 시트명 · 우하단 설비 목적 (원본 엑셀과 같은 자리)
-        over += '<g class="se-ref' + (P.it.draft ? ' draft' : '') + '"' + (P.it.draft ? ' data-drag="box" data-uid="' + esc(p.uid) + '"' : '') + ' data-other="' + esc((isIn ? p.from : p.to) || '') + '"><rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '"/>' +
-          (P.it.draft ? '<title>끌어서 옮깁니다. 더블클릭하면 그 설비가 있는 공정·시트로 가고, Alt+더블클릭하면 상자 글자를 고칩니다</title>' : '') +
-          cellText(info.id || '(미지정)', b.x, xl2, b.y, c.yMid, fz.tl) + cellText(info.itemNo, xr1, b.x + b.w, b.y, c.yMid, fz.tr) +
-          cellText(info.sheet, b.x, xl2, c.yMid, b.y + b.h, fz.bl) + cellText(info.purpose, xr1, b.x + b.w, c.yMid, b.y + b.h, fz.br, true) + '</g>';
+        over += refBoxSvg(c, ' class="se-ref' + (P.it.draft ? ' draft' : '') + '"' + (P.it.draft ? ' data-drag="box" data-uid="' + esc(p.uid) + '"' : ''),
+          P.it.draft ? '<title>끌어서 옮깁니다. 더블클릭하면 그 설비가 있는 공정·시트로 가고, Alt+더블클릭하면 상자 글자를 고칩니다</title>' : '');
         var label = (p.material || '') + (p.amount === null || p.amount === undefined ? '' : ' ' + fmt(p.amount) + '톤/일');
         var pts, edge = isIn ? px.left : px.right, far = isIn ? b.x + b.w : b.x;
         var tx = isIn ? px.left - 16 - 11 * (c.tr || 0) : px.right + 16 + 11 * (c.tr || 0);
@@ -517,6 +717,16 @@
       });
     });
 
+    // 기존 설비끼리 새로 이은 배관: 상자와 곧은 화살표
+    links.forEach(function (c) {
+      placeRefBox(c, c.band ? c.band.bandTop : m(c.orig));
+      var p = c.p, isIn = c.side === 'in', far = isIn ? c.box.x + c.box.w : c.box.x, edge = isIn ? X[c.bx.left] : X[c.bx.outer + 1];
+      c.label = (p.material || '') + (p.amount === null || p.amount === undefined ? '' : ' ' + fmt(p.amount) + '톤/일');
+      over += refBoxSvg(c, ' class="se-ref"', '');
+      lines += line(isIn ? [[far, c.yt], [edge, c.yt]] : [[edge, c.yt], [far, c.yt]], 2, 'se-new', ' data-pipe="' + esc(p.uid) + '"');
+      over += textEl(isIn ? far - 4 : far - 8, isIn ? c.box.y + c.box.h + 12 : c.yt - 4, c.label, 'end', 11, ' class="se-lbl"');
+    });
+
     // 기존 설비 상자: 더블클릭 영역과 표시(폐쇄 가로줄 · 미계산·수지 불일치·증가량 글자). 색은 쓰지 않는다(색 표시는 흐름도에서만)
     // 기존 유입원·유출처 상자: 더블클릭하면 그 설비가 있는 공정·시트로 간다(사용자 요구 2026-12-10)
     if (marks) (L.refs || []).forEach(function (r) {
@@ -527,8 +737,19 @@
         if (mm) rid = mm[0];
       });
       var rx1 = X[c1], rx2 = X[c2 + 1], ry1 = Y[m(r[2])], ry2 = Y[m(r[3]) + 1];
-      if (!rid || !(rx2 > rx1) || !(ry2 > ry1)) return;
-      over += '<rect class="se-refx" x="' + rx1 + '" y="' + ry1 + '" width="' + (rx2 - rx1) + '" height="' + (ry2 - ry1) + '" data-other="' + esc(rid) + '"><title>더블클릭하면 ' + esc(rid) + ' 설비가 있는 공정·시트로 갑니다</title></rect>';
+      if (!(rx2 > rx1) || !(ry2 > ry1)) return;
+      over += '<rect class="se-refx" x="' + rx1 + '" y="' + ry1 + '" width="' + (rx2 - rx1) + '" height="' + (ry2 - ry1) + '" data-zone="' + r[0] + '" data-r1="' + r[2] + '" data-r2="' + r[3] + '" data-other="' + esc(rid) + '"><title>누르면 오른쪽 설비 정보에서 이 상자의 배관을 강조합니다' + (rid ? '. 더블클릭하면 ' + esc(rid) + ' 설비가 있는 공정·시트로 갑니다' : '') + '</title></rect>';
+    });
+    // 위치를 옮긴 설비의 원래 상자: 폐쇄처럼 글자에 가로줄을 긋고 옮긴 시트를 적는다(이 양식에서 취소선 = 삭제 표시)
+    var gone2 = items.moves || {};
+    blocks.forEach(function (bl) {
+      var mv = gone2[bl.id];
+      if (!mv || !atHome(bl, sheet)) return;
+      var bx = blockBox(L, hdr, bl), x1 = X[bx.left], x2 = X[bx.outer + 1], y1 = Y[m(bx.top)], y2 = Y[m(bx.bottom) + 1];
+      if (!(x2 > x1) || !(y2 > y1)) return;
+      over += '<g class="se-mark closed"><rect x="' + (x1 - 2) + '" y="' + (y1 - 2) + '" width="' + (x2 - x1 + 4) + '" height="' + (y2 - y1 + 4) + '"/>';
+      for (var r = bx.top; r <= bx.bottom; r++) if ((g.textRows[r] || []).some(function (c) { return c >= bx.left && c <= bx.main; })) over += '<path class="strike" d="M' + (x1 + 4) + ' ' + (Y[m(r)] + Y[m(r) + 1]) / 2 + 'H' + (X[bx.main + 1] - 4) + '"/>';
+      over += '<text class="tag" x="' + (x2 - 3) + '" y="' + (y1 - 5) + '" text-anchor="end">' + esc('위치 이동 → ' + mv.sheet) + '</text></g>';
     });
     if (marks) blocks.forEach(function (bl) {
       var bx = blockBox(L, hdr, bl);
@@ -537,14 +758,14 @@
       for (var r = bx.top; r <= Math.min(bx.bottom, bx.top + 6); r++) {
         if ((g.textRows[r] || []).some(function (c) { return c >= bx.left && c <= bx.main; })) rowsY.push((Y[m(r)] + Y[m(r) + 1]) / 2);
       }
-      over += '<rect class="se-blk" x="' + x1 + '" y="' + y1 + '" width="' + (x2 - x1) + '" height="' + (y2 - y1) + '" data-blk="' + esc(bl.id) + '"><title>더블클릭하면 설비 정보가 오른쪽에 열립니다</title></rect>' +
-        markSvg(marks, bl.id, x1, y1, x2, y2, X[bx.main + 1], rowsY);
+      over += '<rect class="se-blk" x="' + x1 + '" y="' + y1 + '" width="' + (x2 - x1) + '" height="' + (y2 - y1) + '" data-blk="' + esc(bl.id) + '" data-cell="' + esc(bl.cell || '') + '"><title>더블클릭하면 설비 정보가 오른쪽에 열립니다. 정보 창에 열린 설비와 이어져 있으면 한 번 눌러 배관을 강조합니다</title></rect>' +
+        (gone2[bl.id] ? '' : markSvg(marks, bl.id, x1, y1, x2, y2, X[bx.main + 1], null));
     });
 
     var svg = '<defs><marker id="seHead" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0 0L9 4.5L0 9Z"/></marker></defs>' +
       '<rect width="' + W + '" height="' + H + '" fill="#fff"/>' +
       Object.keys(fills).map(function (c) { return '<path fill="' + c + '" d="' + fills[c] + '"/>'; }).join('') +
-      '<path class="se-border" d="' + border + '"/><g class="se-text">' + texts + '</g>' + lines + over;
+      '<path class="se-border" d="' + border + '"/><g class="se-text">' + texts + '</g>' + lines + arcs + over;
 
     // 끌어다 놓을 때 쓸 삽입 자리의 화면 좌표
     slots.forEach(function (s) {
@@ -554,7 +775,7 @@
       s.y2 = s.boxB ? Y[m(s.boxB.top)] : s.y1 + 50;
       if (after.length) s.y2 = Math.max(s.y2, s.y1 + 20);
     });
-    return { svg: svg, W: W, H: H, X: X, Y: Y, rowsNew: rowsNew, slots: slots, placed: placed, refFmt: refFmt, hdr: hdr, L: L, boxes: boxesOut, map: map, lines: outLines, handled: handled, rowH: RH };
+    return { svg: svg, W: W, H: H, X: X, Y: Y, rowsNew: rowsNew, slots: slots, placed: placed, links: links, linkMiss: linkMiss, bands: ins, refFmt: refFmt, hdr: hdr, L: L, boxes: boxesOut, map: map, lines: outLines, handled: handled, rowH: RH };
   }
 
   /* ---------- 화면 ---------- */
@@ -570,14 +791,92 @@
     var sh = visible[s.sheet] || visible[0];
     return sh ? { file: f, sheet: sh, visible: visible, L: (KIP.FLOWSHEET_LAYOUT || {})[f.fileName + '|' + sh.name] || null } : null;
   }
+  /* ---------- 기존 설비의 위치 이동 (사용자 결정 2026-12-16: 인허가를 받으면 가능. 설비 변경의 수정 기능에서만) ---------- */
+
+  var liveResult = null;        // 지금 그리는 변경안과 그 계산 결과 { req, result }. 공정도 문구에 변경안을 미리 반영할 때 쓴다
+  var liveAmounts = null;       // 지금 변경안의 계산된 유량 { 배관 키: 유량 }. 옮긴 설비 옆 상자에 적는다
+  // 옮겨진 원본 설비 { 설비 번호: 자리 }: 확정된 이동에 이 변경안의 이동을 덮는다
+  function movesOf(req) {
+    var m = {}, dE = project().changes.design.equipmentEdits || {}, rE = (req && req.editEquipment) || {};
+    Object.keys(dE).forEach(function (id) { if (dE[id].move && dE[id].move.after) m[id] = dE[id].move; });
+    Object.keys(rE).forEach(function (id) { if (rE[id].move) { if (rE[id].move.after) m[id] = rE[id].move; else delete m[id]; } });
+    return m;
+  }
+  // 옮긴 설비를 새 자리에 그릴 항목: 설비 정보와 발생물질 칸, 이어진 배관(유입원·유출처 상자)
+  function movedItem(id, mv, b, inRequest) {
+    var info = refIdx[id], keys = {}, pipes = [];
+    if (!info || info.kind !== 'sheet') return null;
+    var dEd = (project().changes.design.equipmentEdits || {})[id] || {}, rEd = (inRequest && inRequest.editEquipment || {})[id] || {};
+    // 관리번호 줄 오른쪽에 적힌 층 표시(2F·지하 등)는 발생물질이 아니므로 뺀다
+    var cells = sheetEmissions(info).filter(function (x) { return x.code || Object.keys(KIP.redistribute.kindsOfText(x.label)).length; }).map(function (x, i) {
+      var k = Object.keys(KIP.redistribute.kindsOfText(x.label + ' ' + x.code))[0] || 'etc' + i;
+      if (keys[k]) k = k + '#' + i;
+      keys[k] = true;
+      return { key: k, label: x.label, code: x.field ? (rEd[x.field] !== undefined ? rEd[x.field] : dEd[x.field] !== undefined ? dEd[x.field] : x.code) : x.code };
+    });
+    b.pipes.forEach(function (p) {
+      var isIn = p.to === id || (!p.to && (p.toIds || []).indexOf(id) !== -1), isOut = p.from === id;
+      if (!isIn && !isOut) return;
+      if (inRequest && (inRequest.removePipes || []).indexOf(p.key) !== -1) return;
+      var v = liveAmounts && inRequest && liveAmounts[p.key] !== undefined ? liveAmounts[p.key] : p.amount, em = isOut ? KIP.redistribute.emission(p, b.nodes).kind : '';
+      [isIn ? 'in' : '', isOut ? 'out' : ''].forEach(function (side) {
+        if (!side) return;
+        pipes.push({ uid: 'mv:' + p.key + ':' + side, from: p.from, to: side === 'in' ? id : p.to, fromLabel: p.fromLabel, toLabel: p.toLabel || (p.toIds && p.toIds.length > 1 ? p.toIds[0] + ' 등 ' + p.toIds.length + '개' : ''),
+          material: p.material + (v === null || v === undefined ? ' (필요시)' : ''), amount: v, box: { eq: id, side: side, row: null, lane: em && keys[em] ? em : 'main' }, via: '' });
+      });
+    });
+    // 톤이 아닌 문구(소음·가스량 등): 계산에는 들어가지 않지만 상자와 문구는 함께 옮긴다
+    KIP.redistribute.graph(project().flowsheets).others.forEach(function (o) {
+      if (o.owner !== id) return;
+      var side = o.out ? 'out' : 'in', mate = o.ids.length === 1 && refIdx[o.ids[0]] ? o.ids[0] : '', em = o.out ? KIP.redistribute.emission({ from: id, material: o.material }, b.nodes).kind : '';
+      pipes.push({ uid: 'mv:' + o.text.sheet + '!' + o.text.cell, from: o.out ? id : mate, to: o.out ? mate : id, fromLabel: o.label || o.ids.join(', '), toLabel: o.label || o.ids.join(', '), material: o.text.text, amount: null, box: { eq: id, side: side, row: null, lane: em && keys[em] ? em : 'main' }, via: '' });
+    });
+    return { e: { id: id, name: info.name, permitName: info.permitName, itemNo: info.itemNo, capacity: info.capacity, count: info.count, color: info.fill || '', place: mv, cells: cells }, draft: false, moved: true, movable: !!(inRequest && rEd.move), pipes: pipes };
+  }
+  function setMove(req, id, mv) {
+    var dMove = ((project().changes.design.equipmentEdits || {})[id] || {}).move, info = refIdx[id] || {};
+    req.editEquipment = req.editEquipment || {};
+    var ed = req.editEquipment[id] || {};
+    if (mv) ed.move = mv; else delete ed.move;
+    if (!mv && dMove && dMove.after && info.kind === 'sheet' && info.moved === dMove) ed.move = { file: '', sheet: '', after: '', zone: '' };     // 확정된 이동을 되돌린다
+    if (Object.keys(ed).length) req.editEquipment[id] = ed; else delete req.editEquipment[id];
+  }
+
   // 이 시트에 놓인 신규 설비: 확정 설계에 들어간 것 + 지금 변경안의 것 (+ 끌고 있는 임시 상자)
   // skip: 끌어서 옮기는 중인 설비 번호(원래 자리에서는 빼고 그린다)
   function itemsFor(ctx, req, preview, skip) {
     var d = project().changes.design, items = [];
     function here(e) { return e.id !== skip && e.place && e.place.file === ctx.file.fileName && e.place.sheet === ctx.sheet.name; }
-    d.equipment.filter(here).forEach(function (e) {
+    var rE = req.editEquipment || {}, b = cur && cur.b && cur.req === req ? cur.b : KIP.redistribute.base(project());
+    d.equipment.map(function (e) {       // 확정된 신규 설비를 옮기는 중이면 새 자리로 바꿔 그린다
+      var mv = rE[e.id] && rE[e.id].move;
+      return mv && mv.after ? Object.assign({}, e, { place: mv }) : e;
+    }).filter(here).forEach(function (e) {
+      var away = rE[e.id] && rE[e.id].move;
+      if (away) {
+        items.push({ e: e, draft: false, moved: true, movable: true, pipes: d.pipes.map(function (p) { return { uid: p.key, from: p.from, to: p.to, fromLabel: p.fromLabel, toLabel: p.toLabel, material: p.material, amount: p.amount, box: p.box && p.box.eq === e.id ? Object.assign({}, p.box, { row: null }) : p.box, via: p.via }; }) });
+        return;
+      }
       items.push({ e: e, draft: false, pipes: d.pipes.map(function (p) { return { uid: p.key, from: p.from, to: p.to, fromLabel: p.fromLabel, toLabel: p.toLabel, material: p.material, amount: p.amount, box: p.box, via: p.via }; }) });
     });
+    var moves = movesOf(req);
+    Object.keys(moves).forEach(function (id) { if (!here({ id: id, place: moves[id] })) return; var it = movedItem(id, moves[id], b, req); if (it) items.push(it); });
+    items.moves = moves;
+    // 공정도 문구: 확정 설계 + (설비 변경 화면에서는) 작성 중인 변경안을 미리 반영한 것
+    var pd = liveResult && liveResult.req === req && KIP.redistribute.preview ? KIP.redistribute.preview(project(), req, liveResult.result) : null;
+    var view = KIP.xlsxWrite ? KIP.xlsxWrite.sheetView(ctx.file.fileName, ctx.sheet, ctx.L, pd) : { texts: {}, strikes: {}, changed: {}, tags: [] };
+    items.texts = view.texts; items.strikes = view.strikes; items.changed = view.changed;
+    // 작성 중인 요청에서 폐쇄한 설비: 미리 계산이 안 된 때에도 상자 안 글자에는 취소선을 긋는다(글자 폭만큼만)
+    if (req && (req.removeEquipment || []).length && ctx.L && ctx.L.tx) (ctx.sheet.blocks || []).forEach(function (blk) {
+      if (req.removeEquipment.indexOf(blk.id) < 0 || (blk.zone !== 'emit' && blk.zone !== 'prevent')) return;
+      var bx = blockBox(ctx.L, ctx.sheet.header || ctx.L.header, blk);
+      ctx.L.tx.forEach(function (t) { if (t[0] >= bx.top && t[0] <= bx.bottom && t[1] >= bx.left && t[1] <= bx.outer) items.strikes[KIP.xlsx.columnName(t[1]) + t[0]] = true; });
+    });
+    items.labels = KIP.xlsxWrite ? KIP.xlsxWrite.sheetLabels(ctx.file.fileName, ctx.sheet, ctx.L) : [];
+    items.memos = KIP.xlsxWrite ? KIP.xlsxWrite.sheetMemos(ctx.file.fileName, ctx.sheet.name, req) : [];
+    items.links = [];
+    d.pipes.map(function (p) { return { uid: p.key, from: p.from, to: p.to, fromLabel: p.fromLabel, toLabel: p.toLabel, material: p.material, amount: p.amount, box: p.box, via: p.via, labelCell: p.labelCell }; }).concat(req.addPipes)
+      .forEach(function (p) { items.links = items.links.concat(linkEnds(p)); });
     req.addEquipment.filter(here).forEach(function (e) { items.push({ e: e, draft: true, pipes: req.addPipes }); });
     if (preview) items.push({ e: { id: preview.id || '신규 설비', name: preview.name || '여기에 넣기', itemNo: '', capacity: '', count: '', color: '', place: { after: preview.after } }, draft: true, preview: true, pipes: [] });
     return items;
@@ -617,6 +916,8 @@
       side += '<div class="se-chip eq" data-drag="eq"><b>신규 설비</b><small>이 상자를 시트의 설비와 설비 사이로 끌어다 놓으세요</small></div>' +
         '<button class="small" data-act="se-ghost-cancel">취소</button>';
     }
+    if (s.moving) side += '<div class="se-chip eq" data-drag="moveEq" data-id="' + esc(s.moving) + '"><b>' + esc(s.moving) + '</b><small>기존 설비 이동 · 이 상자를 옮길 자리(설비와 설비 사이)로 끌어다 놓으세요. 다른 시트로 옮기려면 왼쪽 목록에서 시트를 먼저 고릅니다</small></div>' +
+      '<button class="small" data-act="se-move-cancel">이동 취소</button>';
     side += KIP.equipUpload.sideHtml(req) + '<h4>이 변경안의 신규 설비</h4>';
     if (!mine.length) side += '<p class="empty">아직 없습니다. <b>＋ 설비 추가</b>를 누르면 임시 상자가 생깁니다.</p>';
     // 유입 설비 후보(사용자 요구 2026-12-02): 그 물질을 "수치가 있는 배관"으로 내보내는 설비만. (필요시) 배관으로만 내보내는 설비는 확정 물량이 없어 뺀다.
@@ -655,10 +956,10 @@
           (p.via ? esc(other) : '<input class="se-other" data-seo="' + esc(p.uid) + '" data-eq="' + esc(e.id) + '" list="' + (isIn ? upList(p.material) : 'seNodes') + '" value="' + esc(other) + '" size="12" title="' + (isIn ? '유입' : '유출') + ' 설비 번호 또는 외부 이름을 고칩니다">') + '</span> ' +
           '<button class="small" data-act="se-del-pipe" data-uid="' + esc(p.uid) + '">✕</button>' +
           (!isIn && !p.via && p.box ? laneSelect(e, p.box.lane, ' class="se-lane" data-sel="' + esc(p.uid) + '" title="설비 상자의 어느 쪽에서 나가는지"') : '') +
-          // 유량: 경유 배관은 기존 배관 유량을 그대로 넘겨받으므로 보여 주기만 하고, 새로 만든 연결은 여기서도 적을 수 있다
+          // 유량: 경유 배관도 받는 양·보내는 양을 따로 적으므로 여기서 고칠 수 있다(사용자 요구 2026-12-30). (필요시) 배관을 경유하면 유량이 없어 보여 주기만 한다
           // (사용자 요구 2026-12-02: 카드에서 유입·유출량을 정하는 칸이 필요. 같은 값은 ② 유량 조정 표에서도 고칠 수 있다)
-          '<em>' + esc(p.material) + (p.via ? ' · 경유' + (p.amount === null ? '' : ' · ' + fmt(p.amount) + ' 톤/일')
-            : ' · <input class="se-amt" data-sea="' + esc(p.uid) + '" value="' + (p.amount === null ? '' : p.amount) + '" inputmode="decimal" placeholder="' + (isIn ? '유입량' : '유출량') + '" size="8" title="' + (isIn ? '유입량' : '유출량') + '(톤/일). 비워 두면 변경안 흐름도에서 정합니다."> 톤/일') + '</em>' + maxNote(p, isIn, b) + '</div>';
+          '<em>' + esc(p.material) + (p.via && p.amount === null && p.via !== 'direct' ? ' · 경유'
+            : (p.via && p.via !== 'direct' ? ' · 경유' : '') + ' · <input class="se-amt" data-sea="' + esc(p.uid) + '" value="' + (p.amount === null ? '' : p.amount) + '" inputmode="decimal" placeholder="' + (isIn ? '유입량' : '유출량') + '" size="8" title="' + (isIn ? '유입량' : '유출량') + '(톤/일). 비워 두면 변경안 흐름도에서 정합니다."> 톤/일') + '</em>' + maxNote(p, isIn, b) + '</div>';
       });
       // 추가 발생물질: 체크하면 종류를 고른다(최대 2개 = 폐수까지 3종). 종류는 원본 엑셀 15개 파일의 발생물질 칸에 나오는 것(폐수 외 3가지)
       var exs = extrasList(e);
@@ -686,6 +987,16 @@
       } else side += '<small>다른 시트에 있습니다.</small>';
       side += '</div>';
     });
+    // 공정도 메모(사용자 요구 2026-12-29): 엑셀 칸에 글자를 적듯이 이 시트의 칸에 글자를 적는다
+    var memoHere = (req.memos || []).filter(function (x) { return x.file === ctx.file.fileName && x.sheet === ctx.sheet.name; });
+    side += '<h4>공정도 메모</h4><div class="se-form">' +
+      '<label>적을 칸 <input id="seMemoCell" size="8" placeholder="예: F120" value="' + esc(s.memoCell || '') + '"></label>' +
+      '<div><button class="small" data-act="se-memo-pick">' + (s.memoPick ? '시트에서 칸을 누르세요…' : '시트에서 칸 고르기') + '</button></div>' +
+      '<label>글자 <input id="seMemoText" size="18" maxlength="500"></label>' +
+      '<div><button class="small primary" data-act="se-memo-add">메모 적기</button></div></div>' +
+      (memoHere.length ? '<ul class="se-memos">' + memoHere.map(function (x) {
+        return '<li><b>' + esc(x.cell) + '</b> ' + esc(x.text) + (x.eq ? ' <small>(' + esc(x.eq) + ' 폐쇄 메모)</small>' : '') + ' <button class="small" data-act="se-memo-del" data-uid="' + esc(x.uid) + '">지우기</button></li>';
+      }).join('') + '</ul>' : '<p class="empty">이 시트에 적은 메모가 없습니다.</p>');
     side += '<div class="se-next"><button class="primary" data-act="rq-step" data-step="review">변경안 흐름도로 →</button><small>배치와 연결이 끝나면 흐름도에서 배관별 유량을 확인하고 고칩니다.</small></div></aside>';
 
     // 설비 정보 창이 열려 있는 동안에는 오른쪽 도구 영역(신규 설비 목록)을 접어 시트 자리를 남긴다
@@ -696,9 +1007,10 @@
       out += '<div class="se-wrap"><p class="empty">이 시트는 배치 정보가 없어 그릴 수 없습니다(직접 불러온 엑셀이거나 표준 양식이 아닌 시트).</p></div>';
     } else {
       refIdx = KIP.equipEdit ? KIP.equipEdit.index(req) : {};
+      cur = null; liveAmounts = result.amountOf; liveResult = { req: req, result: result };
       var scene = buildScene(ctx.L, ctx.sheet, itemsFor(ctx, req, null), nodes, marks);
 
-      cur = { scene: scene, ctx: ctx, req: req, b: b, ui: ui, nodes: nodes, marks: marks };
+      cur = { scene: scene, ctx: ctx, req: req, b: b, ui: ui, nodes: nodes, marks: marks, result: result };
       out += '<div class="se-wrap' + (s.pick ? ' picking' : '') + '"><div class="se-inner">' + svgHtml(scene, s.zoom) + '<div class="se-ghostbox"></div></div></div>';
     }
     // 설비 정보 창은 시트를 덮지 않고 옆에서 밀어낸다(사용자 요구 2026-12-10). 왼쪽 가장자리를 끌어 폭을 조절한다
@@ -797,7 +1109,8 @@
   }
   // 기존 설비 상자의 발생물질 칸에 적힌 글자(이름과 번호)를 원본 시트에서 읽는다
   function sheetEmissions(info) {
-    var d = project().flowsheets, f = d && d.files[info.fi], sh = f && f.sheets[info.si];
+    var h = info.home || info;        // 위치를 옮긴 설비도 원래 자리의 상자에서 읽는다
+    var d = project().flowsheets, f = d && d.files[h.fi], sh = f && f.sheets[h.si];
     var L = sh && (KIP.FLOWSHEET_LAYOUT || {})[f.fileName + '|' + sh.name], hdr = sh && (sh.header || (L && L.header));
     var blk = sh && sh.blocks.filter(function (x) { return x.id === info.id; })[0];
     return L && hdr && blk ? emissionsOf(L, hdr, blk) : [];
@@ -859,10 +1172,10 @@
     var own = req.addEquipment.filter(function (x) { return x.id === id; })[0];
     var closedReq = (req.removeEquipment || []).indexOf(id) !== -1, closedDesign = !!(d.removedEquipment || {})[id];
     var exempt = !!(result.exempt && result.exempt[id]);
-    var head = '<aside class="se-panel' + (pn.fresh ? ' fresh' : '') + '" style="flex-basis:' + panelWidth() + 'px"><div class="se-panel-grip" title="좌우로 끌어 창 폭을 조절합니다"></div><div class="se-panel-head"><div><b>' + esc(id) + '</b> ' +
+    var head = '<aside class="se-panel' + (pn.fresh ? ' fresh' : '') + '" style="flex-basis:' + panelWidth() + 'px"><div class="se-panel-grip" title="좌우로 끌어 창 폭을 조절합니다"></div><div class="se-panel-head"><div><b>' + esc(KIP.redistribute.idText(id)) + '</b> ' +
       (own ? '<span class="pill new">신규 · 변경안</span>' : info && info.isNew ? '<span class="pill new">신규(확정)</span>' : '<span class="tag gray">기존 설비</span>') +
       (closedReq || closedDesign ? ' <span class="pill error">폐쇄' + (closedReq ? ' 예정' : '') + '</span>' : '') + (exempt ? ' <span class="pill ok">물질수지 미계산</span>' : '') +
-      '</div><span class="se-panel-btns"><button class="small" data-act="se-panel-fold" title="창을 오른쪽 끝으로 접습니다(닫지 않고 얇은 띠로 남깁니다)">▸</button><button class="small" data-act="se-panel-close" title="닫기">✕</button></span></div><div class="se-panel-body">';
+      '</div><span class="se-panel-btns"><button class="small" data-act="se-panel-fold" title="창을 오른쪽 끝으로 접습니다(닫지 않고 얇은 띠로 남깁니다)">▸</button><button class="small" data-act="se-panel-close" title="닫기">✕</button></span></div><div class="se-hlbar" hidden></div><div class="se-panel-body">';
     pn.fresh = false;
     if (!info && !own) {
       return head + '<p class="empty">' + (closedDesign ? '확정된 변경 요청에서 폐쇄한 설비입니다. 연결된 배관은 확정 설계에서 빠져 있습니다.' : '이 설비의 정보를 찾지 못했습니다.') + '</p></div></aside>';
@@ -881,7 +1194,7 @@
         row('용량(㎥)', 'capacity', String(own.capacity || '').replace(/㎥$/, ''), '예: 100', ' inputmode="decimal"') + row('수량(갯수)', 'count', own.count, '예: 1ea') +
         '<label>상자 색<input type="color" data-pf="color" value="' + esc(/^#[0-9A-Fa-f]{6}$/.test(own.color || '') ? own.color : '#FAFABF') + '"></label>';
     } else {
-      out += '<label>설비 번호<input value="' + esc(id) + '" disabled></label>' +
+      out += '<label>설비 번호<input value="' + esc(KIP.redistribute.idText(id)) + '" disabled></label>' +
         row('설비 이름' + was('name'), 'name', info.name) + '<label>설비 목적(내용)<input value="' + esc(info.permitName) + '" disabled></label>' +
         row('환경부 인허가 번호' + was('itemNo'), 'itemNo', info.itemNo) + row('용량' + was('capacity'), 'capacity', info.capacity) + row('수량(갯수)' + was('count'), 'count', info.count);
     }
@@ -893,7 +1206,7 @@
     function who(pid2, label) {
       if (!pid2) return esc(label || '외부');
       var n = result.nodeInfo[pid2];
-      return '<a data-act="se-panel-open" data-id="' + esc(pid2) + '" title="이 설비의 정보 보기"><b>' + esc(pid2) + '</b></a> ' + esc(n ? n.name || '' : '');
+      return '<a data-act="se-panel-open" data-id="' + esc(pid2) + '" title="이 설비의 정보 보기"><b>' + esc(KIP.redistribute.idText(pid2)) + '</b></a> ' + esc(n ? n.name || '' : '');
     }
     function amount(x) {
       var now = x.now === null ? '(필요시)' : fmt(x.now), old = x.old === null ? (x.isNew ? '' : '(필요시)') : fmt(x.old);
@@ -903,22 +1216,66 @@
     // 배관 한 개 = 카드 한 장(사용자 요구 2026-12-10: 표는 눈에 잘 안 들어온다). 위: 상대 설비, 아래: 물질 · 유량 · 고칠 칸
     function edit(x) {
       if (x.removed || closedReq || closedDesign) return '';
-      return '<label class="se-pc-edit">' + (x.isNew ? '유량' : x.fixed ? '고정' : '고치기') + ' <input class="se-pamt" data-pamt="' + esc(x.key) + '" value="' + (x.now === null ? '' : x.now) + '" size="7" inputmode="decimal" title="' +
+      var gt = (x.p.texts || []).filter(function (t) { return t.group && t.group.pipes.length > 1 && (t.at || []).indexOf(id) !== -1; })[0];
+      var gnote = !gt ? '' : gt.group.lump ? (gt.group.key === x.key ? '' : '<small class="se-pc-note">공정도에는 여러 설비 묶음 ' + fmt(KIP.redistribute.textAmount(gt, x.p, result.amountOf)) + ' 로 적혀 있고, 이 양은 받는 설비의 시트에 적힌 양입니다</small>')
+        : '<small class="se-pc-note">공정도에는 ' + gt.group.pipes.length + '곳 합계 ' + fmt(KIP.redistribute.textAmount(gt, x.p, result.amountOf)) + ' 로 묶어 적혀 있습니다</small>';
+      if (x.p.calc) return '<small class="se-pc-note">공정도에 유량이 적혀 있지 않아 앞뒤 설비의 수지로 구한 값입니다</small>';
+      return (x.p.joined ? '<small class="se-pc-note">합류 전 수치 · 공정도에는 중간 유입을 더한 ' + fmt(KIP.redistribute.textAmount(x.p.joined, x.p, result.amountOf)) + ' 로 적힙니다</small>' : '') + gnote + '<label class="se-pc-edit">' + (x.isNew ? '유량' : x.fixed ? '고정' : '고치기') + ' <input class="se-pamt" data-pamt="' + esc(x.key) + '" value="' + (x.now === null ? '' : x.now) + '" size="7" inputmode="decimal" title="' +
         (x.isNew ? '이 배관의 유량(톤/일)' : '이 값으로 고정합니다. 비우면 고정을 풀고 계산값으로 돌아갑니다') + '"' + (x.fixed ? ' data-fixed="1"' : '') + '></label>';
+    }
+    // 여러 설비를 묶어 적은 배관(예: "A ~ C" 상자로 나가는 유량): 설비마다 그 설비의 시트에 실제로 적힌 유량을 찾아 보여 준다(사용자 요구 2026-12-18)
+    function isLump(p) { return !!p.from && !p.to && (p.toIds || []).length > 1; }
+    // 묶음 문구에 엑셀에 적힌 합계(설비별로 나눠 센 뒤에도 문구는 그대로다)
+    function lumpTotal(x) {
+      var t = (x.p.texts || []).filter(function (y) { return y.group && y.group.lump && y.group.key === x.key; })[0];
+      return t ? KIP.redistribute.textAmount(t, x.p, result.amountOf) : x.now;
+    }
+    function split(x, isIn) {
+      var p = x.p, ms = members(p, id), sum = 0, miss = 0, total = lumpTotal(x);
+      if (isIn && p.from && !p.to && (p.toIds || []).length > 1) {      // 받는 쪽에서 본 묶음: 이 설비만의 양이 아니다
+        var mine = result.all.filter(function (y) { return y !== x && !y.removed && y.p.from === p.from && y.p.to === id; });
+        return '<div class="se-pc-split"><small>' + esc(KIP.redistribute.idText(p.from)) + ' 의 시트에 ' + p.toIds.length + '곳(' + p.toIds.map(function (m) { return m === id ? '<b>' + esc(m) + '</b>' : '<a data-act="se-panel-open" data-id="' + esc(m) + '">' + esc(m) + '</a>'; }).join(', ') + ')으로 묶어 적힌 합계' + (total === null ? '' : ' ' + fmt(total)) + ' 입니다. 이 설비만의 양이 아니라 입량에 넣지 않습니다.</small>' +
+          '<small class="se-pc-sum">이 설비가 받는 양(이 설비의 시트에 적힌 양): ' + (mine.length ? mine.map(function (y) { return esc(y.p.material || '물질 미기재') + ' ' + (y.now === null ? '(필요시) · 0 으로 계산' : fmt(y.now)); }).join(' · ') : '적힌 유량 없음 · 0 으로 계산') + '</small></div>';
+      }
+      if ((p.to && p.from) || ms.length < 2) return '';
+      var rows = ms.map(function (m) {
+        var ys = result.all.filter(function (y) { return y !== x && !y.removed && (isIn ? y.p.from === m && y.p.to === id : y.p.from === id && y.p.to === m) && (isIn || y.p.mat === p.mat || y.now === null); }), where = [];
+        ys.forEach(function (y) { (y.p.texts || []).forEach(function (t) { if (t.sheet && where.indexOf(t.sheet) === -1) where.push(t.sheet); }); });
+        if (!ys.some(function (y) { return y.now !== null; })) miss++;
+        ys.forEach(function (y) { sum += val0(y.now); });
+        return '<li>' + who(m) + ' <span>' + (ys.length ? ys.map(function (y) { return esc(y.p.material || '물질 미기재') + ' <b>' + (y.now === null ? '(필요시)' : fmt(y.now)) + '</b>'; }).join(' · ') + ' <small>' + esc(where.join(', ')) + '</small>' : '<em>적힌 유량 없음</em>') + '</span></li>';
+      });
+      sum = r6(sum);
+      var lump = val0(total), over = !isIn && total !== null && sum - lump > SAME;
+      var verdict = miss === ms.length ? '설비별로 적힌 유량이 없습니다' + (isIn || total === null ? '' : ' · 묶음 유량 ' + fmt(lump) + ' 은 받는 설비를 정하지 않고 출량에만 넣습니다')
+        : '설비별 합계 ' + fmt(sum) + (total === null ? '' : Math.abs(sum - lump) <= SAME ? ' · 묶음 유량과 같음'
+          : isIn ? ' · 묶음 유량 ' + fmt(lump) + ' 과 ' + fmt(Math.abs(r6(sum - lump))) + ' 다름'
+          : over ? ' · <b class="se-pc-over">엑셀 묶음 유량 ' + fmt(lump) + ' 보다 ' + fmt(r6(sum - lump)) + ' 많음 · 확인 필요</b>'
+          : ' · 엑셀 묶음 유량 ' + fmt(lump) + ' 중 나머지 ' + fmt(r6(lump - sum)) + ' 은 받는 설비가 정해지지 않음') + (miss ? ' · ' + miss + '곳은 유량 없음' : '');
+      return '<div class="se-pc-split"><small>' + (isIn ? '보내는' : '받는') + ' 설비별 · 각 설비의 시트에 적힌 유량</small><ul>' + rows.join('') + '</ul><small class="se-pc-sum">' + verdict + '</small></div>';
     }
     function table(list, isIn) {
       if (!list.length) return '<p class="empty">' + (isIn ? '들어오는' : '나가는') + ' 배관이 없습니다.</p>';
       return '<div class="se-pcards">' + list.map(function (x) {
         var p = x.p, other = isIn ? who(p.from, p.fromLabel) : p.to ? who(p.to) : (p.toIds && p.toIds.length ? esc(p.toIds[0] + ' 등 ' + p.toIds.length + '개') : esc(p.toLabel || '외부'));
-        return '<div class="se-pcard ' + (isIn ? 'in' : 'out') + (x.removed ? ' gone' : '') + (x.now === null ? ' standby' : '') + '">' +
+        // 신규 배관의 외부 유입원·유출처 이름(예: 외부위탁처리)은 여기서 고친다(사용자 결정 2026-12-16)
+        var np = own && x.isNew && !p.from !== !p.to && !(closedReq || closedDesign) && (isIn ? !p.from : !p.to) ? req.addPipes.filter(function (q) { return 'new:' + q.uid === x.key && !q.via; })[0] : null;
+        if (np) other = '<input class="se-pext" data-pext="' + esc(np.uid) + '" value="' + esc((isIn ? p.fromLabel : p.toLabel) || '') + '" size="14" title="' + (isIn ? '유입원' : '유출처') + ' 이름을 고칩니다. 설비 번호를 적으면 그 설비와 잇습니다">';
+        var lumpIn = isIn && isLump(p), rest = !isIn && isLump(p) && lumpTotal(x) !== x.now;
+        return '<div class="se-pcard ' + (isIn ? 'in' : 'out') + (x.removed ? ' gone' : '') + (x.now === null || lumpIn ? ' standby' : '') + '" data-ck="' + esc(x.key) + '">' +
           '<div class="se-pc-who"><i>' + (isIn ? '유입' : '유출') + '</i><span>' + other + '</span></div>' +
-          '<div class="se-pc-row"><span class="se-pc-mat">' + esc(p.material || '물질 미기재') + '</span><span class="se-pc-amt">' + amount(x) + (x.now === null ? '' : ' <small>톤/일</small>') + '</span></div>' +
-          edit(x) + '</div>';
+          '<div class="se-pc-row"><span class="se-pc-mat">' + esc(p.material || '물질 미기재') + '</span><span class="se-pc-amt">' + (lumpIn ? '<small>묶음 ' + (lumpTotal(x) === null ? '(필요시)' : fmt(lumpTotal(x))) + ' · 합계 제외</small>' : amount(x) + (x.now === null ? '' : ' <small>톤/일' + (rest ? ' · 나머지' : '') + (x.gas ? ' · 기체 · 합계 제외' : '') + '</small>')) + '</span></div>' +
+          split(x, isIn) + (lumpIn ? '' : edit(x)) + '</div>';
       }).join('') + '</div>';
     }
+    // 공정도에 취소선·폐쇄로 표시되어 합계에서 뺀 유량(closed.js)
+    function closedNote(isIn) {
+      var d0 = project().flowsheets, list = ((d0 && KIP.redistribute.graph(d0).closed) || []).filter(function (x) { return x.amount !== null && (isIn ? x.to : x.from) === id; });
+      return list.length ? '<p class="note">폐쇄(취소선) 표시로 합계에서 뺀 유량 ' + list.length + '건: ' + list.map(function (x) { return esc((isIn ? x.from : x.to) + ' ' + x.material) + ' ' + fmt(x.amount); }).join(' · ') + '</p>' : '';
+    }
     var inNow = 0, outNow = 0, inOld = 0, outOld = 0;
-    ins.forEach(function (x) { inNow += val0(x.now); inOld += val0(x.old); });
-    outs.forEach(function (x) { outNow += val0(x.now); outOld += val0(x.old); });
+    ins.forEach(function (x) { if (isLump(x.p) || x.gas) return; inNow += val0(x.now); inOld += val0(x.old); });      // 묶음 유출은 이 설비만의 양이 아니라 입량에 넣지 않는다. 기체(공기)도 뺀다
+    outs.forEach(function (x) { if (x.gas) return; outNow += val0(x.now); outOld += val0(x.old); });
     inNow = r6(inNow); outNow = r6(outNow); inOld = r6(inOld); outOld = r6(outOld);
     var gapNow = r6(inNow - outNow), gapOld = r6(inOld - outOld);
     var pill = closedReq || closedDesign ? '<span class="pill error">폐쇄 · 유량 0</span>'
@@ -926,10 +1283,10 @@
       : Math.abs(gapNow) <= SAME ? '<span class="pill ok">입출량 일치</span>'
       : !own && Math.abs(gapNow - gapOld) <= SAME ? '<span class="pill warn">차이 ' + fmt(Math.abs(gapNow)) + ' · 원본부터 있던 차이</span>'
       : '<span class="pill error">입출량 불일치 · ' + (gapNow > 0 ? '입량이 ' : '출량이 ') + fmt(Math.abs(gapNow)) + ' 많음</span>';
-    out += '<h4>물질수지 <small>톤/일 · (필요시) 배관은 합계에서 뺍니다</small></h4>' +
+    out += '<h4 class="se-pbal">물질수지 <small>톤/일 · (필요시) 배관과 기체(공기)는 합계에서 뺍니다</small></h4>' +
       '<p class="se-psum">입량 <b>' + fmt(inNow) + '</b>' + (Math.abs(inNow - inOld) > SAME ? ' <small>기존 ' + fmt(inOld) + '</small>' : '') +
       ' · 출량 <b>' + fmt(outNow) + '</b>' + (Math.abs(outNow - outOld) > SAME ? ' <small>기존 ' + fmt(outOld) + '</small>' : '') + ' ' + pill + '</p>' +
-      '<h5>들어오는 배관 ' + ins.length + '</h5>' + table(ins, true) + '<h5>나가는 배관 ' + outs.length + '</h5>' + table(outs, false);
+      '<h5>들어오는 배관 ' + ins.length + '</h5>' + table(ins, true) + closedNote(true) + '<h5>나가는 배관 ' + outs.length + '</h5>' + table(outs, false) + closedNote(false);
 
     // 3) 발생물질(폐수·폐기물 등)
     out += '<h4>발생물질 <small>폐수 · 폐기물 · 소음진동 · 대기</small></h4>';
@@ -964,9 +1321,28 @@
         '<p class="note">' + (anyEdit ? '번호를 고치면 변경안에 담기고, 확정하면 내려받는 엑셀의 그 칸에 반영됩니다. 비우면 원래 번호로 돌아갑니다. 발생물질을 새로 넣거나 빼는 것은 신규 설비에서만 합니다.' : '기존 설비의 발생물질 칸은 엑셀 원본 그대로입니다. 여기서는 보기만 합니다.') + '</p>';
     }
 
+    // 3-1) 기존 설비의 앞뒤 배관 추가(사용자 요구 2026-12-29): 상대 설비 번호나 외부 이름, 물질, 유량을 적어 바로 잇는다
+    if (!own && !closedDesign && !closedReq) {
+      out += '<h4>배관 추가</h4><div class="se-form se-padd">' +
+        '<label>방향 <select id="sePaSide"><option value="in">들어오는 배관(전단)</option><option value="out">나가는 배관(후단)</option></select></label>' +
+        '<label>상대 설비 <input id="sePaTarget" size="18" placeholder="설비 번호 또는 외부 이름"></label>' +
+        '<label>물질 <input id="sePaMat" size="18" placeholder="예: 공정수(백수)"></label>' +
+        '<label>유량 (톤/일) <input id="sePaAmt" inputmode="decimal" size="12"></label>' +
+        '<div><button class="small primary" data-act="se-pipe-add" data-id="' + esc(id) + '">배관 추가</button></div></div>' +
+        '<p class="note">상대 설비에 등록된 설비 번호를 적으면 두 설비를 잇고, 그 밖의 글자를 적으면 외부 유입원·유출처 이름으로 씁니다. 추가한 배관은 위 목록에서 유량을 고치거나, ② 변경안 흐름도에서 지울 수 있습니다.</p>';
+    }
+
     // 4) 설정: 물질수지 미계산 · 폐쇄 · 삭제
     out += '<h4>설정</h4><div class="se-pbtns"><button class="small" data-act="se-flow" data-id="' + esc(id) + '" title="이 설비를 가운데 둔 흐름도에서 배관을 추가하고 유량을 고칩니다">이 설비 중심 흐름도 · 배관 고치기 →</button></div><label class="chk se-pnb"><input type="checkbox" data-pnb="' + esc(id) + '"' + (exempt ? ' checked' : '') + '> 물질수지 미계산 시설로 지정</label>' +
       '<p class="note">가스처럼 들어온 양과 나간 양을 맞출 수 없는 설비에 씁니다. 지정하면 이 설비의 입출량 차이를 검사하지 않습니다. 흐름도에는 초록색으로, 시트에는 글자로 표시합니다.</p>';
+    // 설비 이동은 신규 설비를 넣을 때만 한다(사용자 결정 2026-12-29). 기존 설비는 이미 옮겨 둔 것을 되돌리는 것만 남긴다
+    var rMove = !own && !closedDesign ? ((req.editEquipment || {})[id] || {}).move : null, atNow = !own && !closedDesign ? info.moved : null;
+    if (rMove || atNow) {
+      out += '<h5>설치 위치</h5>' + (rMove || atNow ? '<p class="note">' + (info.home ? '원래: ' + esc(String(info.home.file || '').replace(/\.xlsx?$/i, '') + ' · ' + info.home.sheet) + '<br>' : '') + '지금: ' + esc(KIP.equipEdit.spot(rMove && rMove.after ? rMove : atNow || info)) + (rMove ? ' (이 변경안)' : ' (확정된 이동)') + '</p>' : '') +
+        '<div class="se-pbtns">' +
+        (rMove || (atNow && info.kind === 'sheet') ? ' <button class="small" data-act="se-move-undo" data-id="' + esc(id) + '">' + (rMove ? '이동 취소' : '원래 자리로 되돌리기') + '</button>' : '') + '</div>' +
+        '<p class="note">기존 설비의 위치 이동은 더 하지 않습니다. 이미 옮겨 둔 것은 되돌릴 수 있습니다.</p>';
+    }
     if (own) out += '<div class="se-pbtns"><button class="small danger" data-act="se-del-eq" data-id="' + esc(id) + '">이 신규 설비 삭제</button></div>';
     else if (closedDesign) out += '<p class="note">이미 확정된 폐쇄입니다.</p>';
     else out += '<div class="se-pbtns">' + (closedReq ? '<button class="small" data-act="se-close-undo" data-id="' + esc(id) + '">폐쇄 취소</button>'
@@ -987,6 +1363,92 @@
       return '<a data-se2="find-pick" data-id="' + esc(e.id) + '"><b>' + esc(e.id) + '</b> ' + esc(e.name) + (e.isNew ? ' <span class="pill new">신규</span>' : '') +
         '<small>' + esc([String(e.file || '').replace(/\.xlsx?$/i, '').replace(/\s*★.*$/, ''), e.sheet].filter(Boolean).join(' · ')) + (e.itemNo ? ' · ' + esc(e.itemNo) : '') + '</small></a>';
     }).join('');
+  }
+  /* ---------- 공정도의 상자를 누르면 설비 정보 창에서 그 배관 카드를 강조한다 (사용자 요구 2026-12-17) ----------
+   * 같은 번호의 상자가 다른 설비 옆에도 있으므로(폐기물 보관시설 등) 번호보다 유량 문구의 자리로 먼저 찾는다.
+   */
+  // 배관 p 에서 pid 의 상대 설비들. 여러 설비를 묶어 적은 배관이면 그 설비를 모두 돌려준다
+  function members(p, pid) {
+    var list = p.from === pid ? (p.to ? [p.to] : p.toIds || []) : (p.from ? [p.from] : p.fromIds || []), out = [];
+    list.forEach(function (m) { if (m && m !== pid && out.indexOf(m) === -1) out.push(m); });
+    return out;
+  }
+  function pipeIds(x) { var p = x.p; return [p.from, p.to].concat(p.toIds || []).filter(Boolean); }
+  // 누른 상자의 배관: { keys: [이 설비의 배관], other: 상대 설비, foreign: 이 상자가 이어진 다른 설비 }
+  function pipesOfBox(el, pid) {
+    var all = cur.result.all, canon = KIP.redistribute.graph(project().flowsheets).canon, other = el.dataset.other || el.dataset.blk || el.dataset.eq || '', oid = canon[other] || other;
+    function mine(x) { return pipeIds(x).indexOf(pid) !== -1; }
+    function same(x) { return !!oid && pipeIds(x).indexOf(oid) !== -1; }
+    function done(list) {
+      var my = list.filter(mine), x = list[0], far = x && !my.length ? pipeIds(x).filter(function (i) { return i !== oid; })[0] : '';
+      return { keys: my.map(function (y) { return y.key; }), other: other, foreign: far || '' };
+    }
+    if (el.dataset.ruid) {        // 새로 그린 상자: 배관을 바로 안다
+      var u = el.dataset.ruid;
+      return done(all.filter(function (x) { return x.key === u || x.key === 'new:' + u || u.indexOf('mv:' + x.key + ':') === 0; }));
+    }
+    if (!el.dataset.zone) return done(all.filter(function (x) { return mine(x) && same(x); }));       // 설비 상자
+    var left = el.dataset.zone === 'left', r1 = Number(el.dataset.r1), r2 = Number(el.dataset.r2), emit = cur.scene.hdr.emit, sheet = cur.ctx.sheet.name;
+    function texts(x) { return (x.p.texts || []).filter(function (t) { return t.sheet === sheet; }); }
+    var near = all.filter(function (x) {
+      return texts(x).some(function (t) { var c = parseCell(t.cell); return left ? c.c < emit && c.r >= r1 && c.r <= r2 + 1 : c.c >= emit && c.r >= r1 - 1 && c.r <= r2; });
+    });
+    var hit = near.filter(same);
+    // 여러 설비를 묶어 적은 상자: 같은 묶음 문구에 든 배관을 모두 강조한다
+    near.forEach(function (x) { if (hit.indexOf(x) === -1 && texts(x).some(function (t) { return t.group && hit.some(function (y) { return texts(y).indexOf(t) !== -1; }); })) hit.push(x); });
+    if (hit.length || near.length) return done(hit.length ? hit : near);
+    // 이 시트에 유량 문구가 없는 상자: 이 설비 상자부터 다음 설비 전까지에 놓인 것만 이 설비의 것으로 본다
+    var L = cur.ctx.L, boxes = cur.ctx.sheet.blocks.filter(function (k) { return k.zone === 'emit' || k.zone === 'prevent'; }).map(function (k) { return { id: canon[k.id] || k.id, top: blockBox(L, cur.scene.hdr, k).top }; });
+    var own = boxes.filter(function (k) { return k.id === pid; })[0];
+    if (!own || r2 < own.top || boxes.some(function (k) { return k.top > own.top && k.top <= r1; })) return done([]);
+    var rest = all.filter(function (x) { return mine(x) && same(x) && !texts(x).length && (left ? x.p.from !== pid : x.p.from === pid); });
+    var sb = rest.filter(function (x) { return x.now === null; });
+    return done(sb.length ? sb : rest);
+  }
+  // 강조를 화면에 칠한다(다시 그리지 않는다). move: 카드가 보이도록 창을 옮긴다
+  function paintHl(move) {
+    var s = lastUi && lastUi.se, h = s && s.hl, pn = document.querySelector('.se-panel:not(.off)'), svg = document.querySelector('.se-inner .se-svg'), old = document.querySelector('.se-hlbox');
+    if (old) old.remove();
+    if (h && (!cur || !s.panel || s.panel.id !== h.pid || cur.ctx.sheet.name !== h.sheet)) h = s.hl = null;
+    if (!pn) return;
+    var body = pn.querySelector('.se-panel-body'), bar = pn.querySelector('.se-hlbar'), first = null;
+    Array.prototype.forEach.call(pn.querySelectorAll('.se-pcard'), function (c) { var on = !!h && h.keys.indexOf(c.dataset.ck) !== -1; c.classList.toggle('hl', on); if (on && !first) first = c; });
+    body.classList.toggle('has-hl', !!first);
+    bar.hidden = !h;
+    if (!h) { bar.innerHTML = ''; return; }
+    var xs = cur.result.all.filter(function (x) { return h.keys.indexOf(x.key) !== -1; }), name = h.other || (xs[0] && (xs[0].p.from === h.pid ? xs[0].p.toLabel : xs[0].p.fromLabel)) || '이 상자';
+    var mates = [];       // 이 상자가 가리키는 설비들(묶어 적은 상자는 여럿)
+    xs.forEach(function (x) { members(x.p, h.pid).forEach(function (m) { if (mates.indexOf(m) === -1) mates.push(m); }); });
+    if (mates.length > 1) name = mates[0] + ' 등 ' + mates.length + '개';
+    bar.innerHTML = '<div><b>' + esc(name) + '</b> ' + (xs.length ? xs.map(function (x) {
+      return '<span>' + (x.p.from === h.pid ? '유출 → ' : '유입 ← ') + esc(x.p.material || '물질 미기재') + (x.now === null ? ' <b>(필요시)</b>' : ' <b>' + fmt(x.now) + '</b> 톤/일') + '</span>';
+    }).join('') : '<span>' + (h.foreign ? '이 상자는 ' + esc(h.pid) + ' 이 아니라 <a data-act="se-panel-open" data-id="' + esc(h.foreign) + '"><b>' + esc(h.foreign) + '</b></a> 의 배관입니다' : '이 상자에는 ' + esc(h.pid) + ' 의 유량이 적힌 배관이 없습니다') + '</span>') + '</div>' +
+      '<span class="se-hlbtns">' + (mates.length > 1 ? mates.map(function (m) { return '<button class="small" data-act="se-panel-open" data-id="' + esc(m) + '" title="' + esc(m) + ' 이 가운데 배출시설로 그려진 시트로 가서 정보를 엽니다">' + esc(m.replace(/^.*?(\d+)$/, '$1')) + ' 열기</button>'; }).join('')
+        : h.other && refIdx[h.other] ? '<button class="small" data-act="se-panel-open" data-id="' + esc(h.other) + '" title="이 설비가 가운데 배출시설로 그려진 시트로 가서 정보를 엽니다">이 설비 열기</button>' : '') + '<button class="small" data-se2="hl-off" title="강조를 풉니다">해제</button></span>';
+    if (svg && h.box) {
+      var r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      r.setAttribute('class', 'se-hlbox');
+      ['x', 'y', 'width', 'height'].forEach(function (k, i) { r.setAttribute(k, h.box[i] + (i < 2 ? -2 : 4)); });
+      svg.appendChild(r);
+    }
+    if (move && first) body.scrollTop += first.getBoundingClientRect().top - body.getBoundingClientRect().top - 40;
+  }
+  // 상자를 눌렀다. 설비 정보 창의 설비와 이어진 상자면 강조하고 true, 아니면 false(그 설비의 정보를 연다)
+  function highlight(el) {
+    var s = cur.ui.se, pid = s.panel && s.panel.id, isRef = !el.dataset.blk && !el.dataset.eq;
+    if (!pid) return false;
+    if (!isRef && (el.dataset.blk || el.dataset.eq) === pid) {       // 자기 상자: 강조를 풀고 물질수지를 보여 준다
+      var pb = document.querySelector('.se-panel-body'), bal = pb && pb.querySelector('.se-pbal');
+      if (!bal) return false;
+      s.hl = null; paintHl(false);
+      pb.scrollTop += bal.getBoundingClientRect().top - pb.getBoundingClientRect().top;
+      return true;
+    }
+    var q = pipesOfBox(el, pid), g = el.tagName.toLowerCase() === 'g' ? el.querySelector('rect') : el;
+    if (!isRef && !q.keys.length) return false;
+    s.hl = { pid: pid, sheet: cur.ctx.sheet.name, keys: q.keys, other: q.other, foreign: q.foreign, box: ['x', 'y', 'width', 'height'].map(function (k) { return Number(g.getAttribute(k)); }) };
+    if (s.panel.off) { s.panel.off = false; s.hlMove = true; KIP.app.commit(); } else paintHl(true);
+    return true;
   }
   function openPanel(id) {
     if (!cur) return;
@@ -1029,7 +1491,13 @@
       var np = req.addPipes.filter(function (x) { return 'new:' + x.uid === pk; })[0];
       if (np) np.amount = pn;
       else if (pn === null) delete req.fixed[pk];
-      else req.fixed[pk] = pn;
+      else req.fixed[pk] = KIP.redistribute.stored(pk, pn);
+      later(req);
+      return true;
+    }
+    if (t.dataset.pext) {
+      var xp = req.addPipes.filter(function (x) { return x.uid === t.dataset.pext; })[0], wrong = xp && cur ? changeOther(req, xp, id, t.value.trim()) : '';
+      if (wrong) { alert(wrong); KIP.app.commit(); return true; }
       later(req);
       return true;
     }
@@ -1080,11 +1548,22 @@
   }
 
   function modalHtml(md, b) {
+    // 경유량: 위 설비에서 받는 양과 아래 설비로 보내는 양을 여기서 적는다. 받을 수 있는·보낼 수 있는 최대량(= 기존 배관 유량)을 회색으로 보여 준다(사용자 요구 2026-12-30)
     var rows = md.pipes.map(function (x, i) {
-      return '<tr><td>' + esc(x.from) + ' → ' + esc(x.to) + '<br><small>' + esc(x.material || '(물질명 없음)') + ' · ' + (x.amount === null ? '(필요시)' : fmt(x.amount) + ' 톤/일') + '</small></td>' +
-        '<td><label class="chk"><input type="radio" name="seVia' + i + '" value="via"' + (md.pipes.length === 1 ? ' checked' : '') + '> 신규 설비를 경유</label><br>' +
-        '<label class="chk"><input type="radio" name="seVia' + i + '" value="keep"' + (md.pipes.length === 1 ? '' : ' checked') + '> 기존 경로 유지</label></td></tr>';
+      var mx = x.amount === null || x.amount === undefined ? null : x.amount, hint = mx === null ? '(필요시) 배관 · 유량 없음' : '최대 ' + fmt(mx) + ' 톤/일';
+      function inp(id2, label) {
+        return '<label class="se-via">' + label + '<span class="se-unit"><input id="' + id2 + i + '" inputmode="decimal" value="' + (mx === null ? '' : esc(String(mx))) + '"' + (mx === null ? ' disabled' : '') + '><b>톤/일</b></span><small class="se-max">' + hint + '</small></label>';
+      }
+      return '<tr><td>' + esc(x.from) + ' → ' + esc(x.to) + '<br><small>' + esc(x.material || '(물질명 없음)') + ' · ' + (mx === null ? '(필요시)' : '기존 ' + fmt(mx) + ' 톤/일') + '</small></td>' +
+        // 아래에서 위로 올라가는 배관(하단 → 상단)은 받는 쪽·보내는 쪽이 반대다
+        '<td>' + inp('seVin', (x.from === md.aId ? '상단' : '하단') + ' 설비에서 받는 양') + '</td><td>' + inp('seVout', (x.from === md.aId ? '하단' : '상단') + ' 설비로 보내는 양') + '</td></tr>';
     }).join('');
+    var sums = '<p class="se-max">상단 설비 ' + esc(md.aId) + ' 총 유출 ' + fmt(md.aOut) + ' 톤/일' + (md.bId ? ' · 하단 설비 ' + esc(md.bId) + ' 총 유입 ' + fmt(md.bIn) + ' 톤/일' : '') + '</p>';
+    // 맨 아래에 놓는 설비: 위 설비에서 받아오는 경우와 받지 않는 경우가 있어 고르게 한다
+    var topIn = md.bId ? '' : '<h4>상단 설비에서 받는 유량</h4><p class="note">맨 아래에 놓는 설비입니다. 상단 설비에서 물질을 받아오면 체크하고 물질명과 양을 적습니다. 받지 않으면 비워 둡니다(유입·유출 연결은 배치한 뒤에도 지정할 수 있습니다).</p>' +
+      '<label class="chk"><input type="checkbox" id="seTopOn"> 상단 설비 <b>' + esc(md.aId) + '</b>에서 받아옴</label>' +
+      '<div class="se-grid"><label>물질명<input id="seTopMat" list="seTopMats" placeholder="예: 제지원질" value="' + esc(md.mats[0] || '') + '"><datalist id="seTopMats">' + md.mats.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></label>' +
+      '<label class="se-via">받는 양<span class="se-unit"><input id="seTopAmt" inputmode="decimal" placeholder="예: 100"><b>톤/일</b></span><small class="se-max">상단 설비 총 유출 ' + fmt(md.aOut) + ' 톤/일</small></label></div>';
     return '<div class="se-modal-back"><div class="se-modal"><h4>신규 설비 정보</h4>' +
       '<p class="note"><b>' + esc(md.aName) + '</b> 아래' + (md.bName ? ', <b>' + esc(md.bName) + '</b> 위' : '') + '에 넣습니다.</p>' +
       '<div class="se-grid"><label>관리번호 *<input id="seId" value="' + esc(md.id) + '"></label><label>설비명 *<input id="seName" placeholder="예: SCREW PRESS #2"></label>' +
@@ -1094,10 +1573,11 @@
       '<label>설비 용량<span class="se-unit"><input id="seSpec" inputmode="decimal" placeholder="예: 100"><b>㎥</b></span></label>' +
       '<label>수량<input id="seCount" value="1ea"></label>' +
       '<label>박스 색상<input id="seColor" type="color" value="' + esc(md.color) + '"></label></div>' +
+      '<label class="chk"><input type="checkbox" id="seNb"> 물질수지 미계산 시설(비대상 설비)로 지정</label>' +
+      '<p class="note">비대상 설비는 폐수·폐기물 같은 발생물질 칸 없이 흰 상자 하나로 그리고, 입출량 차이를 검사하지 않습니다. 넣은 뒤에도 설비 정보에서 바꿀 수 있습니다.</p>' +
       '<p class="note">환경부 인허가 번호는 직접 정해 적습니다. 비워 두면 "????"로 표시되고 나중에 다시 적으려면 설비를 지우고 다시 놓습니다. 설비 용량은 숫자만 적으면 ㎥ 단위가 붙습니다.</p>' +
-      (rows ? '<h4>기존 배관 처리</h4><p class="note">위아래 설비를 잇는 기존 배관입니다. 신규 설비가 이 배관의 물질수지를 받습니까?</p><table class="check">' + rows + '</table>' +
-        '<p class="note">경유로 하면 기존 배관의 유량을 신규 설비가 넘겨받습니다. 기존 배관을 (필요시)로 남길지는 다음 단계에서 정합니다.</p>'
-        : '<p class="note">위아래 설비를 잇는 기존 배관이 없습니다. 유입·유출 연결은 배치한 뒤에 지정합니다.</p>') +
+      (rows ? '<h4>기존 배관 처리 · 경유량</h4><p class="note">위아래 설비를 잇는 기존 배관입니다. 두 설비 사이에 넣는 설비는 이 배관의 유량이 반드시 지나가므로, 모두 신규 설비를 경유하게 됩니다. 배관마다 앞 설비에서 받는 양과 뒤 설비로 보내는 양을 적습니다. 기존 유량보다 적게 적으면 상·하단 설비의 입출량 차이는 다음 단계(유량 조정)에서 맞춥니다.</p><table class="check">' + rows + '</table>' + sums
+        : md.bId ? '<p class="note">위아래 설비를 잇는 기존 배관이 없습니다. 유입·유출 연결은 배치한 뒤에 지정합니다.</p>' : '') + topIn +
       '<div class="se-modal-foot"><button data-act="se-cancel">취소</button> <button class="primary" data-act="se-ok">배치</button></div></div></div>';
   }
 
@@ -1164,7 +1644,7 @@
   function redrawPreview() {
     var inner = document.querySelector('.se-inner');
     if (!inner || !cur) return;
-    var scene = buildScene(cur.ctx.L, cur.ctx.sheet, itemsFor(cur.ctx, cur.req, drag.slot ? { after: drag.slot.after, id: drag.type === 'wait' ? drag.id : '', name: drag.name } : null, drag.type === 'move' ? drag.id : ''), cur.nodes);
+    var scene = buildScene(cur.ctx.L, cur.ctx.sheet, itemsFor(cur.ctx, cur.req, drag.slot ? { after: drag.slot.after, id: drag.type === 'wait' || drag.type === 'moveEq' ? drag.id : '', name: drag.name } : null, drag.type === 'move' ? drag.id : ''), cur.nodes);
     inner.innerHTML = svgHtml(scene, cur.ui.se.zoom) + '<div class="se-ghostbox"></div>';
     if (drag.slot) {
       var P = scene.placed.filter(function (p) { return p.it.preview; })[0];
@@ -1180,6 +1660,7 @@
       if (!we) return;
       drag = { type: 'wait', id: we.id, name: we.name, slot: null, dpx: 0, base: cur.scene };
     }
+    else if (el.dataset.drag === 'moveEq') drag = { type: 'moveEq', id: el.dataset.id, name: (refIdx[el.dataset.id] || {}).name || '', slot: null, dpx: 0, base: cur.scene };
     else if (el.dataset.drag === 'move') drag = { type: 'move', id: el.dataset.eq, slot: null, dpx: 0, base: null };
     else if (el.dataset.uid) {
       var np = cur.req.addPipes.filter(function (p) { return p.uid === el.dataset.uid; })[0];
@@ -1190,8 +1671,8 @@
     drag.sx = e.clientX; drag.sy = e.clientY; drag.moved = false;
     e.preventDefault();
     if (!floatEl) { floatEl = document.createElement('div'); document.body.appendChild(floatEl); }
-    floatEl.className = 'se-float ' + (drag.type === 'move' || drag.type === 'wait' ? 'eq' : drag.type);
-    floatEl.textContent = drag.type === 'eq' ? '신규 설비' : drag.type === 'move' ? drag.id + ' 옮기기' : drag.type === 'wait' ? drag.id + ' ' + drag.name : drag.label;
+    floatEl.className = 'se-float ' + (drag.type === 'move' || drag.type === 'wait' || drag.type === 'moveEq' ? 'eq' : drag.type);
+    floatEl.textContent = drag.type === 'eq' ? '신규 설비' : drag.type === 'move' ? drag.id + ' 옮기기' : drag.type === 'wait' || drag.type === 'moveEq' ? drag.id + ' ' + drag.name : drag.label;
     moveDrag(e);
   }
   function moveDrag(e) {
@@ -1211,13 +1692,21 @@
       }
     }
     var pt = scenePoint(e);
-    if (drag.type === 'eq' || drag.type === 'move' || drag.type === 'wait') {
+    if (drag.type === 'eq' || drag.type === 'move' || drag.type === 'wait' || drag.type === 'moveEq') {
       var slot = pt ? findSlot(pt) : null;
       if (slot !== drag.slot) { drag.slot = slot; redrawPreview(); }
     } else {
       drag.target = pt ? boxTarget(pt) : null;
       showGhostBox(drag.target);
     }
+  }
+  // 기존 설비를 이 시트의 고른 자리로 옮긴다
+  function dropMove(id, slot) {
+    var req = cur.req, info = refIdx[id] || {}, h = info.home || info, file = cur.ctx.file.fileName, sheet = cur.ctx.sheet.name;
+    if (slot.A.id === id && h.sheet === sheet) { alert('옮기려는 설비의 바로 아래 자리입니다. 다른 자리에 놓아 주세요.'); return false; }
+    setMove(req, id, { file: file, sheet: sheet, after: slot.after, zone: slot.zone });
+    req.updatedAt = new Date().toISOString();
+    return true;
   }
   function endDrag(cancel) {
     if (!drag) return;
@@ -1226,6 +1715,7 @@
     if (floatEl) floatEl.style.display = 'none';
     if (d.type === 'move') {
       if (!d.moved) return;
+      if (!cancel && d.slot && req.editEquipment && req.editEquipment[d.id] && req.editEquipment[d.id].move) dropMove(d.id, d.slot);      // 옮긴 기존 설비를 다시 끌었다
       var me = req.addEquipment.filter(function (x) { return x.id === d.id; })[0];
       if (!cancel && me && me.place && d.slot && d.slot.after !== me.place.after) {
         me.place.after = d.slot.after; me.place.zone = d.slot.zone;
@@ -1246,6 +1736,11 @@
       KIP.app.commit();
       return;
     }
+    if (d.type === 'moveEq') {
+      if (!cancel && d.slot && dropMove(d.id, d.slot)) s.moving = '';
+      KIP.app.commit();
+      return;
+    }
     if (d.type === 'eq') {
       if (!cancel && d.slot) {
         var A = d.slot.A, B = d.slot.B, pipes = [];
@@ -1256,7 +1751,12 @@
         Object.keys(cur.nodes).forEach(function (id) { used[id] = true; });
         while (used['NEW-' + (n < 10 ? '0' : '') + n]) n++;
         s.modal = { after: d.slot.after, zone: d.slot.zone, pipes: pipes, id: 'NEW-' + (n < 10 ? '0' : '') + n, color: /^#[0-9A-Fa-f]{6}$/.test(A.fill || '') ? A.fill : '#FAFABF',
-          aName: A.id + ' ' + (A.lines[1] || ''), bName: B ? B.id + ' ' + (B.lines[1] || '') : '' };
+          aName: A.id + ' ' + (A.lines[1] || ''), bName: B ? B.id + ' ' + (B.lines[1] || '') : '', aId: A.id, bId: B ? B.id : '', aOut: 0, bIn: 0, mats: [] };
+        cur.b.pipes.forEach(function (p) {       // 상·하단 설비의 총 유출·유입량과 상단 설비가 내보내는 물질 이름(입력창의 참고 값)
+          if (p.from === A.id) { s.modal.aOut += Number(p.amount) || 0; if (p.material && s.modal.mats.indexOf(p.material) === -1) s.modal.mats.push(p.material); }
+          if (B && p.to === B.id) s.modal.bIn += Number(p.amount) || 0;
+        });
+        s.modal.aOut = Math.round(s.modal.aOut * 1e6) / 1e6; s.modal.bIn = Math.round(s.modal.bIn * 1e6) / 1e6;
         s.ghost = false;
       }
       KIP.app.commit();       // 취소했거나 자리가 아니면 원래 배치로 다시 그린다
@@ -1404,6 +1904,9 @@
     else if (act === 'se-zoom') s.zoom = Math.max(0.4, Math.min(1.4, Math.round((s.zoom + Number(btn.dataset.d)) * 10) / 10));
     else if (act === 'se-add') s.ghost = true;
     else if (act === 'se-ghost-cancel') s.ghost = false;
+    else if (act === 'se-move') { s.moving = btn.dataset.id; s.panel = null; s.sideOff = false; KIP.app.commit(); return true; }
+    else if (act === 'se-move-cancel') { s.moving = ''; KIP.app.commit(); return true; }
+    else if (act === 'se-move-undo') setMove(req, btn.dataset.id, null);
     else if (act === 'se-up-pick') { var fi = box.querySelector('#seUpFile'); if (fi) fi.click(); return true; }
     else if (act === 'se-up-form') { KIP.equipUpload.downloadForm(); return true; }
     else if (act === 'se-up-cancel') { s.upload = null; KIP.app.commit(); return true; }
@@ -1416,19 +1919,40 @@
       var id = val('seId').toUpperCase(), name = val('seName'), ctx = sheetOf(s), md = s.modal;
       if (!id || !name) { alert('관리번호와 설비명을 입력하세요.'); return true; }
       if (b.nodes[id] || req.addEquipment.concat(req.waitEquipment).some(function (x) { return x.id === id; })) { alert('이미 있는 관리번호입니다: ' + id); return true; }
+      // 경유량·상단 유입량 확인(틀리면 설비를 만들기 전에 알린다)
+      function amt(v) { var t = String(v).replace(/,/g, '').trim(); return t === '' || isNaN(Number(t)) || Number(t) < 0 ? null : Number(t); }
+      var vias = [], bad = '', over = [];
+      md.pipes.forEach(function (x, i) {
+        if (x.amount === null || x.amount === undefined) { vias.push({ a: null, b: null }); return; }
+        var a = amt(val('seVin' + i)), o = amt(val('seVout' + i)), nm = x.from + ' → ' + x.to + ' "' + (x.material || '') + '"';
+        if (a === null || o === null) { bad = bad || nm + ': 받는 양과 보내는 양을 0 이상의 숫자로 적어 주세요.'; return; }
+        if (a - x.amount > 1e-9) { bad = bad || nm + ': 앞 설비에서 받는 양(' + fmt(a) + ')이 기존 배관 유량(최대 ' + fmt(x.amount) + ')보다 많습니다.'; return; }
+        if (o - x.amount > 1e-9) over.push(nm + ': ' + fmt(o) + ' (기존 ' + fmt(x.amount) + ')');
+        vias.push({ a: a, b: o });
+      });
+      var topOn = !md.bId && box.querySelector('#seTopOn') && box.querySelector('#seTopOn').checked, topMat = val('seTopMat'), topAmt = amt(val('seTopAmt'));
+      if (topOn && (!topMat || topAmt === null)) bad = bad || '상단 설비에서 받아오는 물질명과 양(0 이상의 숫자)을 적어 주세요. 받지 않으면 체크를 풀어 주세요.';
+      if (bad) { alert(bad); return true; }
+      if (over.length && !window.confirm('뒤 설비로 보내는 양이 기존 배관 유량보다 많습니다.\n\n' + over.join('\n') + '\n\n신규 설비에 다른 유입이 더해지는 경우에만 맞습니다. 이대로 배치할까요?')) return true;
       var eq = KIP.changes.createEquipment();
       eq.id = id; eq.name = name; eq.permitName = val('sePurpose'); eq.capacity = KIP.changes.capacityText(val('seSpec')); eq.itemNo = val('seItem') || '????'; eq.count = val('seCount'); eq.color = val('seColor'); eq.sheetName = ctx.sheet.name;
       eq.place = { file: ctx.file.fileName, sheet: ctx.sheet.name, after: md.after, zone: md.zone };
+      var nbEl = box.querySelector('#seNb');
+      if (nbEl && nbEl.checked) { eq.ww = false; eq.extras = []; eq.color = '#FFFFFF'; req.noBalance = req.noBalance || {}; req.noBalance[id] = true; }
       req.addEquipment.push(eq);
       md.pipes.forEach(function (x, i) {
-        var r = box.querySelector('input[name="seVia' + i + '"]:checked');
-        if (!r || r.value !== 'via') return;
+        // 두 설비 사이에 넣는 설비는 위아래를 잇는 배관이 반드시 지나간다(사용자 결정 2026-12-29: 경유 말고 다른 경우는 없다)
         var p1 = KIP.changes.createPipe(), p2 = KIP.changes.createPipe();
-        p1.from = x.from; p1.to = id; p1.material = x.material; p1.amount = x.amount; p1.via = x.key;
+        p1.from = x.from; p1.to = id; p1.material = x.material; p1.amount = vias[i].a; p1.via = x.key;
         p1.replaces = [{ pipe: x.key, amount: null, toStandby: false }];
-        p2.from = id; p2.to = x.to; p2.material = x.material; p2.amount = x.amount; p2.via = x.key;
+        p2.from = id; p2.to = x.to; p2.material = x.material; p2.amount = vias[i].b; p2.via = x.key;
         req.addPipes.push(p1, p2);
       });
+      if (topOn) {       // 맨 아래 설비가 상단 설비에서 받아오는 새 배관: 상단 설비 아래에서 곧게 내려오는 화살표로 그린다(via 'direct' = 넘겨받은 기존 배관 없음)
+        var pt = KIP.changes.createPipe();
+        pt.from = md.aId; pt.to = id; pt.material = topMat; pt.amount = topAmt; pt.via = 'direct';
+        req.addPipes.push(pt);
+      }
       s.modal = null;
     }
     else if (act === 'se-panel-close') { s.panel = null; KIP.app.commit(); return true; }
@@ -1445,8 +1969,35 @@
     else if (act === 'se-close-eq') {
       if (!window.confirm('설비 ' + btn.dataset.id + ' 을(를) 폐쇄할까요?\n이 설비로 들어오고 나가는 배관의 유량이 모두 0이 됩니다. 확정하기 전에는 [폐쇄 취소]로 되돌릴 수 있습니다.')) return true;
       if (req.removeEquipment.indexOf(btn.dataset.id) === -1) req.removeEquipment.push(btn.dataset.id);
+      // 폐쇄 메모: 상자 바로 아래 칸에 적는다(사용자 요구 2026-12-29). 비워 두면 적지 않는다
+      var cx0 = sheetOf(s), cHdr = cx0 && (cx0.sheet.header || cx0.L.header);
+      var cBlk = cx0 ? (cx0.sheet.blocks || []).filter(function (k) { return [k.id].concat(k.ids || []).indexOf(btn.dataset.id) !== -1; })[0] : null;
+      var cBox = cBlk && cHdr ? blockBox(cx0.L, cHdr, cBlk) : null;
+      if (cBox) {
+        var cText = window.prompt('폐쇄 메모를 적어 주세요. 설비 상자 바로 아래 칸에 적힙니다.\n(비워 두면 메모는 적지 않습니다)', '');
+        if (cText && cText.trim()) {
+          req.memos = (req.memos || []).filter(function (x) { return x.eq !== btn.dataset.id; });
+          req.memos.push({ uid: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), file: cx0.file.fileName, sheet: cx0.sheet.name, cell: KIP.xlsx.columnName(cBox.left) + (cBox.bottom + 1), text: cText.trim(), eq: btn.dataset.id });
+        }
+      }
     }
-    else if (act === 'se-close-undo') req.removeEquipment = req.removeEquipment.filter(function (x) { return x !== btn.dataset.id; });
+    else if (act === 'se-close-undo') {
+      req.removeEquipment = req.removeEquipment.filter(function (x) { return x !== btn.dataset.id; });
+      req.memos = (req.memos || []).filter(function (x) { return x.eq !== btn.dataset.id; });
+    }
+    else if (act === 'se-memo-pick') { s.memoPick = !s.memoPick; s.memoCell = val('seMemoCell').toUpperCase(); }
+    else if (act === 'se-memo-del') req.memos = (req.memos || []).filter(function (x) { return x.uid !== btn.dataset.uid; });
+    else if (act === 'se-memo-add') {
+      var mCell = val('seMemoCell').toUpperCase(), mText = val('seMemoText'), mCtx = sheetOf(s);
+      if (!/^[A-Z]{1,3}[1-9]\d{0,4}$/.test(mCell)) { alert('적을 칸을 F120 처럼 적어 주세요. [시트에서 칸 고르기]를 누른 뒤 시트를 눌러도 됩니다.'); return true; }
+      if (!mText) { alert('메모 글자를 적어 주세요.'); return true; }
+      if (!mCtx) return true;
+      var mAt = mCell.match(/^([A-Z]+)(\d+)$/), mTaken = mCtx.L.tx.some(function (t) { return t[0] === Number(mAt[2]) && KIP.xlsx.columnName(t[1]) === mAt[1]; });
+      if (mTaken && !window.confirm(mCell + ' 칸에는 이미 글자가 있습니다. 내려받는 엑셀에서는 메모가 그 글자를 덮어씁니다. 그래도 적을까요?')) return true;
+      req.memos = (req.memos || []).filter(function (x) { return !(x.file === mCtx.file.fileName && x.sheet === mCtx.sheet.name && x.cell === mCell); });
+      req.memos.push({ uid: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), file: mCtx.file.fileName, sheet: mCtx.sheet.name, cell: mCell, text: mText, eq: '' });
+      s.memoCell = ''; s.memoPick = false;
+    }
     else if (act === 'se-flow') { KIP.requestView.editNode(btn.dataset.id, refIdx[btn.dataset.id]); return true; }
     else if (act === 'se-del-eq') {
       if (!window.confirm('신규 설비 ' + btn.dataset.id + ' 와 그 연결을 지울까요?')) return true;
@@ -1458,6 +2009,18 @@
       s.form = s.pending = null;
     }
     else if (act === 'se-del-pipe') req.addPipes = req.addPipes.filter(function (p) { return p.uid !== btn.dataset.uid; });
+    else if (act === 'se-pipe-add') {
+      var paId = btn.dataset.id, paSide = val('sePaSide') === 'out' ? 'out' : 'in', paT = val('sePaTarget'), paM = val('sePaMat'), paA = Number(String(val('sePaAmt')).replace(/,/g, ''));
+      if (!paT || !paM) { alert('상대 설비와 물질을 적어 주세요.'); return true; }
+      if (!String(val('sePaAmt')).trim() || !isFinite(paA) || paA < 0) { alert('유량을 숫자로 적어 주세요.'); return true; }
+      var paKnown = nodesOf(b, req), paUp = paT.toUpperCase(), paOther = paKnown[paUp] ? paUp : (paKnown[paT] ? paT : '');
+      if (paOther === paId) { alert('자기 자신과는 연결할 수 없습니다.'); return true; }
+      var np0 = KIP.changes.createPipe();
+      np0.material = paM; np0.amount = paA;
+      if (paSide === 'in') { np0.to = paId; if (paOther) np0.from = paOther; else np0.fromLabel = paT; }
+      else { np0.from = paId; if (paOther) np0.to = paOther; else np0.toLabel = paT; }
+      req.addPipes.push(np0);
+    }
     else if (act === 'se-conn') { s.form = { eq: btn.dataset.id, side: btn.dataset.side }; s.pending = null; }
     else if (act === 'se-form-cancel') s.form = null;
     else if (act === 'se-form-ok') {
@@ -1575,9 +2138,9 @@
       wrap.scrollLeft = s.scroll[0]; wrap.scrollTop = s.scroll[1];
       if (s.focus) {          // 찾기에서 고른 설비가 보이도록 옮긴다
         var fe = null;
-        Array.prototype.forEach.call(wrap.querySelectorAll('.se-blk, .se-eq'), function (el) { if ((el.dataset.blk || el.dataset.eq) === s.focus) fe = el; });
+        Array.prototype.forEach.call(wrap.querySelectorAll('.se-blk, .se-eq'), function (el) { if ((el.dataset.blk || el.dataset.eq) !== s.focus) return; if (!fe || (s.focusCell && el.dataset.cell === s.focusCell)) fe = el; });
         if (fe) { var fr = fe.getBoundingClientRect(), wr0 = wrap.getBoundingClientRect(); wrap.scrollTop += fr.top - wr0.top - Math.max(20, (wrap.clientHeight - fr.height) / 2); wrap.scrollLeft += fr.left - wr0.left - Math.max(20, (wrap.clientWidth - fr.width) / 2); s.scroll = [wrap.scrollLeft, wrap.scrollTop]; }
-        s.focus = '';
+        s.focus = ''; s.focusCell = '';
       }
       wrap.addEventListener('scroll', function () { s.scroll = [wrap.scrollLeft, wrap.scrollTop]; });
     }
@@ -1590,6 +2153,7 @@
       if (s.refocus) { var rf = pb.querySelector(s.refocus); if (rf) { rf.focus(); if (rf.select && rf.type !== 'color') rf.select(); } }
     }
     s.refocus = '';
+    paintHl(!!s.hlMove); s.hlMove = false;
     if (hooked) return;
     hooked = true;
     // 설비 찾기 · 수정 모드 (열린 요청이 없을 때도 동작한다)
@@ -1608,8 +2172,12 @@
       if (!e.target.closest) return;
       var b2 = e.target.closest('[data-se2]');
       if (b2 && b2.dataset.se2 === 'find-pick') { KIP.requestView.showEquipment(b2.dataset.id); return; }
+      if (b2 && b2.dataset.se2 === 'hl-off' && lastUi) { se(lastUi).hl = null; paintHl(false); return; }
       if (b2 && b2.dataset.se2 === 'pick-mode' && lastUi) { se(lastUi).pick = !se(lastUi).pick; KIP.app.commit(); return; }
       if (!e.target.closest('.se-find')) Array.prototype.forEach.call(document.querySelectorAll('.se-find-list'), function (l) { l.style.display = 'none'; });
+      // 설비 정보 창이 열려 있으면, 그 설비와 이어진 상자를 눌렀을 때 배관 카드를 강조한다
+      var h0 = cur && !cur.ui.se.moving && e.target.closest('.se-inner') && e.target.closest('.se-hit, .se-blk, .se-refx, .se-ref');
+      if (h0 && highlight(h0)) return;
       // 수정 모드: 시트의 설비를 한 번만 눌러도 설비 정보를 연다
       if (!cur || !cur.ui.se.pick || !e.target.closest('.se-inner')) return;
       var h1 = e.target.closest('.se-hit, .se-blk');
@@ -1638,6 +2206,18 @@
       KIP.app.commit();
     });
 
+    // 메모 칸 고르기: 켜 둔 동안 시트를 누르면 그 자리의 칸 이름을 "적을 칸"에 넣는다
+    document.addEventListener('click', function (e) {
+      if (!cur || !cur.ui.se.memoPick || !cur.scene || !e.target.closest || !e.target.closest('.se-inner')) return;
+      var pt = scenePoint(e); if (!pt) return;
+      var sc = cur.scene, n = rowAt(sc, pt.y), row = 0, col = 0, r, c;
+      for (r = 1; r <= sc.L.maxRow; r++) if (sc.map[r] === n) { row = r; break; }
+      for (c = 0; c < sc.X.length - 1; c++) if (pt.x >= sc.X[c] && pt.x < sc.X[c + 1]) { col = c; break; }
+      if (!row) { alert('새로 끼워 넣은 줄에는 메모를 적을 수 없습니다. 원래 있던 줄을 눌러 주세요.'); return; }
+      cur.ui.se.memoCell = KIP.xlsx.columnName(col) + row; cur.ui.se.memoPick = false;
+      KIP.app.commit();
+    });
+
     document.addEventListener('pointerup', function () { endDrag(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && drag) endDrag(true); });
   }
@@ -1650,11 +2230,14 @@
     if (!L || !(sheet.header || L.header)) return null;
     var req = KIP.changes.createRequest(''), b = KIP.redistribute.base(p), ctx = { file: file, sheet: sheet, L: L };
     refIdx = KIP.equipEdit ? KIP.equipEdit.index(null) : {};
+    var was = [cur, liveAmounts, liveResult];
+    cur = null; liveAmounts = null; liveResult = null;
     var scene = buildScene(L, sheet, itemsFor(ctx, req, null), nodesOf(b, req));
+    cur = was[0]; liveAmounts = was[1]; liveResult = was[2];
     scene.sheet = sheet; scene.base = b;
     return scene;
   }
 
-  KIP.sheetEditor = { svgHtml: svgHtml, exportScene: exportScene, emissionsOf: emissionsOf, emissionCodes: emissionCodes, html: html, findHtml: findHtml,
- onClick: onClick, onChange: onChange, afterRender: afterRender, buildScene: buildScene, blockBox: blockBox };
+  KIP.sheetEditor = { svgHtml: svgHtml, linkSheets: linkSheets, exportScene: exportScene, emissionsOf: emissionsOf, emissionCodes: emissionCodes, html: html, findHtml: findHtml,
+ onClick: onClick, onChange: onChange, afterRender: afterRender, buildScene: buildScene, blockBox: blockBox, refFormat: refFormat };
 })(window.KIP = window.KIP || {});

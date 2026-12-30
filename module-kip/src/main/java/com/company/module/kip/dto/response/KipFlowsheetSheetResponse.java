@@ -27,6 +27,10 @@ public class KipFlowsheetSheetResponse {
     private Integer defaultRowHeight;
     private Integer maxCol;
     private Integer maxRow;
+    private Integer printColFrom;
+    private Integer printRowFrom;
+    private Integer printColTo;
+    private Integer printRowTo;
 
     public static KipFlowsheetSheetResponse from(KipFlowsheetSheet e) {
         return KipFlowsheetSheetResponse.builder()
@@ -47,6 +51,10 @@ public class KipFlowsheetSheetResponse {
                 .defaultRowHeight(e.getDefaultRowHeight())
                 .maxCol(e.getMaxCol())
                 .maxRow(e.getMaxRow())
+                .printColFrom(e.getPrintColFrom())
+                .printRowFrom(e.getPrintRowFrom())
+                .printColTo(e.getPrintColTo())
+                .printRowTo(e.getPrintRowTo())
                 .build();
     }
 }

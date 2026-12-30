@@ -175,6 +175,16 @@
     for (var c = parent.firstElementChild; c; c = c.nextElementSibling) if (c.localName === localName) fn(c);
   }
 
+  // 테두리 색이 흰색인가: 직접 적은 흰색(FFFFFF) · 테마의 바탕색(theme 0 = 창 바탕) · 색 번호의 흰색(1, 9). 어둡게 한 것(tint < 0)은 회색이라 보인다
+  function whiteLine(c) {
+    if (!c) return false;
+    if (Number(c.getAttribute('tint')) < 0) return false;
+    var rgb = c.getAttribute('rgb');
+    if (rgb) return rgb.slice(-6).toUpperCase() === 'FFFFFF';
+    if (c.getAttribute('theme') !== null) return c.getAttribute('theme') === '0';
+    return c.getAttribute('indexed') === '1' || c.getAttribute('indexed') === '9';
+  }
+
   // 셀 서식 번호(s) → { strike, color, fill }
   function parseStyles(text) {
     if (!text) return [];
@@ -192,7 +202,8 @@
       var bits = 0;     // 왼쪽 1, 위 2, 오른쪽 4, 아래 8
       [['left', 1], ['top', 2], ['right', 4], ['bottom', 8]].forEach(function (s) {
         var e = child(b, s[0]);
-        if (e && e.getAttribute('style') && e.getAttribute('style') !== 'none') bits |= s[1];
+        // 흰색으로 칠한 테두리는 엑셀에서 보이지 않는다(선을 지우는 대신 흰색으로 덮어 둔 자리) — 선으로 치지 않는다. 사용자 요구 2026-12-30
+        if (e && e.getAttribute('style') && e.getAttribute('style') !== 'none' && !whiteLine(child(e, 'color'))) bits |= s[1];
       });
       borders.push(bits);
     });
@@ -214,6 +225,7 @@
    *   st: 서식 목록 [{ f 채우기색, b 테두리(왼1 위2 오른4 아래8), z 글자 크기(px), w 굵게, a 정렬(c·l·r), k 취소선, c 글자색, h 셀에 맞춤(있을 때만 1) }]
    *   rows: { 행: [[시작 열, 끝 열, 서식 번호], ...] }  테두리나 채우기가 있는 칸을 같은 서식끼리 가로로 묶은 것
    *   tx: [[행, 열, 글자, 서식 번호, 병합 열 수, 병합 행 수], ...]
+   *   ar: [[열1, x1, 행1, y1, 열2, x2, 행2, y2, 64], ...]  교차 구간의 반원(원호 도형)이 놓인 네모. 그 네모에 꼭 맞는 타원의 위쪽 절반을 그린다
    *   cn: [[열1, x1, 행1, y1, 열2, x2, 행2, y2, 표시], ...]  연결선(칸 안 위치는 px). 표시: 시작 화살 1, 끝 화살 2, 점선 4, 좌우 뒤집힘 8, 상하 뒤집힘 16, 꺾은선 32
    */
   var THEME = ['#FFFFFF', '#000000', '#E7E6E6', '#44546A', '#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
@@ -288,7 +300,11 @@
       if (c.col + sp[0] - 1 > maxCol) maxCol = c.col + sp[0] - 1;
     });
     var px = function (emu) { return Math.round(emu / 9525); };
-    var cn = connectors.map(function (c) {
+    // 교차 구간의 반원(ar)은 연결선(cn)과 따로 둔다: 배관을 찾는 계산은 연결선만 본다. 표시 64
+    var ar = connectors.filter(function (c) { return c.arc; }).map(function (c) {
+      return [c.from.col, px(c.from.colOff), c.from.row, px(c.from.rowOff), c.to.col, px(c.to.colOff), c.to.row, px(c.to.rowOff), 64];
+    });
+    var cn = connectors.filter(function (c) { return !c.arc; }).map(function (c) {
       if (c.to.row > maxRow) maxRow = c.to.row;
       if (c.to.col > maxCol) maxCol = c.to.col;
       return [c.from.col, px(c.from.colOff), c.from.row, px(c.from.rowOff), c.to.col, px(c.to.colOff), c.to.row, px(c.to.rowOff),
@@ -296,7 +312,7 @@
     });
     var cw = [], defPx = Math.round(defW * 7);
     for (var i = 0; i <= maxCol + 1; i++) cw.push(widths[i] === undefined ? defPx : widths[i]);
-    return { cw: cw, dh: dh, rh: rh, maxRow: maxRow, maxCol: maxCol, st: st, rows: rows, tx: tx, cn: cn };
+    return { cw: cw, dh: dh, rh: rh, maxRow: maxRow, maxCol: maxCol, st: st, rows: rows, tx: tx, cn: cn, ar: ar };
   }
 
   // 공유 문자열: 글자 + (모든 글자에 취소선이 있는지)
@@ -359,6 +375,9 @@
     }
     for (var an = root.firstElementChild; an; an = an.nextElementSibling) {
       var from = child(an, 'from'), to = child(an, 'to'), cx = child(an, 'cxnSp');
+      // 교차 구간의 반원: 선이 다른 선을 넘어가는 자리에 올려 둔 원호 도형(위쪽 반원, 흰색으로 채워 아래 선을 가린다). 사용자 요구 2026-12-30
+      var arcSp = from && to && !cx ? child(an, 'sp') : null, arcGeom = arcSp && child(arcSp, 'spPr') ? child(child(arcSp, 'spPr'), 'prstGeom') : null;
+      if (arcGeom && arcGeom.getAttribute('prst') === 'arc') { list.push({ from: point(from), to: point(to), arc: true }); continue; }
       if (!from || !to || !cx) continue;
       var spPr = child(cx, 'spPr'), ln = spPr ? child(spPr, 'ln') : null, xfrm = spPr ? child(spPr, 'xfrm') : null;
       var head = ln ? child(ln, 'headEnd') : null, tail = ln ? child(ln, 'tailEnd') : null;
@@ -387,10 +406,22 @@
       var rels = parseXml(t[1], 'workbook.xml.rels').getElementsByTagNameNS('*', 'Relationship');
       for (var i = 0; i < rels.length; i++) targets[rels[i].getAttribute('Id')] = rels[i].getAttribute('Target');
 
-      var sheetEls = parseXml(t[0], 'workbook.xml').getElementsByTagNameNS('*', 'sheet');
+      var wbDoc = parseXml(t[0], 'workbook.xml');
+      var sheetEls = wbDoc.getElementsByTagNameNS('*', 'sheet');
+      // 인쇄영역(시트 순서 → 범위). 엑셀에서 인쇄영역 밖에 적어 둔 여백 메모를 가려내는 데 쓴다. 범위가 여러 개면 모두를 감싸는 범위로 본다
+      var areas = {}, names = wbDoc.getElementsByTagNameNS('*', 'definedName');
+      for (var d = 0; d < names.length; d++) {
+        if (names[d].getAttribute('name') !== '_xlnm.Print_Area' || names[d].getAttribute('localSheetId') === null) continue;
+        var re = /\$([A-Z]+)\$(\d+)(?::\$([A-Z]+)\$(\d+))?(?=,|$)/g, hit, box = null;
+        while ((hit = re.exec(names[d].textContent || ''))) {
+          var c1 = columnIndex(hit[1] + '1'), r1 = Number(hit[2]), c2 = hit[3] ? columnIndex(hit[3] + '1') : c1, r2 = hit[4] ? Number(hit[4]) : r1;
+          box = box ? { c1: Math.min(box.c1, c1), r1: Math.min(box.r1, r1), c2: Math.max(box.c2, c2), r2: Math.max(box.r2, r2) } : { c1: c1, r1: r1, c2: c2, r2: r2 };
+        }
+        if (box) areas[names[d].getAttribute('localSheetId')] = box;
+      }
       var jobs = [];
       for (var k = 0; k < sheetEls.length; k++) {
-        (function (el) {
+        (function (el, order) {
           var rid = el.getAttributeNS(REL_NS, 'id') || el.getAttribute('r:id');
           var path = resolvePath('xl/workbook.xml', targets[rid] || '');
           var sheet = { name: el.getAttribute('name'), hidden: !!el.getAttribute('state') && el.getAttribute('state') !== 'visible', cells: [], connectors: [] };
@@ -408,10 +439,12 @@
             return text(drawing || '').then(function (d) {
               sheet.connectors = parseConnectors(d);
               try { sheet.layout = parseLayout(s[0], styles, sheet.cells, sheet.connectors); } catch (e) { sheet.layout = null; }
+              sheet.connectors = sheet.connectors.filter(function (c) { return !c.arc; });      // 반원은 배치(layout.ar)에만 둔다 — 배관을 찾는 계산은 연결선만 본다
+              if (sheet.layout && areas[order]) sheet.layout.pa = areas[order];
               return sheet;
             });
           }));
-        })(sheetEls[k]);
+        })(sheetEls[k], k);
       }
       return Promise.all(jobs);
     }).then(function (sheets) { return { sheets: sheets }; });

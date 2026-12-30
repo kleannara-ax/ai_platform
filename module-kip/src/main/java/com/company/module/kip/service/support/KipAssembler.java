@@ -101,12 +101,16 @@ public final class KipAssembler {
                 .defaultRowHeight(r.getDefaultRowHeight())
                 .maxCol(r.getMaxCol())
                 .maxRow(r.getMaxRow())
+                .printColFrom(r.getPrintColFrom())
+                .printRowFrom(r.getPrintRowFrom())
+                .printColTo(r.getPrintColTo())
+                .printRowTo(r.getPrintRowTo())
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipFlowsheetSheet e, KipFlowsheetSheetItem r, String user) {
-        e.update(r.getSheetName(), r.getSortNo(), r.getHiddenYn(), r.getFormatType(), r.getHeaderRow(), r.getEmitCol(), r.getPreventCol(), r.getFinalCol(), r.getCellCount(), r.getRefCount(), r.getArrowCount(), r.getClosedBoxCount(), r.getDefaultRowHeight(), r.getMaxCol(), r.getMaxRow(), user);
+        e.update(r.getSheetName(), r.getSortNo(), r.getHiddenYn(), r.getFormatType(), r.getHeaderRow(), r.getEmitCol(), r.getPreventCol(), r.getFinalCol(), r.getCellCount(), r.getRefCount(), r.getArrowCount(), r.getClosedBoxCount(), r.getDefaultRowHeight(), r.getMaxCol(), r.getMaxRow(), r.getPrintColFrom(), r.getPrintRowFrom(), r.getPrintColTo(), r.getPrintRowTo(), user);
     }
 
     public static KipSheetBlock toKipSheetBlock(KipSheetBlockItem r, Long sheetId, String user) {
@@ -316,12 +320,13 @@ public final class KipAssembler {
                 .flipHYn(r.getFlipHYn())
                 .flipVYn(r.getFlipVYn())
                 .bentYn(r.getBentYn())
+                .arcYn(r.getArcYn())
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipSheetConnector e, KipSheetConnectorItem r, String user) {
-        e.update(r.getSeqNo(), r.getFromCol(), r.getFromColOff(), r.getFromRow(), r.getFromRowOff(), r.getToCol(), r.getToColOff(), r.getToRow(), r.getToRowOff(), r.getArrowStartYn(), r.getArrowEndYn(), r.getDashedYn(), r.getFlipHYn(), r.getFlipVYn(), r.getBentYn(), user);
+        e.update(r.getSeqNo(), r.getFromCol(), r.getFromColOff(), r.getFromRow(), r.getFromRowOff(), r.getToCol(), r.getToColOff(), r.getToRow(), r.getToRowOff(), r.getArrowStartYn(), r.getArrowEndYn(), r.getDashedYn(), r.getFlipHYn(), r.getFlipVYn(), r.getBentYn(), r.getArcYn(), user);
     }
 
     public static KipSheetRefBox toKipSheetRefBox(KipSheetRefBoxItem r, Long sheetId, String user) {
@@ -466,6 +471,7 @@ public final class KipAssembler {
                 .material(r.getMaterial())
                 .amount(r.getAmount())
                 .viaText(r.getViaText())
+                .labelCell(r.getLabelCell())
                 .boxEquipmentNo(r.getBoxEquipmentNo())
                 .boxSide(r.getBoxSide())
                 .boxRow(r.getBoxRow())
@@ -479,7 +485,7 @@ public final class KipAssembler {
     }
 
     public static void apply(KipRequestPipe e, KipRequestPipeItem r, String user) {
-        e.update(r.getSeqNo(), r.getPipeUid(), r.getFromPermitNo(), r.getToPermitNo(), r.getFromLabel(), r.getToLabel(), r.getMaterial(), r.getAmount(), r.getViaText(), r.getBoxEquipmentNo(), r.getBoxSide(), r.getBoxRow(), r.getBoxLane(), r.getBoxTextSheet(), r.getBoxTextItemNo(), r.getBoxTextPurpose(), KipYn.Y.equals(r.getWaitingYn()) ? KipYn.Y : KipYn.N, user);
+        e.update(r.getSeqNo(), r.getPipeUid(), r.getFromPermitNo(), r.getToPermitNo(), r.getFromLabel(), r.getToLabel(), r.getMaterial(), r.getAmount(), r.getViaText(), r.getLabelCell(), r.getBoxEquipmentNo(), r.getBoxSide(), r.getBoxRow(), r.getBoxLane(), r.getBoxTextSheet(), r.getBoxTextItemNo(), r.getBoxTextPurpose(), KipYn.Y.equals(r.getWaitingYn()) ? KipYn.Y : KipYn.N, user);
     }
 
     public static KipRequestPipeReplace toKipRequestPipeReplace(KipRequestPipeReplaceItem r, Long requestPipeId, String user) {
@@ -526,12 +532,16 @@ public final class KipAssembler {
                 .editWasteCode(r.getEditWasteCode())
                 .editNoiseCode(r.getEditNoiseCode())
                 .editAirCode(r.getEditAirCode())
+                .moveFile(r.getMoveFile())
+                .moveSheet(r.getMoveSheet())
+                .moveAfter(r.getMoveAfter())
+                .moveZone(r.getMoveZone())
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipRequestEquipmentSetting e, KipRequestEquipmentSettingItem r, String user) {
-        e.update(r.getPermitNo(), r.getKeepInYn(), r.getKeepOutYn(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), r.getEditWwCode(), r.getEditWasteCode(), r.getEditNoiseCode(), r.getEditAirCode(), ynOr(r.getNoBalanceYn(), KipYn.N), ynOr(r.getCloseYn(), KipYn.N), user);
+        e.update(r.getPermitNo(), r.getKeepInYn(), r.getKeepOutYn(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), r.getEditWwCode(), r.getEditWasteCode(), r.getEditNoiseCode(), r.getEditAirCode(), r.getMoveFile(), r.getMoveSheet(), r.getMoveAfter(), r.getMoveZone(), ynOr(r.getNoBalanceYn(), KipYn.N), ynOr(r.getCloseYn(), KipYn.N), user);
     }
 
     public static KipRequestResultRow toKipRequestResultRow(KipRequestResultRowItem r, Long requestId, String user) {
@@ -565,6 +575,24 @@ public final class KipAssembler {
         e.update(r.getSeqNo(), r.getCheckText(), user);
     }
 
+    public static com.company.module.kip.entity.KipRequestMemo toKipRequestMemo(com.company.module.kip.dto.request.KipRequestMemoItem r, Long requestId, String user) {
+        return com.company.module.kip.entity.KipRequestMemo.builder()
+                .requestId(requestId)
+                .seqNo(r.getSeqNo())
+                .memoUid(r.getMemoUid())
+                .fileName(r.getFileName())
+                .sheetName(r.getSheetName())
+                .cellRef(r.getCellRef())
+                .memoText(r.getMemoText())
+                .permitNo(r.getPermitNo())
+                .createdBy(user)
+                .build();
+    }
+
+    public static void apply(com.company.module.kip.entity.KipRequestMemo e, com.company.module.kip.dto.request.KipRequestMemoItem r, String user) {
+        e.update(r.getSeqNo(), r.getMemoUid(), r.getFileName(), r.getSheetName(), r.getCellRef(), r.getMemoText(), r.getPermitNo(), user);
+    }
+
     public static KipDesignPipeAmount toKipDesignPipeAmount(KipDesignPipeAmountItem r, String user) {
         return KipDesignPipeAmount.builder()
                 .pipeKey(r.getPipeKey())
@@ -590,6 +618,7 @@ public final class KipAssembler {
                 .material(r.getMaterial())
                 .amount(r.getAmount())
                 .viaText(r.getViaText())
+                .labelCell(r.getLabelCell())
                 .boxEquipmentNo(r.getBoxEquipmentNo())
                 .boxSide(r.getBoxSide())
                 .boxRow(r.getBoxRow())
@@ -602,7 +631,7 @@ public final class KipAssembler {
     }
 
     public static void apply(KipDesignPipe e, KipDesignPipeItem r, String user) {
-        e.update(r.getPipeKey(), r.getFromPermitNo(), r.getToPermitNo(), r.getFromLabel(), r.getToLabel(), r.getMaterial(), r.getAmount(), r.getViaText(), r.getBoxEquipmentNo(), r.getBoxSide(), r.getBoxRow(), r.getBoxLane(), r.getBoxTextSheet(), r.getBoxTextItemNo(), r.getBoxTextPurpose(), user);
+        e.update(r.getPipeKey(), r.getFromPermitNo(), r.getToPermitNo(), r.getFromLabel(), r.getToLabel(), r.getMaterial(), r.getAmount(), r.getViaText(), r.getLabelCell(), r.getBoxEquipmentNo(), r.getBoxSide(), r.getBoxRow(), r.getBoxLane(), r.getBoxTextSheet(), r.getBoxTextItemNo(), r.getBoxTextPurpose(), user);
     }
 
     public static KipDesignEquipment toKipDesignEquipment(KipDesignEquipmentItem r, Long requestId, String user) {
@@ -649,13 +678,17 @@ public final class KipAssembler {
                 .editWasteCode(r.getEditWasteCode())
                 .editNoiseCode(r.getEditNoiseCode())
                 .editAirCode(r.getEditAirCode())
+                .moveFile(r.getMoveFile())
+                .moveSheet(r.getMoveSheet())
+                .moveAfter(r.getMoveAfter())
+                .moveZone(r.getMoveZone())
                 .requestId(r.getRequestId())
                 .createdBy(user)
                 .build();
     }
 
     public static void apply(KipDesignEquipmentEdit e, KipDesignEquipmentEditItem r, String user) {
-        e.update(r.getPermitNo(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), r.getEditWwCode(), r.getEditWasteCode(), r.getEditNoiseCode(), r.getEditAirCode(), r.getRequestId(), ynOr(r.getNoBalanceYn(), KipYn.N), ynOr(r.getClosedYn(), KipYn.N), user);
+        e.update(r.getPermitNo(), r.getEditName(), r.getEditItemNo(), r.getEditCapacity(), r.getEditCount(), r.getEditWwCode(), r.getEditWasteCode(), r.getEditNoiseCode(), r.getEditAirCode(), r.getMoveFile(), r.getMoveSheet(), r.getMoveAfter(), r.getMoveZone(), r.getRequestId(), ynOr(r.getNoBalanceYn(), KipYn.N), ynOr(r.getClosedYn(), KipYn.N), user);
     }
 
     /** Y/N 값이 비어 있으면 기본값을 쓴다 */

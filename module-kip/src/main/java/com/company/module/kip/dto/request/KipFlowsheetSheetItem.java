@@ -62,4 +62,16 @@ public class KipFlowsheetSheetItem {
     /** 마지막 행 */
     private Integer maxRow;
 
+    /** 인쇄영역 첫 열(0부터). 인쇄영역이 없으면 비운다 */
+    private Integer printColFrom;
+
+    /** 인쇄영역 첫 행 */
+    private Integer printRowFrom;
+
+    /** 인쇄영역 마지막 열(0부터) */
+    private Integer printColTo;
+
+    /** 인쇄영역 마지막 행 */
+    private Integer printRowTo;
+
 }

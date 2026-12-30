@@ -19,16 +19,29 @@
   /* ---------- 설비 색인: 번호 → 기본정보와 위치 ---------- */
 
   // req 를 주면 그 요청에서 추가·수정한 내용까지 반영한다. orig 는 이 요청이 고치기 전(확정 설계) 값.
+  /* 같은 번호의 상자가 여러 시트(또는 한 시트의 여러 자리)에 그려져 있을 때 그 설비의 자리 (사용자 요구 2026-12-18)
+   *   다른 시트에는 옆 상자(유입원·유출처)로만 그려진 것이므로, 가운데 배출시설(방지시설)로 그려진 자리를 고른다.
+   *   ① 시트 이름이 설비 번호의 공정·시트 번호로 시작하는 것(번호 I-AB12xxx → 시트 A(B)-01-02)
+   *   ② 상자가 그 시트의 배출시설(방지시설) 열에 가까운 것  ③ 먼저 나온 것
+   */
+  function homeRank(b, s) {
+    var m = /^[A-Z]-([A-Z])([A-Z])(\d)(\d)/.exec(b.id), pre = m ? (m[1] === m[2] ? m[1] : m[1] + m[2]) + '-0' + m[3] + '-0' + m[4] : '';
+    var col = 0, hc = s.header ? s.header[b.zone] : null;
+    String(b.cell || '').replace(/[^A-Z]/g, '').split('').forEach(function (ch) { col = col * 26 + ch.charCodeAt(0) - 64; });
+    return [pre && String(s.name || '').indexOf(pre) === 0 ? 1 : 0, typeof hc === 'number' && col ? Math.abs(col - 1 - hc) : 0];
+  }
   function index(req) {
-    var p = project(), d = (p.changes && p.changes.design) || {}, out = {};
+    var p = project(), d = (p.changes && p.changes.design) || {}, out = {}, rank = {};
     if (p.flowsheets) p.flowsheets.files.forEach(function (f, fi) {
       f.sheets.forEach(function (s, si) {
         if (s.hidden) return;
         (s.blocks || []).forEach(function (b) {
-          if (!b.id || out[b.id]) return;
-          var L = b.lines || [];
-          out[b.id] = { id: b.id, ids: b.ids && b.ids.length > 1 ? b.ids : null, permitName: L[0] || '', name: L[1] || '', itemNo: L[2] || '', capacity: L[3] || '', count: L[4] || '',
-            file: f.fileName, fi: fi, sheet: s.name, si: si, isNew: false, kind: 'sheet' };
+          if (!b.id) return;
+          var L = b.lines || [], r = homeRank(b, s), r0 = rank[b.id];
+          if (r0 && !(r[0] > r0[0] || (r[0] === r0[0] && r[1] < r0[1]))) return;
+          rank[b.id] = r;
+          out[b.id] = { id: b.id, ids: b.ids && b.ids.length > 1 ? b.ids : null, fill: b.fill || '', permitName: L[0] || '', name: L[1] || '', itemNo: L[2] || '', capacity: L[3] || '', count: L[4] || '',
+            file: f.fileName, fi: fi, sheet: s.name, si: si, cell: b.cell, isNew: false, kind: 'sheet' };
         });
       });
     });
@@ -37,7 +50,7 @@
       out[e.id] = { id: e.id, ids: null, permitName: e.permitName || '', name: e.name || '', itemNo: e.itemNo || '', capacity: e.capacity || '', count: e.count || '',
         file: e.place ? e.place.file : '', fi: -1, sheet: e.sheetName || (e.place ? e.place.sheet : ''), si: -1, isNew: true, kind: 'design' };
     });
-    Object.keys(d.equipmentEdits || {}).forEach(function (id) { if (out[id]) apply(out[id], d.equipmentEdits[id]); });
+    Object.keys(d.equipmentEdits || {}).forEach(function (id) { if (out[id]) { apply(out[id], d.equipmentEdits[id]); moveTo(out[id], d.equipmentEdits[id].move); } });
     Object.keys(out).forEach(function (id) { out[id].orig = pick(out[id]); });
     if (req) {
       (req.addEquipment || []).forEach(function (e) {
@@ -46,7 +59,7 @@
           file: e.place ? e.place.file : '', fi: -1, sheet: e.sheetName || '', si: -1, isNew: true, kind: 'request' };
         out[e.id].orig = pick(out[e.id]);
       });
-      Object.keys(req.editEquipment || {}).forEach(function (id) { if (out[id]) { apply(out[id], req.editEquipment[id]); out[id].edited = true; } });
+      Object.keys(req.editEquipment || {}).forEach(function (id) { if (out[id]) { apply(out[id], req.editEquipment[id]); moveTo(out[id], req.editEquipment[id].move); out[id].edited = true; } });
     }
     // 파일·시트 번호를 못 찾은 신규 설비는 이름으로 다시 찾는다(배치 화면으로 넘어갈 때 쓴다)
     if (p.flowsheets) Object.keys(out).forEach(function (id) {
@@ -56,11 +69,25 @@
     });
     return out;
   }
+  // 위치를 옮긴 설비: 파일·시트를 새 자리로 바꾸고 원래 자리는 home 에 남긴다
+  function moveTo(e, mv) {
+    if (!mv) return;
+    if (!e.home) e.home = { file: e.file, sheet: e.sheet, fi: e.fi, si: e.si };
+    if (mv.after) { e.file = mv.file; e.sheet = mv.sheet; e.fi = -1; e.si = -1; e.moved = mv; }
+    else { e.file = e.home.file; e.sheet = e.home.sheet; e.fi = e.home.fi; e.si = e.home.si; delete e.moved; }
+  }
   function pick(e) { return { name: e.name, itemNo: e.itemNo, capacity: e.capacity, count: e.count }; }
   var CODE_FIELDS = [['wwCode', '폐수 번호'], ['wasteCode', '폐기물 번호'], ['noiseCode', '소음진동 번호'], ['airCode', '대기 번호']];
   function apply(e, ed) { FIELDS.forEach(function (f) { if (ed && ed[f[0]] !== undefined) e[f[0]] = ed[f[0]]; }); }
   function processName(file) { return String(file || '').replace(/\.xlsx?$/i, '').replace(/\s*★.*$/, ''); }
   function where(e) { return [processName(e.file), e.sheet].filter(Boolean).join(' · '); }
+
+  // 옮긴 자리를 글자로: 공정 · 시트 · 어느 설비 아래
+  function spot(mv) {
+    var d = project().flowsheets, f = d && d.files.filter(function (x) { return x.fileName === mv.file; })[0], s = f && f.sheets.filter(function (x) { return x.name === mv.sheet; })[0];
+    var blk = s && mv.after && (s.blocks || []).filter(function (x) { return x.cell === mv.after; })[0];
+    return where(mv) + (blk ? ' · ' + blk.id + ' 아래' : '');
+  }
 
   // 검색: 설비명·번호·인허가 번호·시트명에 낱말이 모두 들어 있는 설비
   function search(idx, q, limit) {
@@ -149,6 +176,7 @@
         req.editEquipment = req.editEquipment || {};
         var kept = req.editEquipment[id] || {};        // 설비 정보 창에서 고친 배출 번호는 그대로 둔다
         CODE_FIELDS.forEach(function (f) { if (kept[f[0]] !== undefined) diff[f[0]] = kept[f[0]]; });
+        if (kept.move) diff.move = kept.move;
         if (Object.keys(diff).length) req.editEquipment[id] = diff; else delete req.editEquipment[id];
       }
       done(req);
@@ -290,6 +318,12 @@
         FIELDS.forEach(function (f) { was[f[0]] = e && e.orig ? e.orig[f[0]] : ''; });
         var codes = KIP.sheetEditor && KIP.sheetEditor.emissionCodes ? KIP.sheetEditor.emissionCodes(id) : {};
         CODE_FIELDS.forEach(function (f) { was[f[0]] = codes[f[0]] || ''; });
+        if (ed.move) {       // 위치 이동도 한 줄로 보여 준다
+          var dMove = ((project().changes.design.equipmentEdits || {})[id] || {}).move, from = e && e.home ? e.home : e || {};
+          keys = keys.concat([['move', '설치 위치']]);
+          was.move = dMove && dMove.after ? spot(dMove) : where(from) + ' · 원래 자리';
+          ed = Object.assign({}, ed, { move: ed.move.after ? spot(ed.move) : where(from) + ' · 원래 자리' });
+        }
         return keys.map(function (f, i) {
           return '<tr>' + (i ? '' : '<td rowspan="' + keys.length + '"><b>' + esc(id) + '</b>' + (e ? '<br><small>' + esc(where(e)) + '</small>' : '') + '</td>') +
             '<td>' + f[1] + '</td><td>' + esc(was[f[0]]) + '</td><td><b>' + esc(ed[f[0]]) + '</b></td>' +
@@ -298,6 +332,6 @@
       }).join('') + '</tbody></table>';
   }
 
-  KIP.equipEdit = { index: index, search: search, openSearch: openSearch, openEdit: openEdit, openPipe: openPipe, pendingHtml: pendingHtml, editsHtml: editsHtml,
+  KIP.equipEdit = { spot: spot, index: index, search: search, openSearch: openSearch, openEdit: openEdit, openPipe: openPipe, pendingHtml: pendingHtml, editsHtml: editsHtml,
     onClick: onClick, hook: hook, fmt: fmt, cancelPending: function () { pending = null; } };
 })(window.KIP = window.KIP || {});

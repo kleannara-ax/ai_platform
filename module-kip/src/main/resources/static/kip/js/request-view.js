@@ -53,7 +53,7 @@
   function numOrNull(v) { v = String(v).trim(); if (v === '') return null; var n = Number(v.replace(/,/g, '')); return isFinite(n) ? n : null; }
 
   function pipeText(p, b, withAmount) {
-    function nm(id) { return id + (b.nodes[id] && b.nodes[id].name ? ' ' + b.nodes[id].name : ''); }
+    function nm(id) { return KIP.redistribute.idText(id) + (b.nodes[id] && b.nodes[id].name ? ' ' + b.nodes[id].name : ''); }
     var from = p.from ? nm(p.from) : (p.fromLabel || '외부');
     var to = p.to ? nm(p.to) : p.toIds && p.toIds.length ? p.toIds[0] + ' 등 ' + p.toIds.length + '개' : (p.toLabel || '외부');
     return from + ' → ' + to + ' · ' + p.material + (withAmount ? ' · ' + (p.amount === null ? '(필요시)' : KIP.changes.fmt(p.amount)) : '');
@@ -81,7 +81,7 @@
       (list.length ? list.map(function (r) {
         var what = [r.addEquipment.length ? '설비 추가 ' + r.addEquipment.length : '', r.waitEquipment.length ? '배치 대기 ' + r.waitEquipment.length : '', r.addPipes.length ? '배관 추가 ' + r.addPipes.length : '',
           r.removeEquipment.length ? '설비 폐쇄 ' + r.removeEquipment.length : '', r.removePipes.length ? '배관 제거 ' + r.removePipes.length : '',
-          Object.keys(r.fixed).length ? '고정 ' + Object.keys(r.fixed).length : '', Object.keys(r.editEquipment || {}).length ? '설비 정보 수정 ' + Object.keys(r.editEquipment).length : ''].filter(Boolean).join(' · ') || '(내용 없음)';
+          Object.keys(r.fixed).length ? '고정 ' + Object.keys(r.fixed).length : '', Object.keys(r.editEquipment || {}).length ? '설비 정보 수정 ' + Object.keys(r.editEquipment).length : '', (r.memos || []).length ? '메모 ' + r.memos.length : ''].filter(Boolean).join(' · ') || '(내용 없음)';
         return '<tr class="' + (r.uid === ui.open ? 'on' : '') + '"><td>' + esc(r.title || '(제목 없음)') + '</td>' +
           '<td>' + (r.status === 'confirmed' ? '<span class="pill ok">확정</span>' : '<span class="pill warn">작업 중</span>') + '</td>' +
           '<td>' + esc(what) + '</td><td>' + esc((r.confirmedAt || r.updatedAt).slice(0, 16).replace('T', ' ')) + '</td>' +
@@ -199,7 +199,7 @@
     var infos = result.issues.filter(function (x) { return x.level === 'info'; });
     var editCount = Object.keys(req.editEquipment || {}).length;
     var waitN = req.waitEquipment.length;
-    var hasContent = result.rows.length > 0 || editCount > 0 || Object.keys(req.noBalance || {}).length > 0 || req.removeEquipment.length > 0;
+    var hasContent = result.rows.length > 0 || editCount > 0 || Object.keys(req.noBalance || {}).length > 0 || req.removeEquipment.length > 0 || (req.memos || []).length > 0;
     out += '<section class="block request"><h3>변경표 <small>배관 ' + result.rows.length + '개 · 설비 ' + result.nodes.length + '개</small> ' +
       (!hasContent ? '<span class="pill warn">내용 없음</span>' : errors.length ? '<span class="pill error">확정 불가 ' + errors.length + '</span>' : '<span class="pill ok">검증 통과</span>') +
       (checks.length ? ' <span class="pill warn">확인 ' + checks.length + '</span>' : '') + '</h3><div class="rq-body">' +
@@ -224,7 +224,7 @@
             '<td class="c">' + (r.isNew ? '' : '<label class="chk"><input type="checkbox" data-sb="' + esc(r.key) + '" data-orig="' + (r.standbyOld ? 1 : 0) + '" title="(필요시) 배관으로 바꾸면 유량도 0이 됩니다"' + (r.standbyNow ? ' checked' : '') + '>' +
               (r.standbyNow !== r.standbyOld ? ' <b>' + (r.standbyNow ? '전환' : '해제') + '</b>' : '') + '</label>') + '</td>' +
             '<td>' + (fixable ? '<label class="chk"><input type="checkbox" data-fix="' + esc(r.key) + '"' + (r.fixed ? ' checked' : '') + '></label> ' +
-              (r.fixed ? '<input data-fixv="' + esc(r.key) + '" value="' + req.fixed[r.key] + '" size="8">' : '') : '') + '</td></tr>';
+              (r.fixed ? '<input data-fixv="' + esc(r.key) + '" value="' + KIP.redistribute.unstored(r.key, req.fixed[r.key]) + '" size="8">' : '') : '') + '</td></tr>';
         }).join('') + '</tbody></table>';
       out += '<h4>설비 수지 <small>이번 변경으로 유입과 유출이 같은 만큼 변했는지 봅니다</small></h4>' +
         '<table class="check rq-table"><thead><tr><th>설비</th><th class="num">유입 기존</th><th class="num">유입 변경</th><th class="num">유출 기존</th><th class="num">유출 변경</th><th class="num">수지 차이</th><th></th></tr></thead><tbody>' +
@@ -330,15 +330,15 @@
       if (t.checked) {
         var b = KIP.redistribute.base(project()), result = KIP.redistribute.compute(b, req);
         var v = result.amountOf[t.dataset.fix];
-        req.fixed[t.dataset.fix] = v === null || v === undefined ? 0 : v;
+        req.fixed[t.dataset.fix] = KIP.redistribute.stored(t.dataset.fix, v === null || v === undefined ? 0 : v);
       } else delete req.fixed[t.dataset.fix];
       touch(req); return true;
     }
-    if (t.dataset.fixv) { var n = numOrNull(t.value); if (n !== null) req.fixed[t.dataset.fixv] = n; touch(req); return true; }
+    if (t.dataset.fixv) { var n = numOrNull(t.value); if (n !== null) req.fixed[t.dataset.fixv] = KIP.redistribute.stored(t.dataset.fixv, n); touch(req); return true; }
     if (t.dataset.sb) {      // (필요시)로 바꾸면 유량도 0으로(사용자 결정 2026-12-02), 풀면 0으로 묶은 것을 푼다
       var sbKey = t.dataset.sb, sbOrig = t.dataset.orig === '1';
       if (t.checked === sbOrig) delete req.standby[sbKey]; else req.standby[sbKey] = t.checked;
-      if (t.checked && !sbOrig) req.fixed[sbKey] = 0; else if (!t.checked && req.fixed[sbKey] === 0) delete req.fixed[sbKey];
+      if (t.checked && !sbOrig) req.fixed[sbKey] = KIP.redistribute.stored(sbKey, 0); else if (!t.checked && req.fixed[sbKey] === KIP.redistribute.stored(sbKey, 0)) delete req.fixed[sbKey];
       touch(req); return true;
     }
     return false;
@@ -395,7 +395,7 @@
     else if (act === 'fix-pipe') {
       var k2 = box.querySelector('#rqPickPipe').value, v = numOrNull(box.querySelector('#rqFixValue').value);
       if (!k2 || v === null) { alert('고정할 배관과 수치를 입력하세요.'); return true; }
-      req.fixed[k2] = v;
+      req.fixed[k2] = KIP.redistribute.stored(k2, v);
     }
     else if (act === 'keep-in' || act === 'keep-out') {
       if (!ui.pickNode) return true;
@@ -414,7 +414,7 @@
     else if (act === 'rq-confirm') {
       if (req.waitEquipment.length) { alert('배치 대기 중인 설비가 ' + req.waitEquipment.length + '개 있습니다. 시트에 모두 놓거나 대기 목록에서 뺀 뒤 확정해 주세요.'); return true; }
       var b = KIP.redistribute.base(project()), result = KIP.redistribute.compute(b, req);
-      if (!result.valid || !(result.rows.length || Object.keys(req.editEquipment || {}).length)) { alert('검증을 통과하지 못해 확정할 수 없습니다.'); return true; }
+      if (!result.valid || !(result.rows.length || Object.keys(req.editEquipment || {}).length || Object.keys(req.noBalance || {}).length || (req.memos || []).length)) { alert('검증을 통과하지 못해 확정할 수 없습니다.'); return true; }
       var checks = result.issues.filter(function (x) { return x.level === 'check'; });
       if (!window.confirm('이 변경 요청을 확정할까요?\n\n배관 ' + result.rows.length + '개의 유량과 설비·배관 변경이 확정 설계에 반영됩니다.' +
         (checks.length ? '\n\n확인 항목 ' + checks.length + '개가 남아 있습니다:\n- ' + checks.map(function (x) { return x.text; }).join('\n- ') : '') +
@@ -494,7 +494,7 @@
   function kindOf(r) {
     var add = r.addEquipment.length || r.waitEquipment.length || r.addPipes.length;
     var mod = r.removeEquipment.length || Object.keys(r.fixed).length || Object.keys(r.standby).length || Object.keys(r.keep).length ||
-      Object.keys(r.editEquipment || {}).length || Object.keys(r.noBalance || {}).length;
+      Object.keys(r.editEquipment || {}).length || Object.keys(r.noBalance || {}).length || (r.memos || []).length;
     return add && mod ? '추가 및 수정' : add ? '추가' : mod ? '수정' : '—';
   }
   // 변경 대상 공정(시트)과 설비
@@ -657,7 +657,7 @@
    */
   function hasContent(r) {
     return r.addEquipment.length || r.waitEquipment.length || r.addPipes.length || r.removeEquipment.length || r.removePipes.length ||
-      Object.keys(r.fixed).length || Object.keys(r.keep).length || Object.keys(r.standby).length || Object.keys(r.editEquipment || {}).length || Object.keys(r.noBalance || {}).length;
+      Object.keys(r.fixed).length || Object.keys(r.keep).length || Object.keys(r.standby).length || Object.keys(r.editEquipment || {}).length || Object.keys(r.noBalance || {}).length || (r.memos || []).length;
   }
   function adopt() {
     var t = ui.temp;
@@ -710,11 +710,15 @@
   }
   // 설비 찾기·수정 모드에서 설비를 골랐을 때: 그 설비가 있는 시트의 배치 화면을 열고 오른쪽에 설비 정보 창을 띄운다(사용자 요구 2026-12-10)
   function showEquipment(id) {
-    var cur = current(), draft = cur && cur.status === 'draft' ? cur : null, info = KIP.equipEdit.index(draft)[id];
+    var cur = current(), draft = cur && cur.status === 'draft' ? cur : null, idx = KIP.equipEdit.index(draft), info = idx[id];
+    if (!info && project().flowsheets) {      // "A ~ B" 로 묶어 그린 상자의 뒷번호: 그 상자(첫 번호)로 간다
+      var first = KIP.redistribute.graph(project().flowsheets).canon[id];
+      if (first && idx[first]) { id = first; info = idx[id]; }
+    }
     if (info && info.fi >= 0 && info.si >= 0) pickSheet(info.fi, info.si);
     else if (!draft) { ui.temp = KIP.changes.createRequest(''); ui.open = ui.temp.uid; ui.scroll = [0, 0]; }
     if (!ui.se) ui.se = { file: 0, sheet: 0, zoom: 1, pick: true, ghost: false, modal: null, form: null, pending: null, scroll: [0, 0] };
-    ui.step = 'place'; ui.se.panel = { id: id, fresh: true }; ui.se.panelScroll = 0; ui.se.focus = id;
+    ui.step = 'place'; ui.se.panel = { id: id, fresh: true }; ui.se.panelScroll = 0; ui.se.focus = id; ui.se.focusCell = (info && info.cell) || '';
     KIP.app.commit();
   }
   function selected() {

@@ -46,16 +46,32 @@
   function data() { return KIP.app.state.project.flowsheets; }
   function changes() { return KIP.app.state.project.changes; }
 
+  // 한쪽 시트는 합계 하나로, 다른 쪽은 나눠서 적은 유량(예: 5.99 + 10 = 15.99)은 합이 같으므로 일치로 본다.
+  // 합이 맞는 묶음은 redistribute.js 가 배관을 묶을 때 이미 찾아 두었다(text.parts · text.group)
+  function matchSums(result, graph) {
+    graph.pipes.forEach(function (p) {
+      if (!p.texts.some(function (t) { return t.parts || t.group; })) return;
+      p.texts.forEach(function (t) {
+        var x = result.status[t.key];
+        if (!x || x.status !== 'amount') return;
+        x.status = 'match'; result.stats.amount--; result.stats.match++;
+      });
+    });
+  }
+
   function analysis() {
-    var d = data(), m = KIP.app.state.project.master;
-    if (cache.data !== d || cache.master !== m) {
+    var d = data(), m = KIP.app.state.project.master, gone = d ? KIP.redistribute.graph(d).closed.length : 0;      // 배치 정보가 들어오면 폐쇄된 배관이 늘어난다
+    // 합류 판정(merge.js)도 배치 정보가 들어와야 생기고, 시트 간 대조가 그것을 쓴다
+    if (d) d.files.forEach(function (f) { f.sheets.forEach(function (s) { gone += ((KIP.merge && KIP.merge.known(s.blocks)) || []).length * 10000; }); });
+    if (cache.data !== d || cache.master !== m || cache.gone !== gone) {
       var keys = null, names = {};
       if (m) {
         keys = {};
         var k = m.columns.indexOf(m.keyColumn), n = m.columns.indexOf('시설명');
         m.rows.forEach(function (r) { keys[r[k]] = true; if (n >= 0) names[r[k]] = r[n]; });
       }
-      cache = { data: d, master: m, masterKeys: keys, names: names, result: KIP.flowsheet.analyze(d, keys) };
+      cache = { data: d, master: m, gone: gone, masterKeys: keys, names: names, result: KIP.flowsheet.analyze(d, keys) };
+      if (d) matchSums(cache.result, KIP.redistribute.graph(d));
     }
     return cache;
   }
@@ -219,15 +235,23 @@
   function designOverlay() {
     var o = { byText: {}, added: {} }, d = changes().design;
     if (!data()) return o;
-    var g = KIP.redistribute.graph(data());
+    var g = KIP.redistribute.graph(data()), amts = KIP.redistribute.designAmounts(d);
     g.pipes.forEach(function (p) {
       var gone = d.removedPipes[p.key] || (p.from && d.removedEquipment[p.from]) || (p.to && d.removedEquipment[p.to]);
-      var now = gone ? 0 : d.amounts[p.key];
+      var now = gone ? 0 : amts[p.key];
       if (now === undefined) return;
-      p.texts.forEach(function (t) { o.byText[t.key] = { old: t.amount, now: now }; });
+      p.texts.forEach(function (t) { if (!t.group) o.byText[t.key] = { old: t.amount, now: gone || !(t.parts || t.join) ? now : KIP.redistribute.textAmount(t, p, amts) }; });
+    });
+    // 묶음 문구: 설비별 배관이 바뀌거나 없어진 만큼 달라진다
+    var all = {};
+    Object.keys(amts).forEach(function (k) { all[k] = amts[k]; });
+    g.pipes.forEach(function (p) { if (d.removedPipes[p.key] || (p.from && d.removedEquipment[p.from]) || (p.to && d.removedEquipment[p.to])) all[p.key] = 0; });
+    g.groups.forEach(function (t) {
+      var v = KIP.redistribute.textAmount(t, null, all);
+      if (Math.abs(v - t.amount) > 1e-9) o.byText[t.key] = { old: t.amount, now: v };
     });
     d.pipes.forEach(function (p) {
-      if (d.removedPipes[p.key] || p.amount === null) return;
+      if (d.removedPipes[p.key] || p.amount === null || KIP.redistribute.isGas(p.material)) return;
       var v = d.amounts[p.key] !== undefined ? d.amounts[p.key] : p.amount;
       if (p.from) (o.added[p.from] = o.added[p.from] || { 'in': 0, out: 0 }).out += v;
       if (p.to) (o.added[p.to] = o.added[p.to] || { 'in': 0, out: 0 })['in'] += v;
@@ -267,8 +291,8 @@
   function flowRow(fl, key, a) {
     var esc = KIP.util.esc, st = a.result.status[key];
     var marks = (fl.strike ? '<span class="tag">취소선</span>' : '') + 
-      (fl.closed ? '<span class="tag">폐쇄(합계 제외)</span>' : '') + (fl.joins ? '<span class="tag gray">합류</span>' : '') + (fl.duplicate ? '<span class="tag gray">중복 표기(합계 제외)</span>' : '') + (fl.remark ? '<span class="tag gray">' + esc(fl.remark) + '</span>' : '');
-    return '<tr class="' + (fl.strike || fl.closed ? 'struck' : '') + '">' +
+      (fl.closed || fl.gone ? '<span class="tag">폐쇄(합계 제외)</span>' : '') + (fl.joins ? '<span class="tag gray">합류</span>' : '') + (fl.duplicate ? '<span class="tag gray">중복 표기(합계 제외)</span>' : '') + (fl.remark ? '<span class="tag gray">' + esc(fl.remark) + '</span>' : '');
+    return '<tr class="' + (fl.strike || fl.closed || fl.gone ? 'struck' : '') + '">' +
       '<td><span class="dir ' + fl.dir + '">' + DIR[fl.dir] + '</span></td>' +
       '<td>' + esc(fl.material) + '</td>' +
       '<td class="num">' + (rd.byText[key] ? '<s>' + fmtAmount(fl.amount) + '</s><span class="chg" title="확정 설계 유량 (줄 그은 값은 인허가 기준)">' + fmtAmount(rd.byText[key].now) + '</span>' : fmtAmount(fl.amount)) + '</td><td>' + esc(fl.unit) + '</td>' +
@@ -392,6 +416,58 @@
 
   var CARD_TOL = 0.0051, BAR_MAX = 1.5;      // BAR_MAX: 막대 끝이 기준의 150%
   var LINE_TIP = { '외부 유입': '이 시트 밖(다른 시트·외부)에서 들어온 양', '외부 유출': '이 시트 밖으로 나간 양', '공정 안 순환': '이 시트 안 설비끼리 오가는 양', '공정 차이': '외부 유입 − 외부 유출' };
+  // 설비별 유입·유출 합계. 배관을 그냥 더하면 합류 뒤의 양이나 지나가는 배관을 두 번 세므로, 설비 목록 화면과 같은 방법(flowsheet.js balances)으로
+  // 공정도 문구를 읽어 더한다. 문구의 수치는 확정 설계·작업 중인 변경안의 값으로 바꾸고, 신규 배관은 문구가 없으니 따로 더한다.
+  function nodeBalances(d, list, draft, cards) {
+    var dz = changes().design.amounts || {}, amounts = {}, text = {}, added = {}, seen = {};
+    // 배관 합계(설비를 눌렀을 때 오른쪽에 보이는 입량·출량과 같은 값)를 따로 둔다
+    Object.keys(cards).forEach(function (k) { Object.keys(cards[k].nodes).forEach(function (id) { var nd = cards[k].nodes[id]; nd.pin = nd['in']; nd.pout = nd.out; }); });
+    list.forEach(function (x) { if (x.amount !== null && x.amount !== undefined) amounts[x.p.key] = x.amount; });
+    list.forEach(function (x) {
+      var p = x.p, v = amounts[p.key];
+      if (v === undefined) return;
+      if (p.isNew) {
+        if (KIP.redistribute.isGas(p.material)) return;
+        if (p.from) (added[p.from] = added[p.from] || { 'in': 0, out: 0 }).out += v;
+        if (p.to) (added[p.to] = added[p.to] || { 'in': 0, out: 0 })['in'] += v;
+        return;
+      }
+      var set = v !== p.permit || dz[p.key] !== undefined || (draft && draft.fixed[p.key] !== undefined);
+      (p.texts || []).forEach(function (t) {
+        if (t.parts || t.join || t.group) text[t.key] = KIP.redistribute.textAmount(t, p, amounts); else if (set) text[t.key] = v;
+      });
+    });
+    d.files.forEach(function (f, fi) { f.sheets.forEach(function (s, si) {
+      var card = cards[fi + ':' + si];
+      if (!card) return;
+      var bal = KIP.flowsheet.balances({ blocks: s.blocks, flows: s.flows.map(function (fl) {
+        var k = fi + ':' + si + ':' + fl.cell;
+        if (text[k] === undefined) return fl;
+        var copy = {};
+        Object.keys(fl).forEach(function (q) { copy[q] = fl[q]; });
+        copy.amount = text[k]; copy.standby = false;
+        return copy;
+      }) }, null, amounts);
+      s.blocks.forEach(function (blk) {
+        var x = bal[blk.cell], nd = card.nodes[blk.id];
+        if (!nd || !(x['in'] || x.out)) return;
+        var plus = !seen[blk.id] && added[blk.id] || { 'in': 0, out: 0 }, i = x['in'] + plus['in'], o = x.out + plus.out;
+        seen[blk.id] = true;
+        // 한 시트에 같은 설비 상자가 둘이면 더 어긋난 쪽을 보여 준다
+        if (nd.byText && Math.abs(nd['in'] - nd.out) >= Math.abs(i - o)) return;
+        nd['in'] = i; nd.out = o; nd.byText = true;
+      });
+      s.blocks.forEach(function (blk) { var nd = card.nodes[blk.id]; if (nd && !nd.byText) { nd['in'] = 0; nd.out = 0; } });
+    }); });
+    // 문구는 그 설비가 있는 시트에 적힌 것만 더한다. 그래서 유량이 상대 설비 쪽에만 적혀 있으면(다른 시트의 유출 문구, 같은 시트라도
+    // 받는 설비 옆에만 적힌 유입 문구) 빠지고, 같은 배관을 두 번 적은 문구는 두 번 더해진다. 배관 합계로는 입출량이 맞는 설비라면
+    // 배관 합계를 쓴다(설비를 눌렀을 때의 판정과 같게). 예: 유출 쪽 시트에만 30.9 가 적힌 순환 배관(사용자 지적 2026-12-29)
+    Object.keys(cards).forEach(function (k) { Object.keys(cards[k].nodes).forEach(function (id) {
+      var nd = cards[k].nodes[id];
+      if (nd.byText && Math.abs(nd['in'] - nd.out) > CARD_TOL && nd.pin > 0 && Math.abs(nd.pin - nd.pout) <= CARD_TOL) { nd['in'] = nd.pin; nd.out = nd.pout; nd.byPipe = true; }
+    }); });
+    return text;
+  }
   function cardData(d) {
     var p = KIP.app.state.project, b = KIP.redistribute.base(p), req = KIP.requestView.currentRequest(), draft = req && req.status === 'draft' ? req : null;
     var result = draft ? KIP.redistribute.compute(b, draft) : null, idx = KIP.equipEdit.index(draft), byName = {}, cards = {}, files = {};
@@ -402,6 +478,7 @@
     var exempt = result ? result.exempt || {} : (p.changes.design.noBalance || {});
     var list = result ? result.all.map(function (x) { return { p: x.p, amount: x.removed ? 0 : x.now }; }) : b.pipes.map(function (x) { return { p: x, amount: x.amount }; });
     list.forEach(function (x) {
+      if (KIP.redistribute.isGas(x.p.material)) return;      // 기체(공기) 유량은 정합성 합계에 넣지 않는다
       var v = x.amount === null || x.amount === undefined ? 0 : x.amount, pp = x.p, to = pp.to || (pp.toIds && pp.toIds[0]) || '';
       var sf = sheetKey(pp.from), st = sheetKey(to);
       // 엑셀 파일별 합계도 같은 기준: 그 파일 밖(다른 파일·외부)에서 들어오는 양과 밖으로 나가는 양
@@ -414,9 +491,10 @@
       if (sf && sf !== st) card(sf).out += v;
       if (st && st !== sf) card(st)['in'] += v;
       if (sf) { var nf = node(sf, pp.from); nf.out += v; if (st && st !== sf) nf.links[st] = true; }
-      if (st) { var nt = node(st, to); nt['in'] += v; if (sf && sf !== st) nt.links[sf] = true; }
+      if (st && pp.to) { var nt = node(st, to); nt['in'] += v; if (sf && sf !== st) nt.links[sf] = true; }
     });
-    return { cards: cards, files: files, draft: draft, idx: idx, exempt: exempt };
+    var text = nodeBalances(d, list, draft, cards);
+    return { cards: cards, files: files, draft: draft, idx: idx, exempt: exempt, text: text, byName: byName };
   }
   function cardsHtml(d) {
     var esc = KIP.util.esc, a = analysis(), data = cardData(d), r3 = function (v) { return Math.round(v * 1000) / 1000; };
@@ -432,6 +510,10 @@
         s.flows.forEach(function (fl) {
           var x = a.result.status[k + ':' + fl.cell];
           if (!x || x.status === 'match') return;
+          // 확정 설계·변경안에서 두 시트의 수치가 같아졌으면 불일치로 세지 않는다
+          function nowOf(key, v) { return data.text[key] === undefined ? v : data.text[key]; }
+          var mine = nowOf(k + ':' + fl.cell, fl.amount);
+          if (x.status === 'amount' && data.text[k + ':' + fl.cell] !== undefined && x.others.some(function (o) { return Math.abs(nowOf(data.byName[o.sheet] + ':' + o.cell, o.amount) - mine) <= CARD_TOL; })) return;
           if (x.status === 'amount') cross.push({ fl: fl, x: x }); else other++;
         });
         // 설비별 수지: 들어오는 양과 나가는 양이 모두 있는데 서로 다른 설비

@@ -48,6 +48,22 @@ public class KipDesignEquipmentEditItem {
     @Size(max = 30)
     private String editAirCode;
 
+    /** 옮긴 자리 파일 */
+    @Size(max = 200)
+    private String moveFile;
+
+    /** 옮긴 자리 시트 */
+    @Size(max = 100)
+    private String moveSheet;
+
+    /** 옮긴 자리(이 설비 다음) */
+    @Size(max = 30)
+    private String moveAfter;
+
+    /** 옮긴 자리 구역 */
+    @Size(max = 10)
+    private String moveZone;
+
     /** 마지막으로 바꾼 변경 요청 ID */
     private Long requestId;
 

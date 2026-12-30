@@ -18,7 +18,7 @@ import java.util.List;
  *   <li>cols: [열 번호, 너비]</li>
  *   <li>rows: [행 번호, 높이]</li>
  *   <li>cellRuns: [행, 시작 열, 끝 열, 모양 번호]</li>
- *   <li>connectors: [시작 열, 열 안 위치, 시작 행, 행 안 위치, 끝 열, 열 안 위치, 끝 행, 행 안 위치, 표시(화살촉 시작1 끝2 점선4 좌우8 상하16 꺾임32)]</li>
+ *   <li>connectors: [시작 열, 열 안 위치, 시작 행, 행 안 위치, 끝 열, 열 안 위치, 끝 행, 행 안 위치, 표시(화살촉 시작1 끝2 점선4 좌우8 상하16 꺾임32 교차 구간 반원64)]</li>
  * </ul>
  */
 @Getter
@@ -51,7 +51,7 @@ public class KipSheetLayoutResponse {
 
     private static int[] connector(KipSheetConnector c) {
         int flags = (yes(c.getArrowStartYn()) ? 1 : 0) | (yes(c.getArrowEndYn()) ? 2 : 0) | (yes(c.getDashedYn()) ? 4 : 0)
-                | (yes(c.getFlipHYn()) ? 8 : 0) | (yes(c.getFlipVYn()) ? 16 : 0) | (yes(c.getBentYn()) ? 32 : 0);
+                | (yes(c.getFlipHYn()) ? 8 : 0) | (yes(c.getFlipVYn()) ? 16 : 0) | (yes(c.getBentYn()) ? 32 : 0) | (yes(c.getArcYn()) ? 64 : 0);
         return new int[]{c.getFromCol(), c.getFromColOff(), c.getFromRow(), c.getFromRowOff(),
                 c.getToCol(), c.getToColOff(), c.getToRow(), c.getToRowOff(), flags};
     }

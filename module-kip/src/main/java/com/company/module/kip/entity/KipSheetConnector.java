@@ -89,8 +89,12 @@ public class KipSheetConnector extends KipBaseEntity {
     @Column(name = "BENT_YN", nullable = false, length = 1)
     private String bentYn;
 
+    /** 교차 구간 반원(원호 도형) 여부 */
+    @Column(name = "ARC_YN", nullable = false, length = 1)
+    private String arcYn;
+
     @Builder
-    private KipSheetConnector(Long sheetId, Integer seqNo, Integer fromCol, Integer fromColOff, Integer fromRow, Integer fromRowOff, Integer toCol, Integer toColOff, Integer toRow, Integer toRowOff, String arrowStartYn, String arrowEndYn, String dashedYn, String flipHYn, String flipVYn, String bentYn, String createdBy) {
+    private KipSheetConnector(Long sheetId, Integer seqNo, Integer fromCol, Integer fromColOff, Integer fromRow, Integer fromRowOff, Integer toCol, Integer toColOff, Integer toRow, Integer toRowOff, String arrowStartYn, String arrowEndYn, String dashedYn, String flipHYn, String flipVYn, String bentYn, String arcYn, String createdBy) {
         this.sheetId = sheetId;
         this.seqNo = seqNo;
         this.fromCol = fromCol;
@@ -107,11 +111,12 @@ public class KipSheetConnector extends KipBaseEntity {
         this.flipHYn = flipHYn;
         this.flipVYn = flipVYn;
         this.bentYn = bentYn;
+        this.arcYn = arcYn == null ? "N" : arcYn;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(Integer seqNo, Integer fromCol, Integer fromColOff, Integer fromRow, Integer fromRowOff, Integer toCol, Integer toColOff, Integer toRow, Integer toRowOff, String arrowStartYn, String arrowEndYn, String dashedYn, String flipHYn, String flipVYn, String bentYn, String updatedBy) {
+    public void update(Integer seqNo, Integer fromCol, Integer fromColOff, Integer fromRow, Integer fromRowOff, Integer toCol, Integer toColOff, Integer toRow, Integer toRowOff, String arrowStartYn, String arrowEndYn, String dashedYn, String flipHYn, String flipVYn, String bentYn, String arcYn, String updatedBy) {
         this.seqNo = seqNo;
         this.fromCol = fromCol;
         this.fromColOff = fromColOff;
@@ -127,6 +132,7 @@ public class KipSheetConnector extends KipBaseEntity {
         this.flipHYn = flipHYn;
         this.flipVYn = flipVYn;
         this.bentYn = bentYn;
+        this.arcYn = arcYn == null ? "N" : arcYn;
         markUpdated(updatedBy);
     }
 

@@ -19,4 +19,6 @@ public class KipFlowsheetDataResponse {
     private List<KipSheetFlowResponse> flows;
     private List<KipSheetFlowOtherResponse> flowOthers;
     private List<KipSheetDashedResponse> dashed;
+    /** 엑셀에서 숨긴 행(높이 0). 화면은 이 행에 적힌 설비·유량을 쓰지 않는다. */
+    private List<KipSheetRowResponse> hiddenRows;
 }

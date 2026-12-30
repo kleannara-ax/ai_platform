@@ -66,6 +66,10 @@ public class KipRequestPipe extends KipBaseEntity {
     @Column(name = "VIA_TEXT", length = 100)
     private String viaText;
 
+    /** 문구를 적을 자리(시트!셀). 이미 그려진 화살표 옆에 유량 문구만 적는 연결 */
+    @Column(name = "LABEL_CELL", length = 150)
+    private String labelCell;
+
     /** 상자를 놓은 설비 */
     @Column(name = "BOX_EQUIPMENT_NO", length = 30)
     private String boxEquipmentNo;
@@ -99,7 +103,7 @@ public class KipRequestPipe extends KipBaseEntity {
     private String waitingYn;
 
     @Builder
-    private KipRequestPipe(Long requestId, Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String waitingYn, String createdBy) {
+    private KipRequestPipe(Long requestId, Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String labelCell, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String waitingYn, String createdBy) {
         this.requestId = requestId;
         this.seqNo = seqNo;
         this.pipeUid = pipeUid;
@@ -110,6 +114,7 @@ public class KipRequestPipe extends KipBaseEntity {
         this.material = material;
         this.amount = amount;
         this.viaText = viaText;
+        this.labelCell = labelCell;
         this.boxEquipmentNo = boxEquipmentNo;
         this.boxSide = boxSide;
         this.boxRow = boxRow;
@@ -122,7 +127,7 @@ public class KipRequestPipe extends KipBaseEntity {
     }
 
     /** 내용 수정 */
-    public void update(Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String waitingYn, String updatedBy) {
+    public void update(Integer seqNo, String pipeUid, String fromPermitNo, String toPermitNo, String fromLabel, String toLabel, String material, BigDecimal amount, String viaText, String labelCell, String boxEquipmentNo, String boxSide, Integer boxRow, String boxLane, String boxTextSheet, String boxTextItemNo, String boxTextPurpose, String waitingYn, String updatedBy) {
         this.seqNo = seqNo;
         this.pipeUid = pipeUid;
         this.fromPermitNo = fromPermitNo;
@@ -132,6 +137,7 @@ public class KipRequestPipe extends KipBaseEntity {
         this.material = material;
         this.amount = amount;
         this.viaText = viaText;
+        this.labelCell = labelCell;
         this.boxEquipmentNo = boxEquipmentNo;
         this.boxSide = boxSide;
         this.boxRow = boxRow;

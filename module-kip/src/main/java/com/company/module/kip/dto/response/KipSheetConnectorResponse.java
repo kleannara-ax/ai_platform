@@ -27,6 +27,7 @@ public class KipSheetConnectorResponse {
     private String flipHYn;
     private String flipVYn;
     private String bentYn;
+    private String arcYn;
 
     public static KipSheetConnectorResponse from(KipSheetConnector e) {
         return KipSheetConnectorResponse.builder()
@@ -47,6 +48,7 @@ public class KipSheetConnectorResponse {
                 .flipHYn(e.getFlipHYn())
                 .flipVYn(e.getFlipVYn())
                 .bentYn(e.getBentYn())
+                .arcYn(e.getArcYn())
                 .build();
     }
 }

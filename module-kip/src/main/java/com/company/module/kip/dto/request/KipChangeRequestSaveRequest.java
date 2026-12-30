@@ -35,4 +35,8 @@ public class KipChangeRequestSaveRequest extends KipChangeRequestItem {
 
     @Valid
     private List<KipRequestResultCheckItem> resultChecks;
+
+    /** 공정도 메모 */
+    @Valid
+    private List<KipRequestMemoItem> memos;
 }

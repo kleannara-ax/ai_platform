@@ -18,6 +18,7 @@ import com.company.module.kip.dto.response.KipSheetDashedResponse;
 import com.company.module.kip.dto.response.KipSheetFlowOtherResponse;
 import com.company.module.kip.dto.response.KipSheetFlowResponse;
 import com.company.module.kip.dto.response.KipSheetLayoutResponse;
+import com.company.module.kip.dto.response.KipSheetRowResponse;
 import com.company.module.kip.entity.KipFlowsheetFile;
 import com.company.module.kip.entity.KipFlowsheetSheet;
 import com.company.module.kip.entity.KipSheetBlock;
@@ -147,6 +148,9 @@ public class KipFlowsheetService {
                 .dashed(sheetIds.isEmpty() ? List.of()
                         : dashedRepository.findBySheetIdInAndDeletedYnOrderByDashedIdAsc(sheetIds, KipYn.N).stream()
                         .map(KipSheetDashedResponse::from).toList())
+                .hiddenRows(sheetIds.isEmpty() ? List.of()
+                        : rowRepository.findBySheetIdInAndHeightPxAndDeletedYnOrderBySheetRowIdAsc(sheetIds, 0, KipYn.N).stream()
+                        .map(KipSheetRowResponse::from).toList())
                 .build();
     }
 

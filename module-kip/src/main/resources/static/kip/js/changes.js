@@ -43,6 +43,8 @@
       if (!e || typeof e !== 'object') return;
       // wwCode·wasteCode·noiseCode·airCode: 기존 설비의 배출 번호 수정(사용자 요구 2026-12-10)
       ['name', 'itemNo', 'capacity', 'count', 'wwCode', 'wasteCode', 'noiseCode', 'airCode'].forEach(function (f) { if (e[f] !== undefined && e[f] !== null) x[f] = String(e[f]); });
+      // move: 기존 설비의 위치 이동 { file, sheet, after(이 칸의 설비 다음), zone }. after 가 비면 "원래 자리로"(확정된 이동을 되돌린다)
+      if (e.move && typeof e.move === 'object') x.move = { file: String(e.move.file || ''), sheet: String(e.move.sheet || ''), after: String(e.move.after || ''), zone: String(e.move.zone || '') };
       if (Object.keys(x).length) o[id] = x;
     });
     return o;
@@ -86,10 +88,24 @@
     var now = new Date().toISOString();
     return {
       uid: uid(), title: title || '', status: 'draft', createdAt: now, updatedAt: now, confirmedAt: '',
-      autoRatio: false, autoAsked: false, addEquipment: [], removeEquipment: [], addPipes: [], removePipes: [], fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null, scenarioNo: null, sourceUid: '', scope: [], waitEquipment: [], waitPipes: []
+      autoRatio: false, autoAsked: false, addEquipment: [], removeEquipment: [], addPipes: [], removePipes: [], fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null, scenarioNo: null, sourceUid: '', scope: [], waitEquipment: [], waitPipes: [], memos: []
     };
   }
-  function createPipe() { return { uid: uid(), from: '', to: '', fromLabel: '', toLabel: '', material: '', amount: null, replaces: [], box: null, via: '' }; }
+  // 공정도 메모(사용자 요구 2026-12-29): 시트의 칸에 적는 글자 { uid, file, sheet, cell, text, eq(폐쇄 메모일 때 그 설비) }
+  function memoOf(m) { return { uid: str(m.uid) || uid(), file: str(m.file), sheet: str(m.sheet), cell: str(m.cell).toUpperCase(), text: str(m.text), eq: str(m.eq) }; }
+  // 공정도에 보일 메모: 확정된 요청의 것 + (작성 중인 요청을 주면) 그 요청의 것
+  function memosOf(project, req) {
+    var out = [];
+    (project.changes.requests || []).forEach(function (r) {
+      if (r.status !== 'confirmed' && r !== req) return;
+      (r.memos || []).forEach(function (m) { out.push({ uid: m.uid, file: m.file, sheet: m.sheet, cell: m.cell, text: m.text, eq: m.eq, draft: r.status !== 'confirmed' }); });
+    });
+    if (req && (project.changes.requests || []).indexOf(req) === -1) (req.memos || []).forEach(function (m) { out.push({ uid: m.uid, file: m.file, sheet: m.sheet, cell: m.cell, text: m.text, eq: m.eq, draft: req.status !== 'confirmed' }); });
+    return out;
+  }
+  // 원본 정정 요청: 담당 부서가 확인한 값으로 기존 수치를 바로잡은 요청(화면에서 만들지 않고 정정 SQL 로만 넣는다)
+  function isCorrection(r) { return !!r && r.sourceUid === 'correction'; }
+  function createPipe() { return { uid: uid(), from: '', to: '', fromLabel: '', toLabel: '', material: '', amount: null, replaces: [], box: null, via: '', labelCell: '' }; }
   function createEquipment() { return { id: '', name: '', permitName: '', itemNo: '????', capacity: '', count: '1ea', limit: null, sheetName: '', place: null, color: '', extras: [], codes: {}, ww: true }; }
 
   function validateRequest(r) {
@@ -112,7 +128,7 @@
     function requestPipeOf(p) {
       return {
         uid: str(p.uid) || uid(), from: str(p.from), to: str(p.to), fromLabel: str(p.fromLabel), toLabel: str(p.toLabel),
-        material: str(p.material), amount: num(p.amount), box: boxOf(p.box), via: str(p.via),
+        material: str(p.material), amount: num(p.amount), box: boxOf(p.box), via: str(p.via), labelCell: str(p.labelCell),
         replaces: (Array.isArray(p.replaces) ? p.replaces : []).map(function (x) { return { pipe: str(x.pipe), amount: num(x.amount), toStandby: !!x.toStandby }; })
       };
     }
@@ -123,6 +139,7 @@
     // 설비 제거(removeEquipment)는 "설비 폐쇄"로 다시 쓴다(사용자 요구 2026-12-10).
     if (q.status !== 'confirmed') q.removePipes = [];
     q.noBalance = boolMap(r.noBalance);
+    q.memos = (Array.isArray(r.memos) ? r.memos : []).filter(function (m) { return m && m.sheet && m.cell && str(m.text); }).map(memoOf);
     q.fixed = numMap(r.fixed); q.standby = boolMap(r.standby); q.editEquipment = editMap(r.editEquipment);
     Object.keys(r.keep || {}).forEach(function (id) { var k = r.keep[id] || {}; if (k['in'] || k.out) q.keep[id] = { 'in': !!k['in'], out: !!k.out }; });
     q.summary = r.summary && typeof r.summary === 'object' ? r.summary : null;
@@ -142,7 +159,7 @@
       out.design.removedEquipment = boolMap(d.removedEquipment); out.design.equipmentEdits = editMap(d.equipmentEdits);
       Object.keys(d.noBalance || {}).forEach(function (id) { if (d.noBalance[id]) out.design.noBalance[id] = true; });
       out.design.pipes = (Array.isArray(d.pipes) ? d.pipes : []).filter(function (p) { return p && p.key; }).map(function (p) {
-        return { key: str(p.key), from: str(p.from) || null, to: str(p.to) || null, fromLabel: str(p.fromLabel), toLabel: str(p.toLabel), material: str(p.material), amount: num(p.amount), request: str(p.request), box: boxOf(p.box), via: str(p.via) };
+        return { key: str(p.key), from: str(p.from) || null, to: str(p.to) || null, fromLabel: str(p.fromLabel), toLabel: str(p.toLabel), material: str(p.material), amount: num(p.amount), request: str(p.request), box: boxOf(p.box), via: str(p.via), labelCell: str(p.labelCell) };
       });
       out.design.equipment = (Array.isArray(d.equipment) ? d.equipment : []).filter(function (e) { return e && e.id; }).map(function (e) {
         return { id: str(e.id), name: str(e.name), permitName: str(e.permitName), itemNo: str(e.itemNo) || '????', capacity: str(e.capacity), count: str(e.count), limit: num(e.limit), sheetName: str(e.sheetName), request: str(e.request), place: placeOf(e.place), color: str(e.color), extras: extrasOf(e), codes: codesOf(e), ww: e.ww !== false };
@@ -168,7 +185,7 @@
 
   function fmt(v) { return v === null || v === undefined ? '' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: 6 }); }
 
-  KIP.changes = {
+  KIP.changes = { isCorrection: isCorrection, memosOf: memosOf,
     empty: empty, validate: validate, clone: function (r) { return validateRequest(JSON.parse(JSON.stringify(r))); }, uid: uid, createRequest: createRequest, createPipe: createPipe, createEquipment: createEquipment,
     fmt: fmt, ID_FORMAT: ID_FORMAT, capacityText: capacityText, EXTRA_KINDS: EXTRA_KINDS
   };

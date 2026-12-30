@@ -25,9 +25,11 @@
     { key: 'material', title: '물질수지 종류', names: ['물질수지종류', '물질수지', '물질', '물질명'] },
     { key: 'amount', title: '이동 유량(톤/일)', names: ['이동유량', '유량'] },
     { key: 'waste', title: '폐기량(톤/일)', names: ['폐기량', '폐기물량', '폐기물발생량'] },
+    { key: 'wasteTo', title: '폐기물 유출처', names: ['폐기물유출처', '폐기물이동처', '폐기물처리처'] },
     { key: 'river', title: '하천수 유입량(톤/일)', names: ['하천수유입량', '하천수'] }
   ];
-  // 폐기량·하천수 열은 상대 설비가 없으므로 외부 배관으로 만든다(이름은 원본 공정도에 쓰인 표기)
+  // 폐기량·하천수 열은 상대 설비가 없으므로 외부 배관으로 만든다(이름은 원본 공정도에 쓰인 표기).
+  // 폐기물 유출처 열을 적으면 그 이름(또는 설비 번호)을 쓰고, 비우면 아래 기본값을 쓴다. 배치한 뒤에는 설비 정보 창에서 고친다(사용자 결정 2026-12-16)
   var WASTE = { label: '외부위탁처리', material: '폐기물' }, RIVER = { label: '하천수', material: '하천수' };
   var ID_IN_TEXT = /[A-Z]-[A-Z]{2}\d{5,6}/g, SAME = 1e-6, SHOW = 12;
 
@@ -139,7 +141,8 @@
         if (mat && amt !== undefined) { if (f) pipe(o, 'in', f, mat, amt); if (t) pipe(o, 'out', t, mat, amt); }
       } else if (amt || mat) bad(o.line, '물질수지나 이동 유량이 있는데 전단·후단 설비가 없습니다.');
       var waste = number(o, 'waste', '폐기량'), river = number(o, 'river', '하천수 유입량');
-      if (waste) pipe(o, 'out', { label: WASTE.label }, WASTE.material, waste);
+      var wasteTo = waste && text(o.wasteTo) ? other(o, o.wasteTo, '폐기물 유출처') : { label: WASTE.label };
+      if (waste && wasteTo) pipe(o, 'out', wasteTo, WASTE.material, waste);
       if (river) pipe(o, 'in', { label: RIVER.label }, RIVER.material, river);
     });
 
@@ -173,7 +176,7 @@
       return e;
     });
     if (!equipment.length && !errors.length) errors.push('새로 올릴 설비가 없습니다.');
-    if (pipes.some(function (p) { return !p.from && /하천/.test(p.fromLabel + ' ' + p.material); })) warnings.push('하천수 유입이 들어 있습니다. 지금 검증 규칙은 하천 유입량이 달라지면 확정을 막습니다. 배치와 시나리오 저장은 할 수 있습니다.');
+    if (pipes.some(function (p) { return !p.from && /하천/.test(p.fromLabel + ' ' + p.material); })) warnings.push('하천수를 쓰는 신규 설비가 있습니다. 확정할 수 있지만, 하천수 유입량 인허가 변경을 함께 진행하는지 확인해 주세요.');
     return { equipment: equipment, pipes: pipes, errors: errors, warnings: warnings };
   }
   function val(v) { return v === null || v === undefined ? 0 : v; }
@@ -290,15 +293,8 @@
 
   // 임시 양식: 열 이름 줄만 있는 빈 엑셀
   function downloadForm() {
-    var cells = COLUMNS.map(function (c, i) { return '<c r="' + KIP.xlsx.columnName(i) + '1" t="inlineStr"><is><t>' + esc(c.title + (c.required ? '*' : '')) + '</t></is></c>'; }).join('');
-    var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/', REL = NS + 'officeDocument/2006/relationships', PKG = NS + 'package/2006/';
-    KIP.xlsxWrite.create({
-      '[Content_Types].xml': X + '<Types xmlns="' + PKG + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
-      '_rels/.rels': X + '<Relationships xmlns="' + PKG + 'relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-      'xl/workbook.xml': X + '<workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheets><sheet name="설비" sheetId="1" r:id="rId1"/></sheets></workbook>',
-      'xl/_rels/workbook.xml.rels': X + '<Relationships xmlns="' + PKG + 'relationships"><Relationship Id="rId1" Type="' + REL + '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-      'xl/worksheets/sheet1.xml': X + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main"><cols><col min="1" max="' + COLUMNS.length + '" width="20" customWidth="1"/></cols><sheetData><row r="1">' + cells + '</row></sheetData></worksheet>'
-    }).then(function (blob) { KIP.xlsxWrite.download(blob, '설비 올리기 임시 양식.xlsx'); }).catch(function (err) { window.alert('양식을 만들지 못했습니다.\n\n' + err.message); });
+    KIP.xlsxWrite.tables([{ name: '설비', width: 20, rows: [COLUMNS.map(function (c) { return c.title + (c.required ? '*' : ''); })] }])
+      .then(function (blob) { KIP.xlsxWrite.download(blob, '설비 올리기 임시 양식.xlsx'); }).catch(function (err) { window.alert('양식을 만들지 못했습니다.\n\n' + err.message); });
   }
 
   KIP.equipUpload = { COLUMNS: COLUMNS, read: read, build: build, accept: accept, place: place, canPutBack: canPutBack, putBack: putBack, remove: remove, clear: clear, sideHtml: sideHtml, modalHtml: modalHtml, downloadForm: downloadForm };

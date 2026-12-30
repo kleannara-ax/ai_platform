@@ -20,6 +20,10 @@ public class KipDesignEquipmentEditResponse {
     private String editWasteCode;
     private String editNoiseCode;
     private String editAirCode;
+    private String moveFile;
+    private String moveSheet;
+    private String moveAfter;
+    private String moveZone;
     private Long requestId;
     private String noBalanceYn;
     private String closedYn;
@@ -36,6 +40,10 @@ public class KipDesignEquipmentEditResponse {
                 .editWasteCode(e.getEditWasteCode())
                 .editNoiseCode(e.getEditNoiseCode())
                 .editAirCode(e.getEditAirCode())
+                .moveFile(e.getMoveFile())
+                .moveSheet(e.getMoveSheet())
+                .moveAfter(e.getMoveAfter())
+                .moveZone(e.getMoveZone())
                 .requestId(e.getRequestId())
                 .noBalanceYn(e.getNoBalanceYn())
                 .closedYn(e.getClosedYn())

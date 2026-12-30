@@ -39,6 +39,7 @@
       <select id="masterFilterVal"></select>
       <button id="masterClear">조건 지우기</button>
       <span class="info" id="masterInfo"></span>
+      <button id="btnMasterExport" title="검색·조건과 상관없이 설비 마스터 전체와 공정도에 놓인 설비 전체를 엑셀 한 파일로 내려받습니다">전체 설비 엑셀 출력</button>
       <button id="btnMasterImport" title="엑셀 파일의 첫 번째 시트를 읽어 마스터 데이터로 저장합니다">마스터 엑셀 불러오기</button>
       <input type="file" id="fileMaster" accept=".xlsx" hidden>
     </div>
@@ -56,6 +57,8 @@
   <script src="js/master.js"></script>
   <script src="js/master-view.js"></script>
   <script src="js/flowsheet.js"></script>
+  <script src="js/closed.js"></script>
+  <script src="js/merge.js"></script>
   <script src="js/flow-diagram.js"></script>
   <script src="js/equip-upload.js"></script>
   <script src="js/sheet-editor.js"></script>

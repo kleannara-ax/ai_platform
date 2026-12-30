@@ -122,19 +122,33 @@
 
   /* ---------- 공정도 원본 ---------- */
 
+  // 인쇄영역 안인가. 엑셀에서 인쇄영역 밖(회색 부분)에 적어 둔 것은 여백 메모라 화면과 계산에서 뺀다(사용자 요구 2026-12-21).
+  // 저장된 원본 자료는 그대로 두고 화면으로 가져올 때만 거른다. 인쇄영역이 없는 시트(pa 없음)는 모두 쓴다.
+  // 엑셀에서 숨긴 행(높이 0)에 적힌 것도 같은 방식으로 화면과 계산에서 뺀다(사용자 결정 2026-12-28). pa.hid = { 행: true }
+  function inArea(pa, row, col) { return !pa || (!(pa.hid && pa.hid[row]) && (pa.c2 === undefined || (row >= pa.r1 && row <= pa.r2 && col >= pa.c1 && col <= pa.c2))); }
+  function refInArea(pa, ref) {
+    var m = /^([A-Z]+)(\d+)/.exec(ref || ''), col = 0, i;
+    if (!pa || !m) return true;
+    for (i = 0; i < m[1].length; i++) col = col * 26 + m[1].charCodeAt(i) - 64;
+    return inArea(pa, Number(m[2]), col - 1);
+  }
+
   function flowsheetsFromServer(d) {
     var sheetsByFile = groupBy(d.sheets, 'fileId'), blocksBySheet = groupBy(d.blocks, 'sheetId'), flowsBySheet = groupBy(d.flows, 'sheetId');
     var linesByBlock = groupBy(d.blockLines, 'blockId'), permitsByBlock = groupBy(d.blockPermits, 'blockId');
-    var othersByFlow = groupBy(d.flowOthers, 'flowId'), dashedBySheet = groupBy(d.dashed, 'sheetId');
+    var othersByFlow = groupBy(d.flowOthers, 'flowId'), dashedBySheet = groupBy(d.dashed, 'sheetId'), hidBySheet = groupBy(d.hiddenRows, 'sheetId');
     var files = (d.files || []).map(function (f) {
       var all = (sheetsByFile[f.fileId] || []).slice().sort(function (a, b) { return a.sortNo - b.sortNo; });
       return {
         fileId: f.fileId, fileName: f.fileName, importedAt: f.importedAt,
         hiddenSheets: all.filter(function (s) { return isY(s.hiddenYn); }).map(function (s) { return s.sheetName; }),
         sheets: all.filter(function (s) { return !isY(s.hiddenYn); }).map(function (s) {
+          var pa = s.printColTo === null || s.printColTo === undefined || s.printRowTo === null || s.printRowTo === undefined ? null : { c1: s.printColFrom || 0, r1: s.printRowFrom || 1, c2: s.printColTo, r2: s.printRowTo };
+          var hidRows = hidBySheet[s.sheetId] || [];
+          if (hidRows.length) { pa = pa || {}; pa.hid = {}; hidRows.forEach(function (r) { pa.hid[r.rowNo] = true; }); }
           var sheet = {
             sheetId: s.sheetId, name: s.sheetName, hidden: false, format: s.formatType || 'other',
-            blocks: (blocksBySheet[s.sheetId] || []).map(function (b) {
+            blocks: (blocksBySheet[s.sheetId] || []).filter(function (b) { return refInArea(pa, b.cellRef); }).map(function (b) {
               var o = {
                 id: b.permitNo, zone: b.zone, cell: b.cellRef,
                 lines: (linesByBlock[b.blockId] || []).slice().sort(function (x, y) { return x.lineNo - y.lineNo; }).map(function (l) { return l.lineText || ''; }),
@@ -145,7 +159,7 @@
               if (ps.length) o.ids = ps.map(function (p) { return p.permitNo; });
               return o;
             }),
-            flows: (flowsBySheet[s.sheetId] || []).map(function (p) {
+            flows: (flowsBySheet[s.sheetId] || []).filter(function (p) { return refInArea(pa, p.cellRef); }).map(function (p) {
               var o = {
                 cell: p.cellRef, text: p.flowText, material: p.material || '', amount: numOrNull(p.amount), unit: p.unit || '', remark: p.remark || '',
                 dir: p.dir, method: p.method || '', owner: p.ownerPermitNo || null, ownerCell: p.ownerCellRef || null,
@@ -170,16 +184,35 @@
               return o;
             }),
             arrows: s.arrowCount || 0, cellCount: s.cellCount || 0, refCount: s.refCount || 0, closedBoxes: s.closedBoxCount || 0,
-            dashed: dashedGroups(dashedBySheet[s.sheetId] || [])
+            dashed: dashedGroups((dashedBySheet[s.sheetId] || []).filter(function (r) { return r.itemKind === 'range' || refInArea(pa, r.cellRef); }))
           };
           if (s.headerRow !== undefined && s.headerRow !== null) sheet.header = { row: s.headerRow, emit: s.emitCol, prevent: s.preventCol, 'final': s.finalCol };
-          sheet._layout = { dh: s.defaultRowHeight, maxCol: s.maxCol, maxRow: s.maxRow };
+          sheet._layout = { dh: s.defaultRowHeight, maxCol: s.maxCol, maxRow: s.maxRow, pa: pa };
+          if (pa && pa.hid) acrossHidden(sheet, pa.hid);
           return sheet;
         })
       };
     });
     files.sort(function (a, b) { return a.fileName.localeCompare(b.fileName, 'ko', { numeric: true }); });
     return { files: files };
+  }
+
+  // 숨긴 행을 건너 아래 설비로 들어가는 유량(사용자 결정 2026-12-28).
+  // 위 설비 바로 아래에 적힌 유량 문구와 그 아래 설비 사이가 모두 숨긴 행이면, 엑셀을 읽을 때는 사이가 멀어 방향을 정하지 못한 문구다.
+  // 숨긴 행을 빼면 아래 설비 바로 위에 적힌 문구가 되므로 위 설비 → 아래 설비 유량으로 본다. 저장된 원본은 그대로 두고 화면으로 가져올 때만 바꾼다.
+  function acrossHidden(sheet, hid) {
+    function rowOf(ref) { var m = /(\d+)$/.exec(ref || ''); return m ? Number(m[1]) : 0; }
+    sheet.flows.forEach(function (fl) {
+      if (fl.dir !== 'unknown' || fl.amount === null || fl.strike || !fl.owner || !fl.ownerCell) return;
+      var r = rowOf(fl.cell), up = sheet.blocks.filter(function (b) { return b.cell === fl.ownerCell; })[0], low = null, q;
+      if (!up || rowOf(up.cell) >= r) return;
+      sheet.blocks.forEach(function (b) { var br = rowOf(b.cell); if (b.zone === up.zone && br > r && (!low || br < rowOf(low.cell))) low = b; });
+      if (!low || rowOf(low.cell) - r < 2) return;
+      for (q = r + 1; q < rowOf(low.cell); q++) if (!hid[q]) return;
+      fl.dir = 'internal'; fl.owner = low.id; fl.ownerCell = low.cell;
+      fl.other = { ids: [up.id], items: [], code: '', name: '', label: '' };
+      fl.method = '숨긴 행을 건너 아래 설비로 유입 · 출발 설비는 바로 위 설비';
+    });
   }
 
   function dashedGroups(rows) {
@@ -195,7 +228,9 @@
 
   // 서버 배치 → 화면 배치(KIP.FLOWSHEET_LAYOUT 의 한 칸). 구조는 xlsx-reader.js 의 parseLayout 참고
   function layoutFromServer(l, sheet) {
-    var cw = [], rh = {}, st = [], rows = {};
+    var cw = [], rh = {}, st = [], rows = {}, pa = sheet._layout.pa || null;
+    var area = pa && pa.c2 !== undefined;       // 인쇄영역이 있는가(pa 에 숨긴 행만 든 시트도 있다)
+    var maxCol = area ? Math.min(sheet._layout.maxCol, pa.c2) : sheet._layout.maxCol, maxRow = area ? Math.min(sheet._layout.maxRow, pa.r2) : sheet._layout.maxRow;
     l.cols.forEach(function (c) { cw[c[0]] = c[1]; });
     for (var i = 0; i < cw.length; i++) if (cw[i] === undefined) cw[i] = 0;
     l.rows.forEach(function (r) { rh[r[0]] = r[1]; });
@@ -204,13 +239,32 @@
       if (isY(s.shrinkYn)) o.h = 1;
       st[s.styleNo] = o;
     });
-    l.cellRuns.forEach(function (r) { (rows[r[0]] = rows[r[0]] || []).push([r[1], r[2], r[3]]); });
+    // 인쇄영역 밖의 칸·글자·선은 그리지 않는다. 옆 칸과 묶인 줄(테두리가 위아래뿐)은 인쇄영역 끝에서 자른다
+    l.cellRuns.forEach(function (r) {
+      var a = r[1], b = r[2];
+      if (area) { if (r[0] < pa.r1 || r[0] > pa.r2 || b < pa.c1 || a > pa.c2) return; a = Math.max(a, pa.c1); b = Math.min(b, pa.c2); }
+      (rows[r[0]] = rows[r[0]] || []).push([a, b, r[3]]);
+    });
+    if (area) cw = cw.slice(0, maxCol + 2);
     var out = {
-      cw: cw, dh: sheet._layout.dh, rh: rh, maxRow: sheet._layout.maxRow, maxCol: sheet._layout.maxCol, st: st, rows: rows,
-      tx: l.texts.map(function (t) { return [t.rowNo, t.colNo, t.cellText, t.styleNo, t.colSpan, t.rowSpan]; }),
-      cn: l.connectors,
-      refs: l.refBoxes.map(function (r) { return [r.side, r.colNo, r.rowFrom, r.rowTo]; })
+      cw: cw, dh: sheet._layout.dh, rh: rh, maxRow: maxRow, maxCol: maxCol, st: st, rows: rows,
+      tx: l.texts.filter(function (t) {
+        if (pa && pa.hid && pa.hid[t.rowNo]) { for (var q = t.rowNo; q < t.rowNo + (t.rowSpan || 1); q++) if (!pa.hid[q]) return inArea({ c1: pa.c1, r1: pa.r1, c2: pa.c2, r2: pa.r2 }, t.rowNo, t.colNo); }       // 병합 칸이 보이는 행까지 걸치면 남긴다
+        return inArea(pa, t.rowNo, t.colNo);
+      }).map(function (t) { return [t.rowNo, t.colNo, t.cellText, t.styleNo, t.colSpan, t.rowSpan]; }),
+      // 선의 끝점은 "행·열 + 그 칸 안에서의 위치" 라서, 인쇄영역 마지막 행·열의 바깥 테두리(다음 칸의 위치 0)까지가 영역 안이다
+      cn: l.connectors.filter(function (c) {
+        if (c[8] & 64) return false;        // 교차 구간의 반원은 ar 에 따로 둔다
+        function inside(col, colOff, row, rowOff) {
+          return row >= pa.r1 && (row <= pa.r2 || (row === pa.r2 + 1 && !rowOff)) && col >= pa.c1 && (col <= pa.c2 || (col === pa.c2 + 1 && !colOff));
+        }
+        return !area || inside(c[0], c[1], c[2], c[3]) || inside(c[4], c[5], c[6], c[7]);
+      }),
+      refs: l.refBoxes.filter(function (r) { return inArea(pa, r.rowFrom, r.colNo); }).map(function (r) { return [r.side, r.colNo, r.rowFrom, r.rowTo]; })
     };
+    // 엑셀 내려받기에서 올린 파일이 같은 판인지 견줄 때는 인쇄영역·숨긴 행으로 걸러 내기 전의 것을 쓴다
+    out.ar = l.connectors.filter(function (c) { return (c[8] & 64) && inArea(pa, c[2], c[0]); });
+    out.all = { cn: l.connectors.filter(function (c) { return !(c[8] & 64); }), tx: l.texts.map(function (t) { return [t.rowNo, t.colNo, t.cellText]; }) };
     if (sheet.header) out.header = sheet.header;
     return out;
   }
@@ -228,13 +282,117 @@
 
   // 배치는 양이 많아 파일별로 따로 받는다. 다 받기 전에도 화면은 쓸 수 있다(시트 그림만 나중에 나온다).
   function loadLayouts(fs) {
+    var reread = false;
     return Promise.all(fs.files.map(function (f) {
       return call('GET', '/flowsheets/files/' + f.fileId + '/layouts').then(function (list) {
         var byId = {};
         list.forEach(function (l) { byId[l.sheetId] = l; });
-        f.sheets.forEach(function (s) { if (byId[s.sheetId]) KIP.FLOWSHEET_LAYOUT[f.fileName + '|' + s.name] = layoutFromServer(byId[s.sheetId], s); });
+        f.sheets.forEach(function (s) {
+          if (!byId[s.sheetId]) return;
+          var L = KIP.FLOWSHEET_LAYOUT[f.fileName + '|' + s.name] = layoutFromServer(byId[s.sheetId], s);
+          if (byLines(s, L)) reread = true;
+        });
       });
-    }));
+    })).then(function () {
+      // 선 모양으로 다시 읽은 유량이 있으면 화면이 계산을 새로 하도록 묶음을 새로 만든다(시트·유량은 같은 것을 가리킨다)
+      var pr = KIP.app.state.project;
+      if (reread && pr.flowsheets === fs) pr.flowsheets = { files: fs.files };
+    });
+  }
+
+  // 선 모양으로 유량의 출발·도착 설비를 다시 읽는다(사용자 확인 2026-12-28, 예: P-02-01(TOP) I219·O236).
+  // 저장된 원본은 그대로 두고 화면으로 가져올 때만 바꾼다. 톤 단위 유량만 본다. 반환: 바꾼 것이 있는가
+  //  1) 꺾여 들어가는 화살표: 위 설비 아래로 내려온 세로선에서 옆으로 꺾여 다른 설비의 왼쪽 옆면을 가리키는 화살표가 있고,
+  //     꺾이는 자리 옆에 방향을 정하지 못한 유량 문구가 있으면 위 설비 → 화살표가 가리키는 설비의 유량이다.
+  //  2) 바로 위 설비: 아래 설비 머리로 내려오는 화살표 중 문구에 가장 가까운 것이 어떤 설비의 바닥에서 곧게 내려온 것이면
+  //     그 설비가 출발 설비다(그 선을 가로지르는 다른 선을 따라가 더 위의 설비를 출발 설비로 읽은 것을 바로잡는다).
+  //  3) 위로 가는 화살표(사용자 확인 2026-12-29, 예: P-02-06(APPROACH) N242): 위·아래 두 설비 사이의 세로선 중 문구에 가장 가까운 것의
+  //     화살표 머리가 위쪽에만 있으면 아래 설비 → 위 설비의 유량이다(아래 설비로 유입으로 읽은 것을 뒤집는다).
+  //  4) 양쪽 머리 화살표(사용자 확인 2026-12-29, 예: P-02-06(APPROACH) P50·S58): 위·아래 두 설비 사이의 세로선 하나에 머리가 위·아래 모두 있고
+  //     그 옆에 유량 문구가 둘이면, 위쪽 머리 옆(위에 적힌) 문구는 아래 설비 → 위 설비, 아래쪽 머리 옆 문구는 위 설비 → 아래 설비다.
+  //     문구가 하나뿐이면 어느 방향인지 알 수 없어 그대로 둔다.
+  function byLines(sheet, L) {
+    var hdr = sheet.header || L.header, changed = false;
+    if (!hdr || !L.cn || !KIP.sheetEditor) return false;
+    function cellOf(ref) { var m = /^([A-Z]+)(\d+)/.exec(ref || ''), c = 0, i; if (!m) return null; for (i = 0; i < m[1].length; i++) c = c * 26 + m[1].charCodeAt(i) - 64; return { r: Number(m[2]), c: c - 1 }; }
+    function ton(u) { u = String(u || '').toLowerCase(); return u === '톤/일' || u === 'ton/일' || u === '/일'; }
+    function rh(r) { return L.rh[r] === undefined ? L.dh : L.rh[r]; }
+    var todo = sheet.flows.filter(function (fl) {
+      if (fl.strike || fl.closed || fl.duplicate || fl.amount === null || !fl.owner || !ton(fl.unit)) return false;
+      return fl.dir === 'unknown' || (fl.dir === 'internal' && !fl.passing && !fl.upward && fl.other && fl.other.ids.length);
+    });
+    if (!todo.length) return false;
+    var boxes = sheet.blocks.filter(function (b) { return b.zone === 'emit' || b.zone === 'prevent'; }).map(function (b) {
+      var x = KIP.sheetEditor.blockBox(L, hdr, b);
+      return { b: b, top: x.top, bottom: x.bottom, left: x.left, outer: x.outer };
+    });
+    // 선: 행은 "행 번호 + 그 행 안에서의 위치(0~1)" 로 본다
+    var V = [], H = [];
+    L.cn.forEach(function (c) {
+      var f = c[8], ya = c[2] + (rh(c[2]) ? c[3] / rh(c[2]) : 0), yb = c[6] + (rh(c[6]) ? c[7] / rh(c[6]) : 0);
+      var s = { c: f & 8 ? c[4] : c[0], y: f & 16 ? yb : ya }, e = { c: f & 8 ? c[0] : c[4], y: f & 16 ? ya : yb };
+      var l = { minC: Math.min(c[0], c[4]), maxC: Math.max(c[0], c[4]), top: Math.min(ya, yb), bot: Math.max(ya, yb) };
+      l.headBottom = !!((f & 2) && e.y >= s.y) || !!((f & 1) && s.y > e.y);
+      l.headTop = !!((f & 2) && e.y < s.y) || !!((f & 1) && s.y < e.y);
+      l.headRight = !!((f & 2) && e.c >= s.c) || !!((f & 1) && s.c > e.c);
+      if (l.maxC === l.minC && l.bot - l.top > 0.5) V.push(l);
+      else if (l.bot - l.top < 0.3 && l.maxC > l.minC) H.push(l);
+    });
+    function above(v) {       // 이 세로선이 바닥에서 시작하는 설비
+      var hit = null;
+      boxes.forEach(function (x) { if (Math.abs(v.top - (x.bottom + 1)) <= 0.6 && v.minC >= x.left && v.minC <= x.outer + 1) hit = x; });
+      return hit;
+    }
+    function set(fl, from, to, how) {
+      fl.dir = 'internal'; fl.owner = to.b.id; fl.ownerCell = to.b.cell;
+      fl.other = { ids: [from.b.id], items: [], code: '', name: '', label: '' };
+      fl.method = how; changed = true;
+    }
+    // 4) 양쪽 머리 화살표
+    var both = [];
+    V.forEach(function (v) {
+      if (!v.headTop || !v.headBottom) return;
+      var up = above(v), down = boxes.filter(function (x) { return Math.abs(v.bot - x.top) <= 1.01 && v.minC >= x.left - 1 && v.minC <= x.outer + 1; })[0];
+      if (!up || !down || up === down) return;
+      var near = todo.filter(function (fl) {
+        var q = cellOf(fl.cell);
+        if (!q || q.r < v.top - 1.5 || q.r > v.bot + 0.5 || Math.abs(q.c - v.minC) > 4) return false;
+        if (fl.owner !== up.b.id && fl.owner !== down.b.id) return false;
+        return fl.dir === 'unknown' || fl.other.ids[0] === up.b.id || fl.other.ids[0] === down.b.id;
+      }).sort(function (a, b) { return cellOf(a.cell).r - cellOf(b.cell).r; });
+      if (near.length !== 2 || cellOf(near[0].cell).r === cellOf(near[1].cell).r) return;
+      set(near[0], down, up, '양쪽 머리 화살표 · 위쪽 머리 옆 문구 · 아래 설비 → 위 설비');
+      set(near[1], up, down, '양쪽 머리 화살표 · 아래쪽 머리 옆 문구 · 위 설비 → 아래 설비');
+      both.push(near[0], near[1]);
+    });
+    todo.forEach(function (fl) {
+      var q = cellOf(fl.cell);
+      if (!q || both.indexOf(fl) >= 0) return;
+      if (fl.dir === 'unknown') {
+        var S = null, D = null;
+        H.forEach(function (h) {
+          if (S || !h.headRight || h.top < q.r - 0.2 || h.top > q.r + 1.2 || q.c > h.maxC || q.c < h.minC - 8) return;
+          var d = boxes.filter(function (x) { return Math.abs(h.maxC - x.left) <= 1 && h.top >= x.top && h.top <= x.bottom + 1; })[0];
+          var v = d && V.filter(function (v) { return v.minC === h.minC && h.top >= v.top - 0.3 && h.top <= v.bot + 0.3 && !v.headTop; }).sort(function (a, b) { return a.top - b.top; })[0];
+          var s = v && above(v);
+          if (s && s !== d) { S = s; D = d; }
+        });
+        if (S) set(fl, S, D, '꺾여 들어가는 화살표 · 출발 설비는 세로선 윗끝의 설비');
+        return;
+      }
+      var dest = boxes.filter(function (x) { return x.b.cell === fl.ownerCell; })[0], best = null;
+      if (!dest) return;
+      V.forEach(function (v) {
+        if (!(v.headBottom || v.headTop) || Math.abs(v.bot - dest.top) > 1.01 || v.minC < dest.left - 1 || v.minC > dest.outer + 1) return;
+        if (q.r < v.top - 1.5 || q.r > v.bot + 0.5) return;
+        var dd = Math.abs(v.minC - q.c);
+        if (!best || dd < best.d) best = { v: v, d: dd };
+      });
+      var src = best && best.d <= 3 && above(best.v);
+      if (src && src !== dest && best.v.headTop && !best.v.headBottom) { set(fl, dest, src, '위 설비로 유입 · 화살표 머리가 위쪽 · 출발 설비는 바로 아래 설비'); return; }
+      if (src && src !== dest && best.v.headBottom && src.b.id !== fl.other.ids[0]) set(fl, src, dest, '아래 설비로 유입 · 출발 설비는 화살표가 시작하는 바로 위 설비');
+    });
+    return changed;
   }
 
   function reloadFlowsheets() { return loadFlowsheetData().then(loadLayouts); }
@@ -246,6 +404,7 @@
       headerRow: h ? h.row : null, emitCol: h ? h.emit : null, preventCol: h ? h.prevent : null, finalCol: h ? h['final'] : null,
       cellCount: s.cellCount || 0, refCount: s.refCount || 0, arrowCount: s.arrows || 0, closedBoxCount: typeof s.closedBoxes === 'number' ? s.closedBoxes : 0,
       defaultRowHeight: L ? L.dh : null, maxCol: L ? L.maxCol : null, maxRow: L ? L.maxRow : null,
+      printColFrom: L && L.pa ? L.pa.c1 : null, printRowFrom: L && L.pa ? L.pa.r1 : null, printColTo: L && L.pa ? L.pa.c2 : null, printRowTo: L && L.pa ? L.pa.r2 : null,
       blocks: s.blocks.map(function (b) {
         return { permitNo: b.id, zone: b.zone, cellRef: b.cell, strikeYn: yn(b.strike), fillColor: orNull(b.fill), note: orNull(b.note), lines: (b.lines || []).map(function (x) { return cut(x, 300); }), permits: b.ids || [] };
       }),
@@ -281,7 +440,13 @@
     L.cn.forEach(function (c, i) {
       body.connectors.push({
         seqNo: i, fromCol: c[0], fromColOff: c[1], fromRow: c[2], fromRowOff: c[3], toCol: c[4], toColOff: c[5], toRow: c[6], toRowOff: c[7],
-        arrowStartYn: yn(c[8] & 1), arrowEndYn: yn(c[8] & 2), dashedYn: yn(c[8] & 4), flipHYn: yn(c[8] & 8), flipVYn: yn(c[8] & 16), bentYn: yn(c[8] & 32)
+        arrowStartYn: yn(c[8] & 1), arrowEndYn: yn(c[8] & 2), dashedYn: yn(c[8] & 4), flipHYn: yn(c[8] & 8), flipVYn: yn(c[8] & 16), bentYn: yn(c[8] & 32), arcYn: 'N'
+      });
+    });
+    (L.ar || []).forEach(function (c, i) {
+      body.connectors.push({
+        seqNo: L.cn.length + i, fromCol: c[0], fromColOff: c[1], fromRow: c[2], fromRowOff: c[3], toCol: c[4], toColOff: c[5], toRow: c[6], toRowOff: c[7],
+        arrowStartYn: 'N', arrowEndYn: 'N', dashedYn: 'N', flipHYn: 'N', flipVYn: 'N', bentYn: 'N', arcYn: 'Y'
       });
     });
     return body;
@@ -355,7 +520,7 @@
     return {
       from: p.fromPermitNo || '', to: p.toPermitNo || '', fromLabel: p.fromLabel || '', toLabel: p.toLabel || '', material: p.material || '', amount: numOrNull(p.amount),
       box: p.boxEquipmentNo ? { eq: p.boxEquipmentNo, side: p.boxSide === 'out' ? 'out' : 'in', row: numOrNull(p.boxRow), lane: p.boxLane || 'main', text: text } : null,
-      via: p.viaText || ''
+      via: p.viaText || '', labelCell: p.labelCell || ''
     };
   }
 
@@ -382,6 +547,7 @@
         removeEquipment: [], removePipes: [],
         addPipes: rowsOf(x.pipes, false).map(requestPipe), waitPipes: rowsOf(x.pipes, true).map(requestPipe),
         fixed: {}, standby: {}, keep: {}, editEquipment: {}, noBalance: {}, summary: null,
+        memos: (x.memos || []).slice().sort(function (a, b) { return a.seqNo - b.seqNo; }).map(function (m) { return { uid: m.memoUid, file: m.fileName, sheet: m.sheetName, cell: m.cellRef, text: m.memoText, eq: m.permitNo || '' }; }),
         scope: (x.scopeEquipment || []).slice().sort(function (a, b) { return a.seqNo - b.seqNo; }).map(function (y) { return y.permitNo; })
       };
       (x.pipeSettings || []).forEach(function (s) {
@@ -396,6 +562,7 @@
         if (s.editCapacity !== undefined && s.editCapacity !== null) ed.capacity = s.editCapacity;
         if (s.editCount !== undefined && s.editCount !== null) ed.count = s.editCount;
         CODE_EDITS.forEach(function (c) { if (s[c[1]] !== undefined && s[c[1]] !== null) ed[c[0]] = s[c[1]]; });
+        moveFromServer(s, ed);
         if (Object.keys(ed).length) q.editEquipment[s.permitNo] = ed;
         // 물질수지 미계산 지정(Y) · 해제(C), 설비 폐쇄(Y)
         if (s.noBalanceYn === 'Y') q.noBalance[s.permitNo] = true; else if (s.noBalanceYn === 'C') q.noBalance[s.permitNo] = false;
@@ -425,6 +592,7 @@
       if (e.editCapacity !== undefined && e.editCapacity !== null) ed.capacity = e.editCapacity;
       if (e.editCount !== undefined && e.editCount !== null) ed.count = e.editCount;
       CODE_EDITS.forEach(function (c) { if (e[c[1]] !== undefined && e[c[1]] !== null) ed[c[0]] = e[c[1]]; });
+      moveFromServer(e, ed);
       if (Object.keys(ed).length) design.equipmentEdits[e.permitNo] = ed;
       if (isY(e.noBalanceYn)) design.noBalance[e.permitNo] = true;
       if (isY(e.closedYn)) design.removedEquipment[e.permitNo] = true;
@@ -448,7 +616,7 @@
     var b = p.box || null, t = b && b.text ? b.text : {};
     return {
       fromPermitNo: orNull(cut(p.from, 30)), toPermitNo: orNull(cut(p.to, 30)), fromLabel: orNull(cut(p.fromLabel, 200)), toLabel: orNull(cut(p.toLabel, 200)),
-      material: orNull(cut(p.material, 100)), amount: numOrNull(p.amount), viaText: orNull(cut(p.via, 100)),
+      material: orNull(cut(p.material, 100)), amount: numOrNull(p.amount), viaText: orNull(cut(p.via, 100)), labelCell: orNull(cut(p.labelCell, 150)),
       boxEquipmentNo: b ? orNull(b.eq) : null, boxSide: b ? b.side : null, boxRow: b ? numOrNull(b.row) : null, boxLane: b ? orNull(b.lane) : null,
       boxTextSheet: t.sheet === undefined ? null : cut(t.sheet, 100), boxTextItemNo: t.itemNo === undefined ? null : cut(t.itemNo, 100), boxTextPurpose: t.purpose === undefined ? null : cut(t.purpose, 200)
     };
@@ -486,6 +654,7 @@
         });
       }),
       scopeEquipment: (r.scope || []).map(function (id, i) { return { seqNo: i + 1, permitNo: cut(id, 30) }; }),
+      memos: (r.memos || []).map(function (m, i) { return { seqNo: i + 1, memoUid: cut(m.uid, 40), fileName: cut(m.file, 255), sheetName: cut(m.sheet, 100), cellRef: cut(m.cell, 10), memoText: cut(m.text, 500), permitNo: orNull(cut(m.eq || '', 30)) }; }),
       resultRows: s ? (s.rows || []).map(function (w, i) {
         return { seqNo: i + 1, pipeKey: w.key, pipeName: cut(w.name, 500), oldAmount: numOrNull(w.old), newAmount: numOrNull(w.now), diffAmount: numOrNull(w.diff), ruleText: orNull(cut(w.rules, 500)) };
       }) : [],
@@ -495,7 +664,14 @@
 
   // 기존 설비의 배출 번호 수정: [화면 항목, 서버 항목]
   var CODE_EDITS = [['wwCode', 'editWwCode'], ['wasteCode', 'editWasteCode'], ['noiseCode', 'editNoiseCode'], ['airCode', 'editAirCode']];
-  function codeEdits(ed, o) { CODE_EDITS.forEach(function (c) { o[c[1]] = ed[c[0]] === undefined ? null : cut(ed[c[0]], 30); }); return o; }
+  function codeEdits(ed, o) {
+    CODE_EDITS.forEach(function (c) { o[c[1]] = ed[c[0]] === undefined ? null : cut(ed[c[0]], 30); });
+    // 기존 설비 위치 이동. 빈 글자는 "원래 자리로", null 은 이동 없음
+    var mv = ed.move;
+    o.moveFile = mv ? cut(mv.file, 200) : null; o.moveSheet = mv ? cut(mv.sheet, 100) : null; o.moveAfter = mv ? cut(mv.after, 30) : null; o.moveZone = mv ? cut(mv.zone, 10) : null;
+    return o;
+  }
+  function moveFromServer(x, ed) { if (x.moveAfter !== undefined && x.moveAfter !== null) ed.move = { file: x.moveFile || '', sheet: x.moveSheet || '', after: x.moveAfter, zone: x.moveZone || '' }; }
 
   function designBody(d) {
     var keys = {};

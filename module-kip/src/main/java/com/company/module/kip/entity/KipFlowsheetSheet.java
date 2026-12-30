@@ -89,8 +89,24 @@ public class KipFlowsheetSheet extends KipBaseEntity {
     @Column(name = "MAX_ROW")
     private Integer maxRow;
 
+    /** 인쇄영역 첫 열(0부터). 인쇄영역이 없으면 비운다 */
+    @Column(name = "PRINT_COL_FROM")
+    private Integer printColFrom;
+
+    /** 인쇄영역 첫 행 */
+    @Column(name = "PRINT_ROW_FROM")
+    private Integer printRowFrom;
+
+    /** 인쇄영역 마지막 열(0부터) */
+    @Column(name = "PRINT_COL_TO")
+    private Integer printColTo;
+
+    /** 인쇄영역 마지막 행 */
+    @Column(name = "PRINT_ROW_TO")
+    private Integer printRowTo;
+
     @Builder
-    private KipFlowsheetSheet(Long fileId, String sheetName, Integer sortNo, String hiddenYn, String formatType, Integer headerRow, Integer emitCol, Integer preventCol, Integer finalCol, Integer cellCount, Integer refCount, Integer arrowCount, Integer closedBoxCount, Integer defaultRowHeight, Integer maxCol, Integer maxRow, String createdBy) {
+    private KipFlowsheetSheet(Long fileId, String sheetName, Integer sortNo, String hiddenYn, String formatType, Integer headerRow, Integer emitCol, Integer preventCol, Integer finalCol, Integer cellCount, Integer refCount, Integer arrowCount, Integer closedBoxCount, Integer defaultRowHeight, Integer maxCol, Integer maxRow, Integer printColFrom, Integer printRowFrom, Integer printColTo, Integer printRowTo, String createdBy) {
         this.fileId = fileId;
         this.sheetName = sheetName;
         this.sortNo = sortNo;
@@ -107,11 +123,15 @@ public class KipFlowsheetSheet extends KipBaseEntity {
         this.defaultRowHeight = defaultRowHeight;
         this.maxCol = maxCol;
         this.maxRow = maxRow;
+        this.printColFrom = printColFrom;
+        this.printRowFrom = printRowFrom;
+        this.printColTo = printColTo;
+        this.printRowTo = printRowTo;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(String sheetName, Integer sortNo, String hiddenYn, String formatType, Integer headerRow, Integer emitCol, Integer preventCol, Integer finalCol, Integer cellCount, Integer refCount, Integer arrowCount, Integer closedBoxCount, Integer defaultRowHeight, Integer maxCol, Integer maxRow, String updatedBy) {
+    public void update(String sheetName, Integer sortNo, String hiddenYn, String formatType, Integer headerRow, Integer emitCol, Integer preventCol, Integer finalCol, Integer cellCount, Integer refCount, Integer arrowCount, Integer closedBoxCount, Integer defaultRowHeight, Integer maxCol, Integer maxRow, Integer printColFrom, Integer printRowFrom, Integer printColTo, Integer printRowTo, String updatedBy) {
         this.sheetName = sheetName;
         this.sortNo = sortNo;
         this.hiddenYn = hiddenYn;
@@ -127,6 +147,10 @@ public class KipFlowsheetSheet extends KipBaseEntity {
         this.defaultRowHeight = defaultRowHeight;
         this.maxCol = maxCol;
         this.maxRow = maxRow;
+        this.printColFrom = printColFrom;
+        this.printRowFrom = printRowFrom;
+        this.printColTo = printColTo;
+        this.printRowTo = printRowTo;
         markUpdated(updatedBy);
     }
 

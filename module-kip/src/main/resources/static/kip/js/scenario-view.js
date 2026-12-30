@@ -10,7 +10,6 @@
   'use strict';
 
   var SAME = 0.0051, NEAR_MAX = 80;
-  var EMISSION = /폐수|폐기물|소음|진동|대기/;     // redistribute.js 의 배출 물질 기준과 같다
 
   function esc(s) { return KIP.util.esc(s); }
   function fmt(v) { return KIP.changes.fmt(v); }
@@ -35,7 +34,7 @@
     }
     var s = state(ui, req), set = {}, info = result.nodeInfo || {};
     req.scope.forEach(function (id) { set[id] = true; });
-    function nm(id) { return id + (info[id] && info[id].name ? ' ' + info[id].name : ''); }
+    function nm(id) { return KIP.redistribute.idText(id) + (info[id] && info[id].name ? ' ' + info[id].name : ''); }
 
     var out = head +
       '<p class="note">여기서 고친 값은 <b>작업 중인 변경안</b>에만 들어갑니다. 확정 설계와 인허가 기준은 바뀌지 않습니다. 계산과 검증은 <b>설비 변경</b>과 같은 규칙을 씁니다.</p>' +
@@ -97,7 +96,7 @@
   function checkHtml(req, result, set, nm) {
     var t = result.totals, em = { old: 0, now: 0 }, emRows = [];
     result.all.forEach(function (x) {
-      var p = x.p, ext = !!p.from && !p.to && !(p.toIds || []).length, isEm = EMISSION.test(p.material || '');
+      var p = x.p, ext = !!p.from && !p.to && !(p.toIds || []).length, isEm = !!x.emission;
       if (ext && isEm) { em.old += val(x.old); em.now += val(x.now); }
       if ((ext || isEm) && (x.isNew || x.removed || Math.abs(val(x.now) - val(x.old)) > SAME)) emRows.push(x);
     });
@@ -113,7 +112,7 @@
     var errors = result.issues.filter(function (x) { return x.level === 'error'; });
     var checks = result.issues.filter(function (x) { return x.level === 'check'; });
     var infos = result.issues.filter(function (x) { return x.level === 'info'; });
-    var has = result.rows.length > 0 || Object.keys(req.editEquipment || {}).length > 0 || Object.keys(req.noBalance || {}).length > 0 || req.removeEquipment.length > 0;
+    var has = result.rows.length > 0 || Object.keys(req.editEquipment || {}).length > 0 || Object.keys(req.noBalance || {}).length > 0 || req.removeEquipment.length > 0 || (req.memos || []).length > 0;
 
     var out = '<section class="block request scn-check"><h3>④ 물질수지 변동 · 검증 <small>배관 ' + result.rows.length + '개 · 설비 ' + result.nodes.length + '개가 달라짐</small> ' +
       (!has ? '<span class="pill warn">변경 없음</span>' : errors.length ? '<span class="pill error">검증 불일치 ' + errors.length + '</span>' : '<span class="pill ok">검증 통과</span>') +
@@ -121,7 +120,8 @@
       '<div class="scn-tiles">' +
       tile('총 유입', t.extIn, '공정 전체로 외부에서 들어오는 양(설비 사이를 도는 순환수 제외)') +
       tile('총 유출', t.extOut, '공정 전체에서 외부로 나가는 양(설비 사이를 도는 순환수 제외)') +
-      tile('배출량', em, '외부로 나가는 배관 가운데 물질명이 폐수·폐기물·소음·진동·대기인 것의 합') +
+      tile('배출량', em, '외부로 나가는 배관 가운데 배출 물질(폐수·폐기물·소음진동·대기)의 합. 폐합성수지·재·배출가스처럼 이름만으로 알 수 없는 것은 나가는 설비의 오른쪽 칸에 그 종류가 있을 때 넣습니다') +
+      tile('하천 유입', t.riverIn, '하천에서 끌어 쓰는 양. 이번에 새로 넣는 설비가 쓰는 양만 늘릴 수 있습니다') +
       tile('하천 방류', t.riverOut, '하천으로 방류하는 양. 바뀌면 확정할 수 없습니다') +
       (range ? tile('선택 설비 묶음 유입', range.inn, '고른 설비 묶음으로 밖에서 들어오는 양') + tile('선택 설비 묶음 유출', range.out, '고른 설비 묶음에서 밖으로 나가는 양') : '') +
       '</div><p class="note">단위는 톤/일입니다. 증감은 확정 설계와 비교한 값입니다.</p>' +
@@ -147,7 +147,7 @@
         }).join('') + '</tbody></table>';
 
       // 배출량: 외부로 나가는 배관과 배출 물질 배관 가운데 달라진 것
-      out += '<h4>배출량 변화 <small>외부로 나가는 배관과 배출 물질(폐수·폐기물·소음·진동·대기) 배관 가운데 달라진 것</small></h4>' +
+      out += '<h4>배출량 변화 <small>외부로 나가는 배관과 배출 물질(폐수·폐기물·소음진동·대기, 설비 오른쪽 칸 기준) 배관 가운데 달라진 것</small></h4>' +
         (emRows.length ? '<table class="check rq-table"><thead><tr><th>출발 설비</th><th>도착 · 배출처</th><th>물질</th><th class="num">기존</th><th class="num">변경</th><th class="num">증감</th></tr></thead><tbody>' +
           emRows.map(function (x) {
             var p = x.p, d = r6(val(x.now) - val(x.old));
@@ -223,7 +223,7 @@
       var np = req.addPipes.filter(function (x) { return 'new:' + x.uid === key; })[0];
       if (np) np.amount = v;
       else if (v === null) delete req.fixed[key];
-      else req.fixed[key] = v;
+      else req.fixed[key] = KIP.redistribute.stored(key, v);
       req.updatedAt = new Date().toISOString();
       KIP.app.commit();
       return true;

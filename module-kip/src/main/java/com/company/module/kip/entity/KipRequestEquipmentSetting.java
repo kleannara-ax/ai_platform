@@ -73,6 +73,22 @@ public class KipRequestEquipmentSetting extends KipBaseEntity {
     @Column(name = "EDIT_AIR_CODE", length = 30)
     private String editAirCode;
 
+    /** 옮긴 자리 파일 */
+    @Column(name = "MOVE_FILE", length = 200)
+    private String moveFile;
+
+    /** 옮긴 자리 시트 */
+    @Column(name = "MOVE_SHEET", length = 100)
+    private String moveSheet;
+
+    /** 옮긴 자리(이 설비 다음) */
+    @Column(name = "MOVE_AFTER", length = 30)
+    private String moveAfter;
+
+    /** 옮긴 자리 구역 */
+    @Column(name = "MOVE_ZONE", length = 10)
+    private String moveZone;
+
     /** 물질수지 미계산 시설로 지정 여부 */
     @Column(name = "NO_BALANCE_YN", nullable = false, length = 1)
     private String noBalanceYn;
@@ -82,7 +98,7 @@ public class KipRequestEquipmentSetting extends KipBaseEntity {
     private String closeYn;
 
     @Builder
-    private KipRequestEquipmentSetting(Long requestId, String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String noBalanceYn, String closeYn, String createdBy) {
+    private KipRequestEquipmentSetting(Long requestId, String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String moveFile, String moveSheet, String moveAfter, String moveZone, String noBalanceYn, String closeYn, String createdBy) {
         this.requestId = requestId;
         this.permitNo = permitNo;
         this.keepInYn = keepInYn;
@@ -95,13 +111,17 @@ public class KipRequestEquipmentSetting extends KipBaseEntity {
         this.editWasteCode = editWasteCode;
         this.editNoiseCode = editNoiseCode;
         this.editAirCode = editAirCode;
+        this.moveFile = moveFile;
+        this.moveSheet = moveSheet;
+        this.moveAfter = moveAfter;
+        this.moveZone = moveZone;
         this.noBalanceYn = noBalanceYn;
         this.closeYn = closeYn;
         markCreated(createdBy);
     }
 
     /** 내용 수정 */
-    public void update(String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String noBalanceYn, String closeYn, String updatedBy) {
+    public void update(String permitNo, String keepInYn, String keepOutYn, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String moveFile, String moveSheet, String moveAfter, String moveZone, String noBalanceYn, String closeYn, String updatedBy) {
         this.permitNo = permitNo;
         this.keepInYn = keepInYn;
         this.keepOutYn = keepOutYn;
@@ -113,6 +133,10 @@ public class KipRequestEquipmentSetting extends KipBaseEntity {
         this.editWasteCode = editWasteCode;
         this.editNoiseCode = editNoiseCode;
         this.editAirCode = editAirCode;
+        this.moveFile = moveFile;
+        this.moveSheet = moveSheet;
+        this.moveAfter = moveAfter;
+        this.moveZone = moveZone;
         this.noBalanceYn = noBalanceYn;
         this.closeYn = closeYn;
         markUpdated(updatedBy);

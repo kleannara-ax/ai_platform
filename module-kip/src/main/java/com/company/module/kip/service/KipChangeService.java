@@ -106,6 +106,7 @@ public class KipChangeService {
     private final KipRequestScopeEquipmentRepository scopeEquipmentRepository;
     private final KipRequestResultRowRepository resultRowRepository;
     private final KipRequestResultCheckRepository resultCheckRepository;
+    private final com.company.module.kip.repository.KipRequestMemoRepository memoRepository;
     private final KipDesignPipeAmountRepository designAmountRepository;
     private final KipDesignPipeRepository designPipeRepository;
     private final KipDesignEquipmentRepository designEquipmentRepository;
@@ -143,6 +144,7 @@ public class KipChangeService {
             Map<Long, List<KipRequestScopeEquipment>> scopeEquipment = by(scopeEquipmentRepository.findByRequestIdInAndDeletedYnOrderByScopeEquipmentIdAsc(ids, KipYn.N), KipRequestScopeEquipment::getRequestId);
             Map<Long, List<KipRequestResultRow>> resultRows = by(resultRowRepository.findByRequestIdInAndDeletedYnOrderByResultRowIdAsc(ids, KipYn.N), KipRequestResultRow::getRequestId);
             Map<Long, List<KipRequestResultCheck>> resultChecks = by(resultCheckRepository.findByRequestIdInAndDeletedYnOrderByResultCheckIdAsc(ids, KipYn.N), KipRequestResultCheck::getRequestId);
+            Map<Long, List<com.company.module.kip.entity.KipRequestMemo>> memos = by(memoRepository.findByRequestIdInAndDeletedYnOrderByRequestMemoIdAsc(ids, KipYn.N), com.company.module.kip.entity.KipRequestMemo::getRequestId);
             for (KipChangeRequest r : requests) {
                 Long id = r.getRequestId();
                 List<KipRequestPipe> myPipes = pipes.getOrDefault(id, List.of());
@@ -160,6 +162,7 @@ public class KipChangeService {
                         .scopeEquipment(scopeEquipment.getOrDefault(id, List.of()).stream().map(KipRequestScopeEquipmentResponse::from).toList())
                         .resultRows(resultRows.getOrDefault(id, List.of()).stream().map(KipRequestResultRowResponse::from).toList())
                         .resultChecks(resultChecks.getOrDefault(id, List.of()).stream().map(KipRequestResultCheckResponse::from).toList())
+                        .memos(memos.getOrDefault(id, List.of()).stream().map(com.company.module.kip.dto.response.KipRequestMemoResponse::from).toList())
                         .build());
             }
         }
@@ -258,6 +261,9 @@ public class KipChangeService {
                 (e, r) -> KipAssembler.apply(e, r, user), r -> KipAssembler.toKipRequestResultRow(r, requestId, user), e -> e.delete(user), resultRowRepository);
         reconcile(resultCheckRepository.findByRequestIdInAndDeletedYnOrderByResultCheckIdAsc(key, KipYn.N), orEmpty(request.getResultChecks()),
                 (e, r) -> KipAssembler.apply(e, r, user), r -> KipAssembler.toKipRequestResultCheck(r, requestId, user), e -> e.delete(user), resultCheckRepository);
+        reconcile(memoRepository.findByRequestIdInAndDeletedYnOrderByRequestMemoIdAsc(key, KipYn.N), orEmpty(request.getMemos()),
+                (com.company.module.kip.entity.KipRequestMemo e, com.company.module.kip.dto.request.KipRequestMemoItem r) -> KipAssembler.apply(e, r, user),
+                r -> KipAssembler.toKipRequestMemo(r, requestId, user), e -> e.delete(user), memoRepository);
 
         // 신규 배관: 배관 행을 순서대로 맞춘 뒤, 각 배관의 "대체하는 기존 배관"을 다시 맞춘다
         List<KipRequestPipe> existing = pipeRepository.findByRequestIdInAndDeletedYnOrderByRequestPipeIdAsc(key, KipYn.N);
@@ -522,6 +528,7 @@ public class KipChangeService {
         scopeEquipmentRepository.softDeleteByRequestIdIn(key, now, user);
         resultRowRepository.softDeleteByRequestIdIn(key, now, user);
         resultCheckRepository.softDeleteByRequestIdIn(key, now, user);
+        memoRepository.softDeleteByRequestIdIn(key, now, user);
         KipChangeRequest live = requestRepository.findById(found.getRequestId())
                 .orElseThrow(() -> new EntityNotFoundException("변경 요청", requestUid));
         live.delete(user);

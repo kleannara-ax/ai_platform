@@ -77,4 +77,8 @@ public class KipSheetConnectorItem {
     @Size(max = 1)
     private String bentYn;
 
+    /** 교차 구간 반원(원호 도형) 여부. 보내지 않으면 N */
+    @Size(max = 1)
+    private String arcYn;
+
 }

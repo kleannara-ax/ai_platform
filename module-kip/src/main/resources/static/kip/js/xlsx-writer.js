@@ -190,7 +190,7 @@
       return b;
     }
     // 서식 s 를 바탕으로 일부만 바꾼 새 서식 번호.
-    //   o.border 테두리(왼1 위2 오른4 아래8) · o.fill 'none' 또는 '#RRGGBB' · o.h 가로 정렬 · o.v 세로 정렬 · o.wrap 줄바꿈 · o.shrink 셀에 맞춤 · o.size 글자 크기(pt) · o.strike 취소선
+    //   o.border 테두리(왼1 위2 오른4 아래8) · o.fill 'none' 또는 '#RRGGBB' · o.h 가로 정렬 · o.v 세로 정렬 · o.wrap 줄바꿈 · o.shrink 셀에 맞춤 · o.size 글자 크기(pt) · o.strike 취소선 · o.color 글자색
     function variant(s, o) {
       if (!list.xfs[s]) s = 0;
       var ck = s + '|' + JSON.stringify(o);
@@ -221,6 +221,14 @@
           sf.insertBefore(doc.createElementNS(NS, 'strike'), before);
         } else { kid(sf, 'strike').removeAttribute('val'); }
         x.setAttribute('fontId', add('fonts', sf)); x.setAttribute('applyFont', '1');
+      }
+      if (o.color) {       // 글자색 'RRGGBB'
+        var cf = list.fonts[num(x, 'fontId')].cloneNode(true), oldC = kid(cf, 'color'), nc = doc.createElementNS(NS, 'color'), after = null;
+        if (oldC) cf.removeChild(oldC);
+        nc.setAttribute('rgb', 'FF' + o.color);
+        kids(cf).some(function (y) { if (['name', 'family', 'charset', 'scheme'].indexOf(y.localName) !== -1) { after = y; return true; } return false; });
+        cf.insertBefore(nc, after);
+        x.setAttribute('fontId', add('fonts', cf)); x.setAttribute('applyFont', '1');
       }
       if (o.h !== undefined || o.v !== undefined || o.wrap !== undefined || o.shrink !== undefined) {
         var al = kid(x, 'alignment');
@@ -278,15 +286,18 @@
       if (rows[n]) return rows[n];
       var el = doc.createElementNS(NS, 'row');
       el.setAttribute('r', String(n)); el.setAttribute('ht', String(rowPt)); el.setAttribute('customHeight', '1');
+      data.appendChild(el);       // 문서에 바로 붙인다(행 삽입 때 문서에서 다시 읽으므로, 안 붙이면 사라진다). 순서는 text() 에서 맞춘다
       return rows[n] = { el: el, cells: {}, fresh: true };
     }
     function cell(n, c) {
       var o = row(n);
-      if (!o.cells[c]) { var el = doc.createElementNS(NS, 'c'); el.setAttribute('r', colName(c) + n); o.cells[c] = el; }
+      if (!o.cells[c]) { var el = doc.createElementNS(NS, 'c'); el.setAttribute('r', colName(c) + n); o.cells[c] = el; o.el.appendChild(el); }
       return o.cells[c];
     }
+    var touched = [];      // 글자를 새로 적었거나 취소선을 그은 칸(내려받는 파일에서 파란색으로 적는다)
     function setText(n, c, str) {
       var el = cell(n, c);
+      if (str !== null && str !== undefined && String(str) !== '') touched.push(el);
       empty(el);
       str = String(str === null || str === undefined ? '' : str);
       if (!str) { el.removeAttribute('t'); return; }
@@ -307,6 +318,18 @@
       formulas: function () { return formulas; },
       setStyle: function (n, c, s) { cell(n, c).setAttribute('s', String(s)); },
       setText: setText,
+      mark: function (n, c) { touched.push(cell(n, c)); },
+      // 내려받는 파일의 글자색: 이번에 바뀐 칸은 파란색, 나머지는 모두 검정색(사용자 요구 2026-12-29). 시스템에 저장된 원본은 그대로다
+      recolor: function (st, blue, black) {
+        Object.keys(rows).forEach(function (n) {
+          var o = rows[n];
+          Object.keys(o.cells).forEach(function (c) {
+            var el = o.cells[c], s = parseInt(el.getAttribute('s'), 10) || 0, hit = touched.indexOf(el) !== -1;
+            if (!hit && !el.firstChild) return;      // 글자 없는 칸은 그대로 둔다
+            el.setAttribute('s', String(st.variant(s, { color: hit ? blue : black })));
+          });
+        });
+      },
       // 원본 좌표의 칸 글자(공유 문자열은 읽지 않는다 — 글자 비교는 배치 데이터로 한다)
       merge: function (r1, c1, r2, c2) {
         if (r1 === r2 && c1 === c2) return false;
@@ -439,7 +462,7 @@
   function numText(oldText, oldAmount, now) {
     // 원래 문구에서 수치만 바꾼다(소수 자리·천 단위 쉼표는 원래 표기를 따른다)
     var done = false;
-    var out = String(oldText).replace(/\d[\d,]*(?:\.\d+)?/g, function (m) {
+    var out = String(oldText).replace(/\d[\d,]*(?:\.\d*)?/g, function (m) {      // "594.톤/일"처럼 점만 찍힌 표기도 수치로 본다
       if (done || Math.abs(Number(m.replace(/,/g, '')) - oldAmount) > 1e-9) return m;
       done = true;
       var dec = (m.split('.')[1] || '').length, s = Number(now).toFixed(dec);
@@ -451,41 +474,115 @@
   }
 
   // 확정 설계에서 달라진 기존 문구: [{ cell, text }] (이 시트의 것만)
-  function textChanges(project, fileName, sheetName, sheet, L, notes) {
-    var d = project.changes.design, data = project.flowsheets, out = [], fmt = KIP.changes.fmt;
-    var G0 = KIP.redistribute.graph(data), gone = d.removedEquipment || {}, nb = d.noBalance || {};
+  // design: 확정 설계 대신 볼 설계(작성 중인 변경안을 미리 반영한 것). 주지 않으면 확정 설계
+  function textChanges(project, fileName, sheetName, sheet, L, notes, design) {
+    var d = design || project.changes.design, data = project.flowsheets, out = [], fmt = KIP.changes.fmt;
+    var G0 = KIP.redistribute.graph(data), gone = d.removedEquipment || {}, nb = d.noBalance || {}, amts = KIP.redistribute.designAmounts(d);
     function txAt(cell) { var p = splitRef(cell); return p ? L.tx.filter(function (t) { return t[0] === p.r && t[1] === p.c; })[0] : null; }
     function isOn(map, blk) { return [blk.id].concat(blk.ids || []).some(function (id) { return id && (map[id] || map[G0.canon[id]]); }); }
+    // 확정된 위치 이동: 이 시트가 원래 자리인 설비
+    var homes = {}, idx = KIP.equipEdit ? KIP.equipEdit.index(null) : {};
+    Object.keys(d.equipmentEdits || {}).forEach(function (id) { var x = idx[id]; if (x && x.moved && x.home && x.home.file === fileName && x.home.sheet === sheetName) homes[id] = x; });
+    function leaves(t) { return t.sheet === sheetName && data.files[t.fi] && data.files[t.fi].fileName === fileName && (t.at || []).some(function (id) { return homes[id]; }); }
+    Object.keys(homes).forEach(function (id) {
+      if (homes[id].sheet !== sheetName) notes.push(id + ': ' + sheetName + ' → ' + homes[id].sheet + ' 시트로 옮겼습니다. 다른 설비의 유입원·유출처 상자에 적힌 시트 이름(' + sheetName + ')은 고치지 않았으니 확인해 주세요.');
+    });
+    G0.others.forEach(function (o) {
+      var t = o.text, tx = leaves(t) && txAt(t.cell);
+      if (tx && norm(tx[2]) === norm(t.text)) out.push({ cell: t.cell, text: tx[2], strike: true });
+    });
     G0.pipes.forEach(function (p) {
       // 폐쇄한 설비에 닿는 배관: 수치는 그대로 두고 취소선을 긋는다(이 양식에서 취소선 = 삭제 표시)
       if ((p.from && gone[p.from]) || (p.to && gone[p.to])) {
         (p.texts || []).forEach(function (t) {
-          if (t.sheet !== sheetName || !data.files[t.fi] || data.files[t.fi].fileName !== fileName) return;
+          if (t.group || t.sheet !== sheetName || !data.files[t.fi] || data.files[t.fi].fileName !== fileName) return;      // 묶음 문구는 아래에서 줄어든 합계로 고친다
           var tx = txAt(t.cell);
-          if (tx && norm(tx[2]) === norm(t.text)) out.push({ cell: t.cell, text: tx[2], strike: true });
+          if (tx && norm(tx[2]) === norm(t.text)) {
+            // 폐쇄 전에 원본 정정으로 수치가 바뀐 배관은 그 정정된 수치로 적고 취소선을 긋는다
+            var was = tx[2];
+            // 합류 아래 문구(위 유출 + 중간 유입)는 중간 유입만 정정돼도 달라지므로 따로 셈한다
+            if (t.amount !== null && t.amount !== undefined && (t.join || (amts[p.key] !== undefined && amts[p.key] !== null))) {
+              var cv = (t.parts || t.join) ? KIP.redistribute.textAmount(t, p, amts) : amts[p.key];
+              var ct = Math.abs(cv - t.amount) > 1e-9 ? numText(tx[2], t.amount, cv) : null;
+              if (ct !== null && ct !== undefined) was = ct.trim();
+            }
+            out.push({ cell: t.cell, text: was, strike: true });
+          }
           else notes.push(sheetName + ' ' + t.cell + ' "' + t.text + '": 폐쇄한 설비의 배관인데 한 칸에 다른 글자가 함께 있어 취소선을 긋지 못했습니다.');
         });
         return;
       }
+      // 위치를 옮긴 설비의 원래 상자에 붙은 문구: 취소선을 긋고 수치는 새 자리에 적는다. 상대 설비 쪽 문구는 그대로 쓴다
+      (p.texts || []).forEach(function (t) {
+        if (!leaves(t) || (t.group && t.group.pipes[0] !== p)) return;
+        var tx = txAt(t.cell);
+        if (tx && norm(tx[2]) === norm(t.text)) out.push({ cell: t.cell, text: tx[2], strike: true });
+        else notes.push(sheetName + ' ' + t.cell + ' "' + t.text + '": 위치를 옮긴 설비의 배관인데 한 칸에 다른 글자가 함께 있어 취소선을 긋지 못했습니다.');
+      });
       var hasAmt = d.amounts[p.key] !== undefined, hasSb = d.standby[p.key] !== undefined;
       if (!hasAmt && !hasSb) return;
-      var standby = hasSb ? !!d.standby[p.key] : !!p.standby, now = hasAmt ? d.amounts[p.key] : p.orig;
+      var standby = hasSb ? !!d.standby[p.key] : !!p.standby, own = hasAmt ? amts[p.key] : p.orig;
       (p.texts || []).forEach(function (t) {
-        if (t.sheet !== sheetName || !data.files[t.fi] || data.files[t.fi].fileName !== fileName) return;
-        var text = null;
+        if (t.sheet !== sheetName || !data.files[t.fi] || data.files[t.fi].fileName !== fileName || leaves(t)) return;
+        if (t.group) return;                  // 묶음 문구는 아래에서 한 번만 고친다
+        if (t.join && !standby) return;       // 합류 아래 문구는 아래에서 따로 고친다(중간 유입만 바뀌어도 달라진다)
+        var text = null, now = own;
         if (standby) { if (!/필요\s?시/.test(t.text)) text = (p.material || '') + ' (필요시)'; }
         else if (now !== null && now !== undefined) {
+          if (t.parts) { if (t.parts.filter(function (x) { return d.amounts[x.key] !== undefined; })[0] !== p) return; now = KIP.redistribute.textAmount(t, p, amts); }     // 합계 문구는 한 번만 고친다
           if (t.amount === null || t.amount === undefined) text = (p.material || '') + ' ' + fmt(now) + '톤/일';
           else if (Math.abs(t.amount - now) > 1e-9) { text = numText(t.text, t.amount, now); if (text === null) notes.push(sheetName + ' ' + t.cell + ' "' + t.text + '": 수치 자리를 찾지 못해 고치지 못했습니다.'); }
         }
         if (text !== null) out.push({ cell: t.cell, text: text.trim() });
       });
     });
+    // 합류 아래에 적힌 문구 = 위 설비 유출 + 중간 유입
+    G0.merges.forEach(function (x) {
+      var p = x.main, now = {};
+      if (x.sheet !== sheetName || !data.files[x.fi] || data.files[x.fi].fileName !== fileName) return;
+      if (gone[p.from] || gone[p.to] || d.standby[p.key] || leaves(x.below)) return;
+      Object.keys(amts).forEach(function (k) { now[k] = amts[k]; });
+      x.below.join.xs.forEach(function (q) { if ((q.from && gone[q.from]) || d.removedPipes[q.key]) now[q.key] = 0; });
+      [x.below].concat(x.again).forEach(function (t) {
+        var v = KIP.redistribute.textAmount(t, p, now);
+        if (Math.abs(t.amount - v) <= 1e-9) return;
+        var text = numText(t.text, t.amount, v);
+        if (text === null) notes.push(sheetName + ' ' + t.cell + ' "' + t.text + '": 수치 자리를 찾지 못해 고치지 못했습니다.');
+        else out.push({ cell: t.cell, text: text.trim() });
+      });
+    });
+    // 합류 아래 문구를 다른 시트에 한 번 더 적은 것: 같은 수치로 고친다(합류가 아닌 문구는 위에서 그 배관의 문구로 고쳤다)
+    G0.repeats.forEach(function (x) {
+      var t = x.text, p = x.pipe, now = {};
+      if (!t.join) return;
+      if (t.sheet !== sheetName || !data.files[t.fi] || data.files[t.fi].fileName !== fileName || leaves(t)) return;
+      if (gone[p.from] || gone[p.to] || d.standby[p.key]) return;
+      Object.keys(amts).forEach(function (k) { now[k] = amts[k]; });
+      t.join.xs.forEach(function (q) { if ((q.from && gone[q.from]) || d.removedPipes[q.key]) now[q.key] = 0; });
+      var v = KIP.redistribute.textAmount(t, p, now);
+      if (Math.abs(t.amount - v) <= 1e-9) return;
+      var text = numText(t.text, t.amount, v);
+      if (text === null) notes.push(sheetName + ' ' + t.cell + ' "' + t.text + '": 수치 자리를 찾지 못해 고치지 못했습니다.');
+      else out.push({ cell: t.cell, text: text.trim() });
+    });
+    // 여러 설비로 가는(또는 여러 설비에서 오는) 양을 묶어 적은 문구: 설비별 배관이 달라진 만큼 고친다. 배관이 모두 없어졌으면 취소선을 긋는다
+    G0.groups.forEach(function (t) {
+      if (t.sheet !== sheetName || !data.files[t.fi] || data.files[t.fi].fileName !== fileName || leaves(t)) return;
+      var now = {}, closed = t.group.pipes.filter(function (q) { return (q.from && gone[q.from]) || (q.to && gone[q.to]); });
+      Object.keys(amts).forEach(function (k) { now[k] = amts[k]; });
+      t.group.pipes.forEach(function (q) { if (closed.indexOf(q) !== -1 || d.removedPipes[q.key]) now[q.key] = 0; });
+      var all = closed.length === t.group.pipes.length, tx = txAt(t.cell), v = KIP.redistribute.textAmount(t, null, now);
+      if (all && tx && norm(tx[2]) === norm(t.text)) { out.push({ cell: t.cell, text: tx[2], strike: true }); return; }
+      if (Math.abs(t.amount - v) <= 1e-9) return;
+      var text = numText(t.text, t.amount, v);
+      if (text === null) notes.push(sheetName + ' ' + t.cell + ' "' + t.text + '": 수치 자리를 찾지 못해 고치지 못했습니다.');
+      else out.push({ cell: t.cell, text: text.trim() });
+    });
     // 기존 설비 정보 수정: 설비 상자 안에서 원래 글자와 같은 칸을 찾아 바꾼다
     var FIELDS = [['name', 1, '설비명'], ['itemNo', 2, '인허가 번호'], ['capacity', 3, '용량'], ['count', 4, '수량']];
     Object.keys(d.equipmentEdits || {}).forEach(function (id) {
       var blk = (sheet.blocks || []).filter(function (b) { return b.id === id || (b.ids || []).indexOf(id) !== -1; })[0], ed = d.equipmentEdits[id];
-      if (!blk || !ed) return;
+      if (!blk || !ed || homes[id]) return;       // 위치를 옮긴 설비는 원래 상자를 고치지 않고 취소선만 긋는다(아래)
       var box = KIP.sheetEditor.blockBox(L, sheet.header || L.header, blk);
       FIELDS.forEach(function (f) {
         if (ed[f[0]] === undefined) return;
@@ -504,7 +601,7 @@
     // 폐쇄한 설비: 상자 안 글자에 취소선 · 물질수지 미계산 시설: 상자를 초록으로 채운다 (사용자 요구 2026-12-10)
     (sheet.blocks || []).forEach(function (blk) {
       if (blk.zone !== 'emit' && blk.zone !== 'prevent') return;
-      var closed = isOn(gone, blk), exempt = !closed && isOn(nb, blk);
+      var closed = isOn(gone, blk) || !!homes[blk.id], exempt = !closed && isOn(nb, blk);
       if (!closed && !exempt) return;
       var box = KIP.sheetEditor.blockBox(L, sheet.header || L.header, blk), r, c;
       if (closed) L.tx.forEach(function (t) {
@@ -513,33 +610,137 @@
         if (prev) prev.strike = true; else out.push({ cell: cell, text: t[2], strike: true });
       });
       else for (r = box.top; r <= box.bottom; r++) for (c = box.left; c <= box.main; c++) out.push({ cell: colName(c) + r, fill: EXEMPT_FILL });
+      // 폐쇄 표시: 상자 밖, 오른쪽 위 모서리 옆 칸이 비어 있으면 작은 글자로 "폐쇄"라고 적는다(사용자 요구 2026-12-29 · 상자 밖으로 2026-12-30)
+      if (closed && isOn(gone, blk)) {
+        var tc = box.outer + 1;
+        if (!L.tx.some(function (t) { return t[0] <= box.top && t[0] + (t[5] || 1) - 1 >= box.top && t[1] <= tc && t[1] + (t[4] || 1) - 1 >= tc; })) out.push({ cell: colName(tc) + box.top, text: '폐쇄', tag: true });
+        else notes.push(sheetName + ' ' + blk.id + ': 상자 오른쪽 옆 칸에 다른 글자가 있어 "폐쇄" 글자를 적지 못했습니다.');
+      }
     });
+    // 폐쇄한 설비의 앞뒤 표기에도 취소선(사용자 요구 2026-12-29):
+    //   ① 다른 설비 옆에서 폐쇄한 설비를 가리키는 유입원·유출처 상자   ② 폐쇄한 설비 옆의 유입원·유출처 상자
+    var hdr = sheet.header || L.header, refFormat = KIP.sheetEditor.refFormat;
+    function strikeCell(t) {
+      var cell = colName(t[1]) + t[0], prev = out.filter(function (x) { return x.cell === cell && !x.tag; })[0];
+      if (prev) prev.strike = true; else out.push({ cell: cell, text: t[2], strike: true });
+    }
+    var goneAny = Object.keys(gone).some(function (k) { return gone[k]; });
+    if (goneAny && hdr && refFormat) {
+      var refs = (L.refs || []).map(function (r) {
+        var f = refFormat(L, hdr, r[0]), c1 = f ? f.left : r[1], c2 = f ? f.right : r[1];
+        var tx = L.tx.filter(function (t) { return t[0] >= r[2] && t[0] <= r[3] && t[1] >= c1 && t[1] <= c2; }), id = '';
+        tx.some(function (t) { var mm = String(t[2] || '').match(/[A-Z]-[A-Z]{2}\d{5,6}/); if (mm) id = mm[0]; return !!mm; });
+        return { r1: r[2], r2: r[3], c: r[1], tx: tx, id: id, hit: false };
+      });
+      refs.forEach(function (r) { if (r.id && (gone[r.id] || gone[G0.canon[r.id]])) r.hit = true; });
+      (sheet.flows || []).forEach(function (fl) {
+        if (!fl.owner || !(gone[fl.owner] || gone[G0.canon[fl.owner]]) || (fl.dir !== 'in' && fl.dir !== 'out')) return;
+        var p = splitRef(fl.cell); if (!p) return;
+        var near = refs.filter(function (r) { return p.r >= r.r1 - 1 && p.r <= r.r2 + 1; }).sort(function (a, b) { return Math.abs(a.c - p.c) - Math.abs(b.c - p.c); })[0];
+        if (near) near.hit = true;
+      });
+      // ③ 폐쇄한 설비 상자와 같은 줄에 놓인, 그 설비와 배관으로 이어진 상대 설비의 상자(유량 없이 물질 이름만 적힌 연결)
+      var mates = {};
+      G0.pipes.forEach(function (p) {
+        if (p.from && p.to && (gone[p.from] || gone[p.to])) { (mates[p.from] = mates[p.from] || {})[p.to] = true; (mates[p.to] = mates[p.to] || {})[p.from] = true; }
+      });
+      (sheet.blocks || []).forEach(function (blk) {
+        if (!isOn(gone, blk)) return;
+        var bx = KIP.sheetEditor.blockBox(L, hdr, blk); if (!bx) return;
+        var mine = {};
+        [blk.id].concat(blk.ids || []).forEach(function (id) { if (!id) return; Object.keys(mates[id] || {}).concat(Object.keys(mates[G0.canon[id]] || {})).forEach(function (k) { mine[k] = true; }); });
+        refs.forEach(function (r) { if (r.id && (mine[r.id] || mine[G0.canon[r.id]]) && r.r1 <= bx.bottom && r.r2 >= bx.top) r.hit = true; });
+      });
+      refs.forEach(function (r) { if (r.hit) r.tx.forEach(strikeCell); });
+    }
     return out;
   }
 
+  // 화면의 공정도에 보여 줄, 확정 설계로 수치가 바뀐 문구: { 셀: 글자 }
+  function sheetTexts(fileName, sheet, L) {
+    var m = {};
+    textChanges(KIP.app.state.project, fileName, sheet.name, sheet, L, []).forEach(function (c) { if (c.text !== undefined && !c.strike) m[c.cell] = c.text; });
+    return m;
+  }
+  // 화면의 공정도에 보여 줄 것 전부: texts { 셀: 글자 } · strikes { 셀: true } · tags [{ cell, text }] · changed { 셀: { old } }
+  //   design 을 주면(작성 중인 변경안을 미리 반영한 설계) 확정 설계와 달라진 칸을 changed 에 담는다
+  function sheetView(fileName, sheet, L, design) {
+    var p = KIP.app.state.project;
+    function read(d) {
+      var o = { texts: {}, strikes: {}, tags: [] };
+      textChanges(p, fileName, sheet.name, sheet, L, [], d).forEach(function (c) {
+        if (c.tag) { o.tags.push(c); return; }
+        if (c.text !== undefined) o.texts[c.cell] = c.text;
+        if (c.strike) o.strikes[c.cell] = true;
+      });
+      return o;
+    }
+    var conf = read(null), now = design ? read(design) : conf;
+    now.changed = {};
+    // 이 변경안에서 취소선을 긋는 글자는 지금 확정된 수치 그대로 보여 준다
+    if (design) Object.keys(now.strikes).forEach(function (cell) { if (conf.texts[cell] !== undefined && !conf.strikes[cell]) now.texts[cell] = conf.texts[cell]; });
+    if (design) Object.keys(now.texts).concat(Object.keys(conf.texts)).forEach(function (cell) {
+      if (now.changed[cell]) return;
+      if (now.texts[cell] !== conf.texts[cell] || !!now.strikes[cell] !== !!conf.strikes[cell]) now.changed[cell] = { old: conf.texts[cell] };
+    });
+    return now;
+  }
+
+  // 새 연결 중 문구만 적는 것(labelCell = 시트!셀): [{ cell, r, c, text, add: true, ref: 바로 아래(없으면 위) 칸의 문구 = 서식을 따올 곳 }]
+  function labelChanges(project, sheetName, L) {
+    var d = project.changes.design, fmt = KIP.changes.fmt, out = [];
+    (d.pipes || []).forEach(function (p) {
+      var at = String(p.labelCell || ''), i = at.lastIndexOf('!');
+      if (i < 0 || at.slice(0, i) !== sheetName || (d.removedPipes && d.removedPipes[p.key])) return;
+      var q = splitRef(at.slice(i + 1)); if (!q) return;
+      var v = d.amounts && d.amounts[p.key] !== undefined ? d.amounts[p.key] : p.amount;
+      function tx(r) { return L.tx.filter(function (t) { return t[0] === r && t[1] === q.c; })[0] || null; }
+      if (tx(q.r)) return;       // 이미 글자가 있는 칸에는 적지 않는다
+      out.push({ cell: at.slice(i + 1), r: q.r, c: q.c, add: true, ref: tx(q.r + 1) || tx(q.r - 1), text: ((p.material || '') + ' ' + (v === null || v === undefined ? '(필요시)' : fmt(v) + '톤/일')).trim() });
+    });
+    return out;
+  }
+  function sheetLabels(fileName, sheet, L) { return labelChanges(KIP.app.state.project, sheet.name, L); }
+  // 공정도 메모: 이 시트의 칸에 적을 글자. req 를 주면 작성 중인 그 요청의 메모도 넣는다
+  function memoChanges(project, fileName, sheetName, req) {
+    return KIP.changes.memosOf(project, req || null).filter(function (m) { return m.file === fileName && m.sheet === sheetName; }).map(function (m) {
+      var q = splitRef(m.cell);
+      return q ? { cell: m.cell, r: q.r, c: q.c, text: m.text, memo: true, uid: m.uid, draft: m.draft, eq: m.eq } : null;
+    }).filter(Boolean);
+  }
+  function sheetMemos(fileName, sheetName, req) { return memoChanges(KIP.app.state.project, fileName, sheetName, req); }
+
   function patchSheet(S, st, D, scene, changes, notes, sheetName) {
     var L = scene.L, X = scene.X, Y = scene.Y, placed = scene.placed;
-    function shift(r) { var n = r; placed.forEach(function (P) { if (P.I <= r) n += P.D; }); return n; }
+    function shift(r) { var n = r; scene.bands.forEach(function (P) { if (P.I <= r) n += P.D; }); return n; }
 
     // 1) 기존 문구(원본 좌표)
     changes.forEach(function (c) {
       var p = splitRef(c.cell); if (!p) return;
+      if (c.add) {       // 새 문구: 서식을 따올 칸(ref)과 같은 서식·같은 병합 폭
+        var span = c.ref ? c.ref[4] : 1, k;
+        if (c.ref) for (k = 0; k < span; k++) S.setStyle(p.r, p.c + k, S.os(c.ref[0], p.c + k));
+        if (span > 1) S.merge(p.r, p.c, p.r, p.c + span - 1);
+      }
+      if (c.tag) {         // 폐쇄 표시: 상자 오른쪽 옆 칸에 작은 글자로 적는다(옆 칸으로 넘쳐 보이게 줄이지 않는다)
+        S.setStyle(p.r, p.c, st.variant(S.os(p.r, p.c), { size: 7, h: 'left' }));
+        S.setText(p.r, p.c, c.text);
+        return;
+      }
       if (c.text !== undefined) S.setText(p.r, p.c, c.text);
-      if (c.strike) S.setStyle(p.r, p.c, st.variant(S.os(p.r, p.c), { strike: true }));
+      if (c.strike) { S.setStyle(p.r, p.c, st.variant(S.os(p.r, p.c), { strike: true })); S.mark(p.r, p.c); }
       if (c.fill) S.setStyle(p.r, p.c, st.variant(S.os(p.r, p.c), { fill: c.fill }));
     });
-    if (!placed.length) return shift;
+    if (!placed.length && !scene.links.length) return shift;
 
     // 2) 행 삽입 (행 높이는 화면 배치와 같게: 이 시트의 기존 유입원·유출처 상자 행 높이)
     var rowPx = scene.rowH || 16;
     S.setRowPt(Math.round(rowPx * 0.75 * 100) / 100);
     S.shift(shift);
 
-    placed.forEach(function (P) {
-      var I = P.I, e = P.e, bx = P.slot.boxA, A = P.slot.A, top = P.boxTop, bot = P.boxBottom, n, c;
-
+    function fillBand(P) {
       // 삽입한 행의 바탕: 위아래로 이어지는 테두리·채우기는 이어 주고, 나머지는 빈 칸
-      var cols = {}, plan = [];
+      var I = P.I, n, cols = {}, plan = [];
       S.origCols(I - 1).concat(S.origCols(I)).forEach(function (x) { cols[x] = true; });
       Object.keys(cols).map(Number).forEach(function (x) {
         var hasA = S.has(I - 1, x), hasB = S.has(I, x), sA = S.os(I - 1, x), sB = S.os(I, x), mA = st.mask(sA), mB = st.mask(sB), fA = st.fillKey(sA), s;
@@ -549,6 +750,63 @@
         plan.push([x, s]);
       });
       for (n = P.bandTop; n < P.bandTop + P.D; n++) plan.forEach(function (x) { S.setStyle(n, x[0], x[1]); });
+    }
+    // 유입원·유출처 상자와 물질·유량 문구
+    function drawRef(cn, blank) {
+      var f = scene.refFmt[cn.side], isIn = cn.side === 'in', hasT = f.tRow !== undefined;
+      var topRows = (f.h === 2 ? 1 : Math.round(f.h / 2)) + cn.top2, total = f.h + cn.top2 + cn.bot2, r1 = cn.row, r2 = r1 + total - 1, mid = r1 + topRows;
+      var lc = f.left, rc = f.right;
+      if (hasT) {
+        var txc = L.tx.filter(function (t) { return t[0] === f.tRow && t[1] >= f.left && t[1] <= f.right; }).map(function (t) { return t[1]; }).sort(function (a, b) { return a - b; });
+        if (txc.length > 1) { lc = txc[0]; rc = txc[txc.length - 1]; }
+      }
+      for (var n2 = r1; n2 <= r2; n2++) for (var c2 = f.left; c2 <= f.right; c2++) {
+        var low = n2 >= mid, first = n2 === (low ? mid : r1), last = n2 === (low ? r2 : mid - 1), src, m2, o2;
+        if (hasT) { src = S.os(low ? f.tRow + f.h - 1 : f.tRow, c2); m2 = st.mask(src); if (!first) m2 &= ~2; if (!last) m2 &= ~8; o2 = { border: m2 }; }
+        else { src = blank; o2 = { border: (c2 === f.left ? 1 : 0) | (c2 === f.right ? 4 : 0) | (n2 === r1 ? 2 : 0) | (n2 === r2 ? 8 : 0), size: 7, h: 'center' }; }
+        var two = low ? cn.bot2 : cn.top2;
+        if (two) { o2.wrap = true; o2.v = 'center'; }
+        else if (low && c2 === rc) o2.shrink = true;       // 우하단(설비 목적)은 "셀에 맞춤"
+        S.setStyle(n2, c2, st.variant(src, o2));
+      }
+      var info = cn.info || {}, br = function (s) { return String(s || '').replace(/\s*~\s*/, ' ~\n'); };
+      if (info.wide) {       // 설비가 아닌 상대: 이름만 상자 한 칸에 적는다
+        for (var n3 = r1; n3 <= r2; n3++) for (var c3 = f.left; c3 <= f.right; c3++) S.setStyle(n3, c3, st.variant(blank, { border: (c3 === f.left ? 1 : 0) | (c3 === f.right ? 4 : 0) | (n3 === r1 ? 2 : 0) | (n3 === r2 ? 8 : 0), size: 7, h: 'center', v: 'center' }));
+        S.merge(r1, f.left, r2, f.right); S.setText(r1, f.left, info.wide);
+      }
+      else if (lc === rc) { S.setText(r1, lc, [info.id, info.itemNo].filter(Boolean).join(' ')); S.setText(mid, lc, [info.sheet, info.purpose].filter(Boolean).join(' ')); }
+      else {
+        S.setText(r1, lc, cn.top2 ? br(info.id) : info.id || ''); S.setText(r1, rc, cn.top2 ? br(info.itemNo) : info.itemNo || '');
+        S.setText(mid, lc, cn.bot2 ? br(info.sheet) : info.sheet || ''); S.setText(mid, rc, cn.bot2 ? br(info.purpose) : info.purpose || '');
+      }
+      if (cn.top2) { S.merge(r1, lc, mid - 1, lc); if (rc !== lc) S.merge(r1, rc, mid - 1, rc); }
+      if (cn.bot2) { S.merge(mid, lc, r2, lc); if (rc !== lc) S.merge(mid, rc, r2, rc); }
+
+      if (!cn.label) return;
+      // 문구 자리: 유입은 상자 바로 아래, 유출은 화살표 위(유출처 상자 앞) — 같은 시트의 기존 상자에서 자리와 서식을 따온다
+      var lr, c1, cEnd, tr, k;
+      if (isIn) {
+        lr = r2 + 1; c1 = f.left; cEnd = f.right; tr = hasT ? f.tRow + f.h : null;
+        if (hasT) { var mg = S.origMergeAt(tr, f.left); if (mg && mg.r1 === mg.r2) { c1 = mg.c1; cEnd = mg.c2; } }
+      } else {
+        lr = r1 + Math.ceil(total / 2) - 1; c1 = Math.max(0, f.left - 4); cEnd = Math.max(c1, f.left - 2); tr = hasT ? f.tRow + Math.ceil(f.h / 2) - 1 : null;
+        if (hasT) {
+          var cand = S.origMerges().filter(function (q) { return q.r1 === tr && q.r2 === tr && q.c2 < f.left && q.c2 >= f.left - 3; })[0];
+          if (cand) { c1 = cand.c1; cEnd = cand.c2; }
+        }
+      }
+      var hasStyle = hasT && L.tx.some(function (t) { return t[0] === tr && t[1] >= c1 && t[1] <= cEnd; }) || (hasT && !!S.origMergeAt(tr, c1));
+      for (k = c1; k <= cEnd; k++) S.setStyle(lr, k, hasStyle ? S.os(tr, k) : st.variant(blank, { h: 'right' }));
+      S.merge(lr, c1, lr, cEnd);
+      S.setText(lr, hasStyle || c1 === cEnd ? c1 : c1, cn.label);
+    }
+    scene.bands.forEach(function (P) { if (P.link) fillBand(P); });
+    scene.links.forEach(function (cn) { drawRef(cn, st.variant(S.os(cn.bx.top, cn.bx.left), { border: 0, fill: 'none', h: '' })); });
+
+    placed.forEach(function (P) {
+      var I = P.I, e = P.e, bx = P.slot.boxA, A = P.slot.A, top = P.boxTop, bot = P.boxBottom, n, c;
+
+      fillBand(P);
       var blank = st.variant(S.os(bx.top, bx.left), { border: 0, fill: 'none', h: '' });
 
       // 3-1) 신규 설비 상자: 위 설비(A) 상자의 칸 서식을 복사하고 테두리만 자리에 맞춘다
@@ -571,14 +829,14 @@
       L.tx.forEach(function (t) { if (t[0] > bx.top && t[0] <= bx.bottom && t[1] >= bx.left && t[1] <= bx.main && aRows.indexOf(t[0]) === -1) aRows.push(t[0]); });
       aRows.sort(function (p, q) { return p - q; });
       for (n = top; n <= bot; n++) for (c = bx.left; c <= bx.outer; c++) {
-        var j = n - top, m = 0, o = {}, side2 = bx.outer > bx.main;
+        var j = n - top, m = 0, o = {}, mainC = zs.length ? bx.main : bx.outer;      // 발생물질 칸이 없으면(비대상 설비) 상자 하나로 쓴다
         var bs = [c === bx.left ? thick : thin, n === top ? thick : thin, c === bx.outer ? thick : thin, n === bot ? thick : thin];
         if (strip && j === 0) {
           m = 2 | 8 | (c === bx.left ? 1 : 0) | (c === bx.outer ? 4 : 0);
           o = { border: m, bs: bs, fill: color };
           S.setStyle(n, c, st.variant(S.os(bx.top, c), o));
-        } else if (c <= bx.main) {
-          m = (c === bx.left ? 1 : 0) | (c === bx.main ? 4 : 0) | (n === top || (strip && j === 1) ? 2 : 0) | (n === bot ? 8 : 0);
+        } else if (c <= mainC) {
+          m = (c === bx.left ? 1 : 0) | (c === mainC ? 4 : 0) | (n === top || (strip && j === 1) ? 2 : 0) | (n === bot ? 8 : 0);
           o = { border: m, bs: bs, fill: color };
           if (j >= 1 && j <= 5) o.h = 'centerContinuous';
           S.setStyle(n, c, st.variant(S.os(j >= 1 && j <= 5 && aRows[j - 1] ? aRows[j - 1] : srcRow(j), c), o));
@@ -598,50 +856,7 @@
       if (bx.outer > bx.main) Object.keys(sideText).forEach(function (r) { S.merge(Number(r), bx.main + 1, Number(r), bx.outer); S.setText(Number(r), bx.main + 1, sideText[r]); });
 
       // 3-2) 유입원·유출처 상자와 물질·유량 문구
-      P.conns.forEach(function (cn) {
-        var f = scene.refFmt[cn.side], isIn = cn.side === 'in', hasT = f.tRow !== undefined;
-        var topRows = (f.h === 2 ? 1 : Math.round(f.h / 2)) + cn.top2, total = f.h + cn.top2 + cn.bot2, r1 = cn.row, r2 = r1 + total - 1, mid = r1 + topRows;
-        var lc = f.left, rc = f.right;
-        if (hasT) {
-          var txc = L.tx.filter(function (t) { return t[0] === f.tRow && t[1] >= f.left && t[1] <= f.right; }).map(function (t) { return t[1]; }).sort(function (a, b) { return a - b; });
-          if (txc.length > 1) { lc = txc[0]; rc = txc[txc.length - 1]; }
-        }
-        for (var n2 = r1; n2 <= r2; n2++) for (var c2 = f.left; c2 <= f.right; c2++) {
-          var low = n2 >= mid, first = n2 === (low ? mid : r1), last = n2 === (low ? r2 : mid - 1), src, m2, o2;
-          if (hasT) { src = S.os(low ? f.tRow + f.h - 1 : f.tRow, c2); m2 = st.mask(src); if (!first) m2 &= ~2; if (!last) m2 &= ~8; o2 = { border: m2 }; }
-          else { src = blank; o2 = { border: (c2 === f.left ? 1 : 0) | (c2 === f.right ? 4 : 0) | (n2 === r1 ? 2 : 0) | (n2 === r2 ? 8 : 0), size: 7, h: 'center' }; }
-          var two = low ? cn.bot2 : cn.top2;
-          if (two) { o2.wrap = true; o2.v = 'center'; }
-          else if (low && c2 === rc) o2.shrink = true;       // 우하단(설비 목적)은 "셀에 맞춤"
-          S.setStyle(n2, c2, st.variant(src, o2));
-        }
-        var info = cn.info || {}, br = function (s) { return String(s || '').replace(/\s*~\s*/, ' ~\n'); };
-        if (lc === rc) { S.setText(r1, lc, [info.id, info.itemNo].filter(Boolean).join(' ')); S.setText(mid, lc, [info.sheet, info.purpose].filter(Boolean).join(' ')); }
-        else {
-          S.setText(r1, lc, cn.top2 ? br(info.id) : info.id || ''); S.setText(r1, rc, cn.top2 ? br(info.itemNo) : info.itemNo || '');
-          S.setText(mid, lc, cn.bot2 ? br(info.sheet) : info.sheet || ''); S.setText(mid, rc, cn.bot2 ? br(info.purpose) : info.purpose || '');
-        }
-        if (cn.top2) { S.merge(r1, lc, mid - 1, lc); if (rc !== lc) S.merge(r1, rc, mid - 1, rc); }
-        if (cn.bot2) { S.merge(mid, lc, r2, lc); if (rc !== lc) S.merge(mid, rc, r2, rc); }
-
-        if (!cn.label) return;
-        // 문구 자리: 유입은 상자 바로 아래, 유출은 화살표 위(유출처 상자 앞) — 같은 시트의 기존 상자에서 자리와 서식을 따온다
-        var lr, c1, cEnd, tr, k;
-        if (isIn) {
-          lr = r2 + 1; c1 = f.left; cEnd = f.right; tr = hasT ? f.tRow + f.h : null;
-          if (hasT) { var mg = S.origMergeAt(tr, f.left); if (mg && mg.r1 === mg.r2) { c1 = mg.c1; cEnd = mg.c2; } }
-        } else {
-          lr = r1 + Math.ceil(total / 2) - 1; c1 = Math.max(0, f.left - 4); cEnd = Math.max(c1, f.left - 2); tr = hasT ? f.tRow + Math.ceil(f.h / 2) - 1 : null;
-          if (hasT) {
-            var cand = S.origMerges().filter(function (q) { return q.r1 === tr && q.r2 === tr && q.c2 < f.left && q.c2 >= f.left - 3; })[0];
-            if (cand) { c1 = cand.c1; cEnd = cand.c2; }
-          }
-        }
-        var hasStyle = hasT && L.tx.some(function (t) { return t[0] === tr && t[1] >= c1 && t[1] <= cEnd; }) || (hasT && !!S.origMergeAt(tr, c1));
-        for (k = c1; k <= cEnd; k++) S.setStyle(lr, k, hasStyle ? S.os(tr, k) : st.variant(blank, { h: 'right' }));
-        S.merge(lr, c1, lr, cEnd);
-        S.setText(lr, hasStyle || c1 === cEnd ? c1 : c1, cn.label);
-      });
+      P.conns.forEach(function (cn) { drawRef(cn, blank); });
 
       // 경유해 들어오는 배관의 문구: 신규 상자 바로 위, 화살표 오른쪽
       var viaX = P.viaX === undefined ? (P.px.left + P.px.main) / 2 : P.viaX;
@@ -686,9 +901,10 @@
   // 올린 파일이 시스템에 등록된 공정도와 같은 판인지: 연결선과 글자 자리를 비교한다(다르면 행·화살표가 어긋난다)
   function sameLayout(a, L) {
     if (!a) return false;
-    if (JSON.stringify(a.cn) !== JSON.stringify(L.cn)) return false;
-    if (a.tx.length !== L.tx.length) return false;
-    return a.tx.every(function (t, i) { return t[0] === L.tx[i][0] && t[1] === L.tx[i][1] && t[2] === L.tx[i][2]; });
+    var cn = L.all ? L.all.cn : L.cn, tx = L.all ? L.all.tx : L.tx;      // 화면용 배치는 인쇄영역 밖·숨긴 행을 뺀 것이라, 거르기 전 것과 견준다
+    if (JSON.stringify(a.cn) !== JSON.stringify(cn)) return false;
+    if (a.tx.length !== tx.length) return false;
+    return a.tx.every(function (t, i) { return t[0] === tx[i][0] && t[1] === tx[i][1] && t[2] === tx[i][2]; });
   }
 
   // buf: 원본 파일, fileName: 시스템에 등록된 파일 이름, sheetNames: 고칠 시트 이름들
@@ -725,12 +941,14 @@
               var scene = KIP.sheetEditor.exportScene(fileName, name);
               if (!scene) throw new Error('"' + name + '" 시트의 배치를 만들지 못했습니다.');
               var S = SheetDoc(s[0]), D = x[0] ? DrawDoc(x[0]) : null;
-              if (D && D.count !== L.cn.length) throw new Error('올린 파일의 "' + name + '" 시트 연결선 수가 시스템에 등록된 것과 다릅니다.');
-              var shift = patchSheet(S, st, D, scene, textChanges(project, fileName, name, sheet, L, notes), notes, name);
+              if (D && D.count !== (L.all ? L.all.cn : L.cn).length) throw new Error('올린 파일의 "' + name + '" 시트 연결선 수가 시스템에 등록된 것과 다릅니다.');
+              var shift = patchSheet(S, st, D, scene, textChanges(project, fileName, name, sheet, L, notes).concat(labelChanges(project, name, L)).concat(memoChanges(project, fileName, name, null)), notes, name);
+              S.recolor(st, '0000FF', '000000');
               changed[path] = S.text();
-              if (scene.placed.length) {
+              scene.linkMiss.forEach(function (t) { notes.push(name + ' ' + t + ': 새 배관의 상자를 놓을 자리를 찾지 못했습니다.'); });
+              if ((scene.placed.length || scene.links.length) && D && D.ok) changed[rel.drawing] = D.text();
+              if (scene.bands.length) {
                 moved.push(name);
-                if (D && D.ok) changed[rel.drawing] = D.text();
                 // 메모(있을 때): 붙어 있는 칸을 따라 내린다
                 if (x[1]) changed[rel.comments] = x[1].replace(/(<comment\b[^>]*\bref=")([A-Z]+)(\d+)(")/g, function (m, a, c, r, z) { return a + c + shift(Number(r)) + z; });
                 if (x[2]) changed[rel.vml] = x[2].replace(/(<x:Row>)(\d+)(<\/x:Row>)/g, function (m, a, r, z) { return a + (shift(Number(r) + 1) - 1) + z; })
@@ -779,6 +997,31 @@
     }).then(function (blob) { return { blob: blob, sheets: done, notes: notes }; });
   }
 
+  // 표만 든 새 엑셀을 만든다. sheets: [{ name, rows: [[값, …], …](첫 줄 = 열 이름), width(열 너비, 없으면 18) }]  반환: Promise<Blob>
+  function tables(sheets) {
+    var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/', REL = NS + 'officeDocument/2006/relationships', PKG = NS + 'package/2006/', MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+    // 엑셀이 읽지 못하는 제어문자는 뺀다
+    function t(v) { return KIP.util.esc(String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')); }
+    function cell(v, c, r) {
+      if (v === null || v === undefined || v === '') return '';
+      var ref = '<c r="' + KIP.xlsx.columnName(c) + (r + 1) + '"';
+      return typeof v === 'number' && isFinite(v) ? ref + '><v>' + v + '</v></c>' : ref + ' t="inlineStr"><is><t xml:space="preserve">' + t(v) + '</t></is></c>';
+    }
+    var files = {
+      '[Content_Types].xml': X + '<Types xmlns="' + PKG + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + MIME + 'sheet.main+xml"/>' +
+        sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + MIME + 'worksheet+xml"/>'; }).join('') + '</Types>',
+      '_rels/.rels': X + '<Relationships xmlns="' + PKG + 'relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+      'xl/workbook.xml': X + '<workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + t(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': X + '<Relationships xmlns="' + PKG + 'relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + REL + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '</Relationships>'
+    };
+    sheets.forEach(function (s, i) {
+      var n = s.rows[0].length;
+      files['xl/worksheets/sheet' + (i + 1) + '.xml'] = X + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="' + n + '" width="' + (s.width || 18) + '" customWidth="1"/></cols><sheetData>' +
+        s.rows.map(function (row, r) { return '<row r="' + (r + 1) + '">' + row.map(function (v, c) { return cell(v, c, r); }).join('') + '</row>'; }).join('') + '</sheetData></worksheet>';
+    });
+    return create(files);
+  }
+
   // 이 변경 요청으로 고친 시트: [{ file, sheets: [시트 이름] }]
   //   지금은 "변경한 시트"만 — 신규 설비를 놓은 시트, 없으면(기존 설비·배관만 고친 요청) 고친 문구가 있는 시트.
   //   나중에 "영향 받는 모든 시트"로 넓힐 때는 여기에 시트를 더 넣는다(all = true 는 그 준비).
@@ -790,12 +1033,29 @@
       var keys = {};
       ((req.summary && req.summary.rows) || []).forEach(function (r) { keys[r.key] = true; });
       if (data) KIP.redistribute.graph(data).pipes.forEach(function (p) {
-        if (!keys[p.key]) return;
-        (p.texts || []).forEach(function (t) { if (data.files[t.fi]) add(data.files[t.fi].fileName, t.sheet); });
+        (p.texts || []).forEach(function (t) { if ((keys[p.key] || (t.group && keys[t.group.key])) && data.files[t.fi]) add(data.files[t.fi].fileName, t.sheet); });
       });
       var idx = KIP.equipEdit ? KIP.equipEdit.index(null) : {};
       Object.keys(req.editEquipment || {}).forEach(function (id) { if (idx[id] && !idx[id].isNew) add(idx[id].file, idx[id].sheet); });
     }
+    // 공정도 메모를 적은 시트
+    (req.memos || []).forEach(function (m) { add(m.file, m.sheet); });
+    // 기존 설비끼리 새로 이은 배관: 양 끝 설비가 있는 시트
+    (d.pipes || []).forEach(function (p) { if (p.request === req.uid) KIP.sheetEditor.linkSheets(p).forEach(function (x) { add(x.file, x.sheet); }); });
+    // 문구만 적는 새 연결: 문구를 적는 시트
+    (d.pipes || []).forEach(function (p) {
+      var at = String(p.labelCell || ''), i = at.lastIndexOf('!');
+      if (p.request !== req.uid || i < 0 || !data) return;
+      data.files.forEach(function (f) { if (f.sheets.some(function (s) { return s.name === at.slice(0, i); })) add(f.fileName, at.slice(0, i)); });
+    });
+    // 위치를 옮긴 설비: 원래 시트와 새 시트
+    var idx2 = KIP.equipEdit ? KIP.equipEdit.index(null) : {};
+    Object.keys(req.editEquipment || {}).forEach(function (id) {
+      var mv = req.editEquipment[id].move, x = idx2[id];
+      if (!mv || !x) return;
+      if (x.home) add(x.home.file, x.home.sheet);
+      add(x.file, x.sheet);
+    });
     var G0 = data ? KIP.redistribute.graph(data) : null, marked = {};
     (req.removeEquipment || []).forEach(function (id) { marked[id] = true; });
     Object.keys(req.noBalance || {}).forEach(function (id) { marked[id] = true; });
@@ -827,5 +1087,5 @@
     }).catch(function (err) { window.alert('엑셀 파일을 만들지 못했습니다.\n\n' + (err && err.message ? err.message : err)); });
   }
 
-  KIP.xlsxWrite = { create: create, build: build, targetsFor: targetsFor, pickAndExport: pickAndExport, download: download };
+  KIP.xlsxWrite = { sheetTexts: sheetTexts, sheetView: sheetView, sheetMemos: sheetMemos, sheetLabels: sheetLabels, tables: tables, create: create, build: build, targetsFor: targetsFor, pickAndExport: pickAndExport, download: download };
 })(window.KIP = window.KIP || {});

@@ -58,6 +58,22 @@ public class KipRequestEquipmentSettingItem {
     @Size(max = 30)
     private String editAirCode;
 
+    /** 옮긴 자리 파일 */
+    @Size(max = 200)
+    private String moveFile;
+
+    /** 옮긴 자리 시트 */
+    @Size(max = 100)
+    private String moveSheet;
+
+    /** 옮긴 자리(이 설비 다음) */
+    @Size(max = 30)
+    private String moveAfter;
+
+    /** 옮긴 자리 구역 */
+    @Size(max = 10)
+    private String moveZone;
+
     /** 물질수지 미계산 시설로 지정 여부. 비우면 N */
     @Size(max = 1)
     private String noBalanceYn;

@@ -61,6 +61,22 @@ public class KipDesignEquipmentEdit extends KipBaseEntity {
     @Column(name = "EDIT_AIR_CODE", length = 30)
     private String editAirCode;
 
+    /** 옮긴 자리 파일 */
+    @Column(name = "MOVE_FILE", length = 200)
+    private String moveFile;
+
+    /** 옮긴 자리 시트 */
+    @Column(name = "MOVE_SHEET", length = 100)
+    private String moveSheet;
+
+    /** 옮긴 자리(이 설비 다음) */
+    @Column(name = "MOVE_AFTER", length = 30)
+    private String moveAfter;
+
+    /** 옮긴 자리 구역 */
+    @Column(name = "MOVE_ZONE", length = 10)
+    private String moveZone;
+
     /** 마지막으로 바꾼 변경 요청 ID */
     @Column(name = "REQUEST_ID")
     private Long requestId;
@@ -74,7 +90,7 @@ public class KipDesignEquipmentEdit extends KipBaseEntity {
     private String closedYn;
 
     @Builder
-    private KipDesignEquipmentEdit(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, Long requestId, String noBalanceYn, String closedYn, String createdBy) {
+    private KipDesignEquipmentEdit(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String moveFile, String moveSheet, String moveAfter, String moveZone, Long requestId, String noBalanceYn, String closedYn, String createdBy) {
         this.permitNo = permitNo;
         this.editName = editName;
         this.editItemNo = editItemNo;
@@ -84,6 +100,10 @@ public class KipDesignEquipmentEdit extends KipBaseEntity {
         this.editWasteCode = editWasteCode;
         this.editNoiseCode = editNoiseCode;
         this.editAirCode = editAirCode;
+        this.moveFile = moveFile;
+        this.moveSheet = moveSheet;
+        this.moveAfter = moveAfter;
+        this.moveZone = moveZone;
         this.requestId = requestId;
         this.noBalanceYn = noBalanceYn;
         this.closedYn = closedYn;
@@ -91,7 +111,7 @@ public class KipDesignEquipmentEdit extends KipBaseEntity {
     }
 
     /** 내용 수정 */
-    public void update(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, Long requestId, String noBalanceYn, String closedYn, String updatedBy) {
+    public void update(String permitNo, String editName, String editItemNo, String editCapacity, String editCount, String editWwCode, String editWasteCode, String editNoiseCode, String editAirCode, String moveFile, String moveSheet, String moveAfter, String moveZone, Long requestId, String noBalanceYn, String closedYn, String updatedBy) {
         this.permitNo = permitNo;
         this.editName = editName;
         this.editItemNo = editItemNo;
@@ -101,6 +121,10 @@ public class KipDesignEquipmentEdit extends KipBaseEntity {
         this.editWasteCode = editWasteCode;
         this.editNoiseCode = editNoiseCode;
         this.editAirCode = editAirCode;
+        this.moveFile = moveFile;
+        this.moveSheet = moveSheet;
+        this.moveAfter = moveAfter;
+        this.moveZone = moveZone;
         this.requestId = requestId;
         this.noBalanceYn = noBalanceYn;
         this.closedYn = closedYn;

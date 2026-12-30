@@ -43,12 +43,39 @@
       var tr = e.target.closest('tr[data-i]');
       if (tr) { view.selected = Number(tr.dataset.i); renderTable(); renderDetail(); }
     });
+    $('btnMasterExport').addEventListener('click', exportAll);
     $('btnMasterImport').addEventListener('click', function () { $('fileMaster').click(); });
     $('fileMaster').addEventListener('change', function (e) {
       var file = e.target.files[0];
       e.target.value = '';
       if (file) importFile(file);
     });
+  }
+
+  /* ---------- 전체 설비 엑셀 출력 (사용자 결정 2026-12-16: 검색·조건과 상관없이 전체 설비) ---------- */
+
+  // 공정도에 놓인 설비: 확정 설계 기준(신규·위치 이동 반영, 폐쇄한 설비 제외)
+  function sheetRows() {
+    var p = KIP.app.state.project, idx = KIP.equipEdit.index(null), sums = {};
+    function add(id, f, v) { if (id) { var s = sums[id] = sums[id] || { 'in': 0, out: 0 }; s[f] += v; } }
+    KIP.redistribute.base(p).pipes.forEach(function (x) { var v = x.amount || 0; add(x.from, 'out', v); if (x.to) add(x.to, 'in', v); });      // 여러 설비로 묶어 적은 유출은 받는 설비가 정해지지 않아 어느 설비의 유입에도 넣지 않는다
+    function n(v) { return Math.round(v * 1e6) / 1e6; }
+    var rows = [['설비번호', '설비명', '설비 목적', '환경부 인허가 번호', '용량', '수량', '공정', '시트', '구분', '유입 합계(톤/일)', '유출 합계(톤/일)']];
+    Object.keys(idx).sort().forEach(function (id) {
+      var e = idx[id], s = sums[id] || { 'in': 0, out: 0 };
+      rows.push([e.ids ? e.ids.join(', ') : id, e.name, e.permitName, e.itemNo, e.capacity, e.count, String(e.file || '').replace(/\.xlsx?$/i, '').replace(/\s*★.*$/, ''), e.sheet,
+        e.isNew ? '신규(확정)' : e.moved ? '기존 · 위치 이동' : '기존', n(s['in']), n(s.out)]);
+    });
+    return rows;
+  }
+  function exportAll() {
+    var m = master(), sheets = [], d = new Date();
+    if (m) sheets.push({ name: '설비 마스터', rows: [m.columns].concat(m.rows) });
+    if (KIP.app.state.project.flowsheets) sheets.push({ name: '공정도 설비', rows: sheetRows() });
+    if (!sheets.length) { alert('내보낼 설비가 없습니다.'); return; }
+    KIP.xlsxWrite.tables(sheets).then(function (blob) {
+      KIP.xlsxWrite.download(blob, '전체 설비 목록_' + d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '.xlsx');
+    }).catch(function (err) { alert('엑셀을 만들지 못했습니다.\n\n' + err.message); });
   }
 
   /* ---------- 엑셀 불러오기 ---------- */
