@@ -1087,5 +1087,97 @@
     }).catch(function (err) { window.alert('엑셀 파일을 만들지 못했습니다.\n\n' + (err && err.message ? err.message : err)); });
   }
 
-  KIP.xlsxWrite = { sheetTexts: sheetTexts, sheetView: sheetView, sheetMemos: sheetMemos, sheetLabels: sheetLabels, tables: tables, create: create, build: build, targetsFor: targetsFor, pickAndExport: pickAndExport, download: download };
+  /* ---------- 확정 전 변경안(시나리오·작업본)의 시트만 내려받기 (사용자 요구 2026-12-30) ----------
+   * 확정한 변경안은 파일 전체를 내려받지만, 임시저장한 시나리오나 작성 중인 변경안은 고친 시트만 든 파일을 내려받는다.
+   * 그 변경안을 "확정했다고 가정한" 임시 자료를 만들어 같은 계산(build)으로 시트를 고친 뒤 다른 시트를 뺀다.
+   * 임시 자료는 내려받는 동안만 쓰고 저장하지 않는다(state.exporting 인 동안 server.js 가 저장·동기화를 미룬다). */
+  function unx(s) { return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&'); }
+  function attr(tag, name) { var m = new RegExp('(?:^|\\s)' + name + '="([^"]*)"').exec(tag); return m ? unx(m[1]) : null; }
+  // blob: 만든 엑셀, keep: 남길 시트 이름들. 반환: Promise<{ blob, notes }>
+  function keepSheets(blob, keep) {
+    return blob.arrayBuffer().then(function (buf) {
+      var zip = readZip(buf);
+      return Promise.all([readText(zip, 'xl/workbook.xml'), readText(zip, 'xl/_rels/workbook.xml.rels'), readText(zip, '[Content_Types].xml')]).then(function (t) {
+        var wb = t[0], rels = t[1], ct = t[2], changed = {}, drop = {}, notes = [], gone = [], newIdx = {}, n = 0, kept = [];
+        var targets = {};
+        (rels.match(/<Relationship\b[^>]*\/>/g) || []).forEach(function (r) { targets[attr(r, 'Id')] = { tag: r, target: attr(r, 'Target') }; });
+        (wb.match(/<sheet\b[^>]*\/>/g) || []).forEach(function (tag, i) {
+          var name = attr(tag, 'name'), rid = attr(tag, 'r:id');
+          if (keep.indexOf(name) !== -1) { newIdx[i] = n++; kept.push(resolvePath('xl/workbook.xml', (targets[rid] || {}).target || '')); return; }
+          newIdx[i] = -1; gone.push(name);
+          wb = wb.replace(tag, '');
+          var rel = targets[rid];
+          if (!rel) return;
+          var path = resolvePath('xl/workbook.xml', rel.target || '');
+          rels = rels.replace(rel.tag, '');
+          drop[path] = true; drop[path.replace(/([^\/]+)$/, '_rels/$1.rels')] = true;
+          ct = ct.replace(new RegExp('<Override\\b[^>]*PartName="/' + path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*/>'), '');
+        });
+        if (!n) throw new Error('남길 시트를 파일에서 찾지 못했습니다.');
+        // 이름 정의(인쇄영역 등): 뺀 시트의 것은 지우고, 남는 시트의 번호는 새 순서로 바꾼다
+        wb = wb.replace(/<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g, function (all, a, body) {
+          var m = /localSheetId="(\d+)"/.exec(a), txt = unx(body);
+          if (gone.some(function (g) { return txt.indexOf("'" + g.replace(/'/g, "''") + "'!") !== -1 || txt.indexOf(g + '!') !== -1; })) return '';
+          if (!m) return all;
+          if (newIdx[m[1]] === undefined || newIdx[m[1]] < 0) return '';
+          return all.replace(m[0], 'localSheetId="' + newIdx[m[1]] + '"');
+        }).replace(/<definedNames>\s*<\/definedNames>/, '');
+        wb = wb.replace(/<workbookView\b[^>]*\/>/g, function (v) { return v.replace(/\s(activeTab|firstSheet)="\d+"/g, ''); });
+        // 계산 순서 목록은 옛 시트 번호를 가리키므로 뺀다(엑셀이 열 때 다시 만든다)
+        if (zip.byName['xl/calcChain.xml']) {
+          drop['xl/calcChain.xml'] = true;
+          ct = ct.replace(/<Override\b[^>]*PartName="\/xl\/calcChain\.xml"[^>]*\/>/, '');
+          rels = rels.replace(/<Relationship\b[^>]*\/calcChain"[^>]*\/>/, '');
+        }
+        changed['xl/workbook.xml'] = wb; changed['xl/_rels/workbook.xml.rels'] = rels; changed['[Content_Types].xml'] = ct;
+        return Promise.all(kept.map(function (p) { return readText(zip, p); })).then(function (xs) {
+          var hit = gone.filter(function (g) { return xs.some(function (x) { return x && new RegExp('<f[^>]*>[^<]*' + KIP.util.esc(g).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "'?!").test(x); }); });
+          if (hit.length) notes.push('이 시트의 수식이 뺀 시트(' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ' 등' : '') + ')를 참조합니다. 그 칸은 값이 맞지 않을 수 있으니 확인해 주세요.');
+          return writeZip(zip, changed, drop).then(function (out) { return { blob: out, notes: notes }; });
+        });
+      });
+    });
+  }
+  // req: 시나리오나 작성 중인 변경안. 고친 시트만 든 파일을 공정도 파일마다 하나씩 내려받는다
+  function exportDraft(req) {
+    var st = KIP.app.state, real = st.project, R = KIP.redistribute, cover = null;
+    if (st.exporting) return Promise.resolve();
+    function fail(err) { window.alert('엑셀 파일을 만들지 못했습니다.\n\n' + (err && err.message ? err.message : err)); }
+    var result, d;
+    try { result = R.compute(R.base(real), req); d = R.preview(real, req, result); } catch (e) { d = null; }
+    if (!d) { fail('이 변경안을 계산하지 못했습니다.'); return Promise.resolve(); }
+    var copy = KIP.changes.clone(req); copy.status = 'confirmed';
+    var shadow = Object.assign({}, real, { changes: Object.assign({}, real.changes, { design: d, requests: real.changes.requests.map(function (r) { return r === req ? copy : r; }) }) });
+    if (shadow.changes.requests.indexOf(copy) === -1) shadow.changes.requests.push(copy);
+    function restore() { if (st.project === shadow) st.project = real; st.exporting = false; if (cover) cover.remove(); }
+    cover = document.createElement('div');
+    cover.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(255,255,255,.6);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#333';
+    cover.textContent = '엑셀 파일을 만드는 중입니다…';
+    document.body.appendChild(cover);
+    st.exporting = true; st.project = shadow;
+    var list, notes = [], made = [], tag = (req.status === 'scenario' && req.scenarioNo ? '시나리오 ' + req.scenarioNo : '작성 중인 변경안');
+    try { list = targetsFor(copy); } catch (e) { restore(); fail(e); return Promise.resolve(); }
+    if (!list.length) { restore(); window.alert('이 변경안으로 고쳐지는 시트가 없습니다.'); return Promise.resolve(); }
+    var chain = Promise.resolve();
+    list.forEach(function (x) {
+      chain = chain.then(function () { return KIP.server.fetchOriginal(x.file); })
+        .then(function (buf) { return build(buf, x.file, x.sheets); })
+        .then(function (res) { notes = notes.concat(res.notes); return keepSheets(res.blob, x.sheets); })
+        .then(function (res) {
+          notes = notes.concat(res.notes);
+          var nm = x.sheets.length === 1 ? x.sheets[0] : x.file.replace(/\.xlsx$/i, '') + ' 시트 ' + x.sheets.length + '개';
+          made.push({ blob: res.blob, name: (nm + ' (' + tag + ').xlsx').replace(/[\\/:*?"<>|]/g, '_') });
+        });
+    });
+    return chain.then(function () {
+      restore();
+      made.forEach(function (m, i) { setTimeout(function () { download(m.blob, m.name); }, i * 400); });
+      var msg = [];
+      if (!result.valid) msg.push('검증 불일치가 남아 있는 상태의 값으로 만들었습니다.');
+      if (notes.length) msg.push('아래 항목은 반영하지 못했으니 엑셀에서 직접 확인해 주세요.\n\n' + notes.join('\n'));
+      if (msg.length) window.alert('파일을 만들었습니다. ' + msg.join('\n\n'));
+    }, function (err) { restore(); fail(err); });
+  }
+
+  KIP.xlsxWrite = { exportDraft: exportDraft, keepSheets: keepSheets, sheetTexts: sheetTexts, sheetView: sheetView, sheetMemos: sheetMemos, sheetLabels: sheetLabels, tables: tables, create: create, build: build, targetsFor: targetsFor, pickAndExport: pickAndExport, download: download };
 })(window.KIP = window.KIP || {});

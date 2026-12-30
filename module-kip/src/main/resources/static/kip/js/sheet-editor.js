@@ -577,15 +577,17 @@
       // A→B 세로 화살표가 신규 상자 자리를 지난다
       var k = P.cross.indexOf(i), x = s[0], yA = P.px.bandTop, top = s[1] < e[1] ? s : e, bot = s[1] < e[1] ? e : s;
       var headDown = (bot === e && (f & 2)) || (bot === s && (f & 1)), headUp = (top === e && (f & 2)) || (top === s && (f & 1));
-      if (P.via.length && k === 0) {
-        P.viaX = x; P.dn = { x: x, y: bot[1] };
-        lines += line([[x, yA], [x, P.px.top]], (headDown ? 2 : 0) | (headUp ? 1 : 0) | (f & 4), 'se-new');
-        lines += line([[x, P.px.bottom], [x, bot[1]]], (headDown ? 2 : 0) | (headUp ? 1 : 0) | (f & 4), 'se-new');
-      } else {
-        var xj = P.px.left - 10 - 7 * k, y1 = P.px.top - 8, y2 = P.px.bottom + 8;
-        placed.forEach(function (Q) { if (Q.slot === P.slot) y2 = Math.max(y2, Q.px.bottom + 8); });      // 같은 자리에 상자가 여러 개면 모두 비켜 간다
-        lines += line([[x, yA], [x, y1], [xj, y1], [xj, y2], [x, y2], [x, bot[1]]], (headDown ? 2 : 0) | (headUp ? 1 : 0) | (f & 4), 'se-kept');
-      }
+      // 두 설비 사이에 넣은 설비는 위아래를 잇는 선이 반드시 지나간다: 상자를 비켜 가지 않고 상자 위에서 끊었다가 아래에서 잇는다.
+      // 물질·유량 문구가 없어 배관으로 등록되지 않은 화살표도 마찬가지다(사용자 결정 2026-12-29 · 2026-12-30). 같은 자리에 상자가 여러 개면 차례로 지난다
+      // 선은 원래 시작한 자리(위 설비 아래)에서부터 긋는다: 신규 상자를 우측 유출 화살표 아래로 내려 넣으면 삽입 띠가 위 설비에서 떨어져 있다
+      var hf = (headDown ? 2 : 0) | (headUp ? 1 : 0) | (f & 4), yFrom = Math.min(top[1], yA);
+      if (k === 0) { P.viaX = x; P.dn = { x: x, y: bot[1] }; }
+      placed.filter(function (Q) { return Q.slot === P.slot && Q.px; }).sort(function (a, b) { return a.px.top - b.px.top; }).forEach(function (Q) {
+        lines += line([[x, yFrom], [x, Q.px.top]], hf, 'se-new');
+        yFrom = Q.px.bottom;
+        if (k === 0) Q.viaX = x;
+      });
+      lines += line([[x, yFrom], [x, bot[1]]], hf, 'se-new');
     });
 
     // 유입원·유출처 상자 하나
@@ -659,7 +661,7 @@
       }
       if (P.via.length && P.viaX === undefined) {      // 경유인데 원본에 A→B 화살표가 없으면 본체 가운데에 그린다
         var vx = (px.left + px.main) / 2;
-        lines += line([[vx, px.bandTop], [vx, px.top]], 2, 'se-new');
+        lines += line([[vx, Math.min(px.bandTop, Y[m(P.slot.boxA.bottom) + 1])], [vx, px.top]], 2, 'se-new');
         if (P.slot.boxB) { lines += line([[vx, px.bottom], [vx, Y[m(P.slot.boxB.top)]]], 2, 'se-new'); P.dn = { x: vx, y: Y[m(P.slot.boxB.top)] }; }
       }
       // 화살표가 나가고 들어오는 높이
@@ -1577,7 +1579,12 @@
       '<p class="note">비대상 설비는 폐수·폐기물 같은 발생물질 칸 없이 흰 상자 하나로 그리고, 입출량 차이를 검사하지 않습니다. 넣은 뒤에도 설비 정보에서 바꿀 수 있습니다.</p>' +
       '<p class="note">환경부 인허가 번호는 직접 정해 적습니다. 비워 두면 "????"로 표시되고 나중에 다시 적으려면 설비를 지우고 다시 놓습니다. 설비 용량은 숫자만 적으면 ㎥ 단위가 붙습니다.</p>' +
       (rows ? '<h4>기존 배관 처리 · 경유량</h4><p class="note">위아래 설비를 잇는 기존 배관입니다. 두 설비 사이에 넣는 설비는 이 배관의 유량이 반드시 지나가므로, 모두 신규 설비를 경유하게 됩니다. 배관마다 앞 설비에서 받는 양과 뒤 설비로 보내는 양을 적습니다. 기존 유량보다 적게 적으면 상·하단 설비의 입출량 차이는 다음 단계(유량 조정)에서 맞춥니다.</p><table class="check">' + rows + '</table>' + sums
-        : md.bId ? '<p class="note">위아래 설비를 잇는 기존 배관이 없습니다. 유입·유출 연결은 배치한 뒤에 지정합니다.</p>' : '') + topIn +
+        : md.bId ? '<h4>경유 배관</h4><p class="note">' + (md.hasLine ? '위아래 설비를 잇는 화살표는 있지만 물질·유량 문구가 없어 배관으로 등록돼 있지 않습니다. ' : '위아래 설비를 잇는 기존 배관이 없습니다. ') +
+          '두 설비 사이에 넣는 설비는 상단 설비에서 받아 하단 설비로 보냅니다. 물질명과 양을 적으면 상단 → 신규 → 하단 배관을 만듭니다. 나중에 정하려면 체크를 풉니다.</p>' +
+          '<label class="chk"><input type="checkbox" id="seMidOn"' + (md.hasLine ? ' checked' : '') + '> 상단 설비 <b>' + esc(md.aId) + '</b>에서 받아 하단 설비 <b>' + esc(md.bId) + '</b>로 보냄</label>' +
+          '<div class="se-grid"><label>물질명<input id="seMidMat" list="seTopMats" placeholder="예: 제지원질" value="' + esc(md.mats[0] || '') + '"><datalist id="seTopMats">' + md.mats.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></label><span></span>' +
+          '<label class="se-via">상단 설비에서 받는 양<span class="se-unit"><input id="seMidIn" inputmode="decimal" placeholder="예: 100"><b>톤/일</b></span><small class="se-max">상단 설비 총 유출 ' + fmt(md.aOut) + ' 톤/일</small></label>' +
+          '<label class="se-via">하단 설비로 보내는 양<span class="se-unit"><input id="seMidOut" inputmode="decimal" placeholder="예: 100"><b>톤/일</b></span><small class="se-max">하단 설비 총 유입 ' + fmt(md.bIn) + ' 톤/일</small></label></div>' : '') + topIn +
       '<div class="se-modal-foot"><button data-act="se-cancel">취소</button> <button class="primary" data-act="se-ok">배치</button></div></div></div>';
   }
 
@@ -1757,6 +1764,11 @@
           if (B && p.to === B.id) s.modal.bIn += Number(p.amount) || 0;
         });
         s.modal.aOut = Math.round(s.modal.aOut * 1e6) / 1e6; s.modal.bIn = Math.round(s.modal.bIn * 1e6) / 1e6;
+        // 위아래 설비를 잇는 세로 화살표가 그려져 있는가(문구가 없어 배관으로 등록되지 않은 것 포함)
+        var sl = d.slot;
+        s.modal.hasLine = !!B && cur.ctx.L.cn.some(function (c) {
+          return Math.abs(c[0] - c[4]) <= 1 && c[6] > c[2] && c[0] >= sl.boxA.left - 1 && c[0] <= sl.boxA.outer + 1 && c[2] >= sl.boxA.top && c[2] <= sl.I && c[6] >= sl.I;
+        });
         s.ghost = false;
       }
       KIP.app.commit();       // 취소했거나 자리가 아니면 원래 배치로 다시 그린다
@@ -1932,6 +1944,8 @@
       });
       var topOn = !md.bId && box.querySelector('#seTopOn') && box.querySelector('#seTopOn').checked, topMat = val('seTopMat'), topAmt = amt(val('seTopAmt'));
       if (topOn && (!topMat || topAmt === null)) bad = bad || '상단 설비에서 받아오는 물질명과 양(0 이상의 숫자)을 적어 주세요. 받지 않으면 체크를 풀어 주세요.';
+      var midOn = !!md.bId && !md.pipes.length && box.querySelector('#seMidOn') && box.querySelector('#seMidOn').checked, midMat = val('seMidMat'), midIn = amt(val('seMidIn')), midOut = amt(val('seMidOut'));
+      if (midOn && (!midMat || midIn === null || midOut === null)) bad = bad || '경유 배관의 물질명과 받는 양·보내는 양(0 이상의 숫자)을 적어 주세요. 나중에 정하려면 체크를 풀어 주세요.';
       if (bad) { alert(bad); return true; }
       if (over.length && !window.confirm('뒤 설비로 보내는 양이 기존 배관 유량보다 많습니다.\n\n' + over.join('\n') + '\n\n신규 설비에 다른 유입이 더해지는 경우에만 맞습니다. 이대로 배치할까요?')) return true;
       var eq = KIP.changes.createEquipment();
@@ -1948,6 +1962,12 @@
         p2.from = id; p2.to = x.to; p2.material = x.material; p2.amount = vias[i].b; p2.via = x.key;
         req.addPipes.push(p1, p2);
       });
+      if (midOn) {       // 문구 없는 화살표(또는 배관 없는 자리)를 경유하는 새 배관 두 개. 넘겨받을 기존 배관이 없어 via 'direct'
+        var m1 = KIP.changes.createPipe(), m2 = KIP.changes.createPipe();
+        m1.from = md.aId; m1.to = id; m1.material = midMat; m1.amount = midIn; m1.via = 'direct';
+        m2.from = id; m2.to = md.bId; m2.material = midMat; m2.amount = midOut; m2.via = 'direct';
+        req.addPipes.push(m1, m2);
+      }
       if (topOn) {       // 맨 아래 설비가 상단 설비에서 받아오는 새 배관: 상단 설비 아래에서 곧게 내려오는 화살표로 그린다(via 'direct' = 넘겨받은 기존 배관 없음)
         var pt = KIP.changes.createPipe();
         pt.from = md.aId; pt.to = id; pt.material = topMat; pt.amount = topAmt; pt.via = 'direct';

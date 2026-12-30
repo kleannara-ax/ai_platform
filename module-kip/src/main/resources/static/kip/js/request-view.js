@@ -62,7 +62,7 @@
   /* ---------- 그리기 ---------- */
 
   function html() {
-    var esc = KIP.util.esc, fmt = KIP.changes.fmt, list = changes().requests.filter(function (r) { return r.status !== 'scenario'; }), req = current();
+    var esc = KIP.util.esc, fmt = KIP.changes.fmt, list = changes().requests.filter(shown), req = current();
     var b = KIP.redistribute.base(project());
     // 시나리오 생성 탭(사용자 요구 2026-12-11): 같은 작업본을 설비 선택 중심으로 보여 준다 (scenario-view.js)
     if (ui.mode === 'scenario') {
@@ -84,7 +84,7 @@
           Object.keys(r.fixed).length ? '고정 ' + Object.keys(r.fixed).length : '', Object.keys(r.editEquipment || {}).length ? '설비 정보 수정 ' + Object.keys(r.editEquipment).length : '', (r.memos || []).length ? '메모 ' + r.memos.length : ''].filter(Boolean).join(' · ') || '(내용 없음)';
         return '<tr class="' + (r.uid === ui.open ? 'on' : '') + '"><td>' + esc(r.title || '(제목 없음)') + '</td>' +
           '<td>' + (r.status === 'confirmed' ? '<span class="pill ok">확정</span>' : '<span class="pill warn">작업 중</span>') + '</td>' +
-          '<td>' + esc(what) + '</td><td>' + esc((r.confirmedAt || r.updatedAt).slice(0, 16).replace('T', ' ')) + '</td>' +
+          '<td>' + esc(what) + '</td><td>' + esc(localTime(r.confirmedAt || r.updatedAt)) + '</td>' +
           '<td><button class="small" data-act="rq-open" data-uid="' + esc(r.uid) + '">' + (r.uid === ui.open ? '닫기' : '열기') + '</button>' +
           ' <button class="small danger" data-act="rq-del-row" data-uid="' + esc(r.uid) + '" title="' + (r.status === 'draft' ? '이 요청에 담긴 변경 내용(설비·배관·유량 지정)을 한 번에 지웁니다' : '확정된 요청을 지우고, 확정 설계에서 이 요청이 바꾼 부분을 되돌립니다') + '">삭제</button></td></tr>';
       }).join('') : '<tr><td colspan="5" class="empty">변경 요청이 없습니다. 왼쪽에서 시트를 고르면 시작됩니다.</td></tr>') + '</tbody></table>';
@@ -240,6 +240,7 @@
     } else out += '<p class="empty">위에서 추가할 설비나 배관을 입력하면 변경표가 여기에 나옵니다.</p>';
 
     out += '<div class="rq-row buttons"><button class="danger" data-act="rq-delete">요청 취소(삭제)</button><span class="spacer"></span>' +
+      '<button data-act="rq-xl-draft" title="이 변경안으로 고쳐지는 시트만 든 엑셀 파일을 내려받습니다. 확정 설계는 바뀌지 않습니다">엑셀 내려받기(고친 시트만)</button> ' +
       '<button data-act="rq-scn-save" title="지금까지의 설비·배관·유량·배치를 시나리오로 저장합니다. 이력관리에서 다시 불러올 수 있습니다">시나리오 임시저장</button> ' +
       '<button class="primary" data-act="rq-confirm"' + (result.valid && hasContent && !waitN ? '' : ' disabled') + '>확정</button>' +
       (result.valid && hasContent && !waitN ? '' : '<em>검증을 통과해야 확정할 수 있습니다. 불일치가 남아 있어도 시나리오 임시저장과 추가 수정은 할 수 있습니다.</em>') + '</div>';
@@ -270,7 +271,7 @@
   function confirmedHtml(req) {
 
     var esc = KIP.util.esc, fmt = KIP.changes.fmt, s = req.summary || { rows: [], checks: [] };
-    return '<section class="block request"><h3>' + esc(req.title || '(제목 없음)') + ' <span class="pill ok">확정</span> <small>' + esc(req.confirmedAt.slice(0, 16).replace('T', ' ')) + '</small></h3><div class="rq-body">' +
+    return '<section class="block request"><h3>' + esc(req.title || '(제목 없음)') + ' <span class="pill ok">확정</span> <small>' + esc(localTime(req.confirmedAt)) + '</small></h3><div class="rq-body">' +
       '<p class="note">확정된 변경 요청입니다. 아래 내용이 확정 설계에 반영돼 있습니다. 인허가 기준(엑셀 수치)은 그대로입니다.</p>' +
       (s.checks || []).map(function (t) { return '<p class="msg warn">확인: ' + esc(t) + '</p>'; }).join('') +
       exportHtml(req) +
@@ -361,6 +362,7 @@
     var btn = e.target.closest('[data-act]');
     if (!btn) return false;
     var act = btn.dataset.act, req = current(), box = document.getElementById('sheetMain');
+    if (act === 'rq-xl-draft') { if (req && req.status !== 'confirmed') KIP.xlsxWrite.exportDraft(req); return true; }
     if (act === 'rq-xl') {
       var xt = req && req.status === 'confirmed' ? KIP.xlsxWrite.targetsFor(req)[Number(btn.dataset.i)] : null;
       if (xt) KIP.xlsxWrite.pickAndExport(xt.file, xt.sheets);
@@ -469,7 +471,16 @@
     KIP.app.commit();
   }
 
-  function count() { return changes().requests.filter(function (r) { return r.status !== 'scenario'; }).length; }
+  // 설비 변경 목록에 보이는 요청: 시나리오와 "원본 정정"(정정 SQL 로 넣은 확정 요청)은 뺀다.
+  // 원본 정정은 사용자가 만든 변경이 아니라 원본 수치를 바로잡은 기록이라 목록·이력관리에는 보이지 않고, 확정 설계에는 그대로 반영된다(사용자 결정 2026-12-30)
+  // 요청의 내용만(번호·제목·상태·시각 같은 겉 정보는 뺀다) 글자로 만든 것. 두 요청의 내용이 같은지 견줄 때 쓴다
+  function bodyOf(r) {
+    var o = KIP.changes.clone(r);
+    ['uid', 'title', 'status', 'scenarioNo', 'sourceUid', 'createdAt', 'updatedAt', 'confirmedAt', 'summary', 'createdBy', 'updatedBy', 'version', 'autoAsked'].forEach(function (k) { delete o[k]; });
+    return JSON.stringify(o, function (k, v) { return v === undefined || v === '' ? null : v; });
+  }
+  function shown(r) { return r.status !== 'scenario' && !KIP.changes.isCorrection(r); }
+  function count() { return changes().requests.filter(shown).length; }
 
   /* ---------- 시나리오 임시저장 · 이력관리 (사용자 요구 2026-12-10) ----------
    * 임시저장 = 작업 중인 요청을 통째로 복사해 "시나리오 N"으로 남긴다(status 'scenario'). 남긴 시나리오는 고치지 않는다.
@@ -527,7 +538,7 @@
   function historyHtml() {
     var esc = KIP.util.esc, pipeByKey = {}, h = hist(), me = (KIP.server && KIP.server.me) || {}, cm = (KIP.server && KIP.server.comments) || {};
     KIP.redistribute.base(project()).pipes.forEach(function (x) { pipeByKey[x.key] = x; });
-    var all = changes().requests.filter(function (r) { return r.status === 'scenario' || r.status === 'confirmed'; })
+    var all = changes().requests.filter(function (r) { return (r.status === 'scenario' || r.status === 'confirmed') && !KIP.changes.isCorrection(r); })
       .sort(function (a, b) { return String(b.confirmedAt || b.updatedAt).localeCompare(String(a.confirmedAt || a.updatedAt)); });
     var users = {};
     all.forEach(function (r) { var a = authorOf(r); if (a) users[a] = true; });
@@ -553,6 +564,7 @@
           '<td>' + (r.status === 'confirmed' ? '<span class="pill ok">확정</span>' : '<span class="pill warn">임시저장</span>') + '</td>' +
           '<td class="hist-btns"><button class="small' + (open ? ' on' : '') + '" data-act="rq-cmt-toggle" data-uid="' + esc(r.uid) + '">댓글 ' + list.length + '</button> ' + (r.status === 'scenario'
             ? '<button class="small primary" data-act="rq-scn-load" data-uid="' + esc(r.uid) + '" title="이 시점의 내용으로 새 작업본을 만들어 이어서 고칩니다">불러오기</button> ' +
+              '<button class="small" data-act="rq-scn-xl" data-uid="' + esc(r.uid) + '" title="이 시나리오로 고쳐지는 시트만 든 엑셀 파일을 내려받습니다">엑셀</button> ' +
               '<button class="small danger" data-act="rq-scn-del" data-uid="' + esc(r.uid) + '">삭제</button>'
             : '<button class="small" data-act="rq-scn-view" data-uid="' + esc(r.uid) + '">보기</button>') + '</td></tr>' +
           (open ? '<tr class="rq-cmt"><td colspan="8">' +
@@ -593,6 +605,7 @@
       KIP.server.deleteComment(btn.dataset.id).catch(function (err) { alert('댓글을 삭제하지 못했습니다.\n\n' + err.message); });
       return 'stay';
     }
+    if (act === 'rq-scn-xl') { if (r.status === 'scenario') KIP.xlsxWrite.exportDraft(r); return 'stay'; }
     if (act === 'rq-scn-view') { ui.open = r.uid; ui.temp = null; ui.step = 'place'; ui.trail = []; return 'changes'; }
     if (act === 'rq-scn-del') {
       if (r.status !== 'scenario' || !window.confirm('시나리오 ' + r.scenarioNo + ' "' + (r.title || '(제목 없음)') + '"을(를) 삭제할까요?\n\n이 저장 기록만 지워집니다. 작업 중인 내용과 확정 설계는 바뀌지 않습니다.')) return 'stay';
@@ -602,9 +615,15 @@
     if (act === 'rq-scn-load') {
       if (r.status !== 'scenario') return '';
       var w = KIP.changes.clone(r), now = new Date().toISOString(), d = project().flowsheets, done = false;
-      w.uid = KIP.changes.uid(); w.status = 'draft'; w.scenarioNo = null; w.sourceUid = r.uid; w.createdAt = w.updatedAt = now;
-      w.title = (r.title || '변경') + ' (시나리오 ' + r.scenarioNo + '에서 이어서)';
-      changes().requests.push(w);
+      // 이 시나리오에서 불러와 아직 아무것도 바꾸지 않은 작업본이 있으면 새로 만들지 않고 그것을 다시 연다
+      // (불러오기를 누를 때마다 설비 변경 목록이 늘어나지 않게 — 사용자 요구 2026-12-30). 바꾼 작업본은 그대로 두고 새 작업본을 만든다
+      var same = changes().requests.filter(function (x) { return x.status === 'draft' && x.sourceUid === r.uid && bodyOf(x) === bodyOf(r); })[0];
+      if (same) w = same;
+      else {
+        w.uid = KIP.changes.uid(); w.status = 'draft'; w.scenarioNo = null; w.sourceUid = r.uid; w.createdAt = w.updatedAt = now;
+        w.title = (r.title || '변경') + ' (시나리오 ' + r.scenarioNo + '에서 이어서)';
+        changes().requests.push(w);
+      }
       ui.temp = null; ui.open = w.uid; ui.step = 'place'; ui.trail = []; ui.extra = {}; ui.depth = 0; ui.scn = null;
       // 이 시나리오가 손댄 첫 시트를 연다
       var place = (w.addEquipment.filter(function (x) { return x.place && x.place.sheet; })[0] || {}).place;

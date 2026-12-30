@@ -477,12 +477,15 @@
 | 메뉴 코드 | 메뉴명 | 상위 | URL | 정렬 |
 |---|---|---|---|---|
 | `KIP_MGMT` | 통합공정도 물질수지 관리 | (최상위, 맨 아래) | 없음(그룹) | 80 |
-| `KIP_SHEET` | 시트 내용 | `KIP_MGMT` | `/kip/index.html?tab=sheet` | 1 |
-| `KIP_CHECK` | 시트 간 대조 | `KIP_MGMT` | `/kip/index.html?tab=check` | 2 |
-| `KIP_CHANGES` | 변경 요청 | `KIP_MGMT` | `/kip/index.html?tab=changes` | 3 |
+| `KIP_SHEET` | 시트 카드 | `KIP_MGMT` | `/kip/index.html?tab=cards` | 1 |
+| `KIP_CHANGES` | 설비 변경 | `KIP_MGMT` | `/kip/index.html?tab=changes` | 2 |
+| `KIP_SCENARIO` | 시나리오 생성 | `KIP_MGMT` | `/kip/index.html?tab=scenario` | 3 |
+| `KIP_HISTORY` | 이력관리 | `KIP_MGMT` | `/kip/index.html?tab=history` | 4 |
 
-- 메뉴 구성은 2026-12-10 담당자 결정이다. `03_menu.sql` 이 `core_menu`, `core_role_menu` 에 넣는다(module-kims 의 `02_menu.sql` 과 같은 방식. 이미 있으면 넣지 않고, 지우는 문장은 없다).
-- 세 메뉴는 같은 화면(`/kip/index.html`)을 탭만 달리해 연다. 화면 안의 탭 단추로도 오갈 수 있다. "설비 마스터"는 화면 위쪽 단추로 연다.
+- 메뉴 구성은 2026-12-30 사용자 요구로 화면 안의 탭과 같게 바꿨다(그 전 2026-12-10 구성: 시트 내용 / 시트 간 대조 / 변경 요청). 예전 구성으로 등록된 곳은 `03_menu.sql` 을 다시 실행하면 이름·주소가 예전 값 그대로인 것만 새 구성으로 바뀌고, `KIP_CHECK`(시트 간 대조)는 지우지 않고 감춘다.
+- 플랫폼 화면 안에서는 옆 메뉴로 오가므로 화면 안의 탭 단추를 두지 않는다. `/kip/index.html` 만 따로 열었을 때는 탭 단추가 보인다.
+- 처음 메뉴 구성은 2026-12-10 담당자 결정이다. `03_menu.sql` 이 `core_menu`, `core_role_menu` 에 넣는다(module-kims 의 `02_menu.sql` 과 같은 방식. 이미 있으면 넣지 않고, 지우는 문장은 없다).
+- 네 메뉴는 같은 화면(`/kip/index.html`)을 탭만 달리해 연다. "설비 마스터"는 화면 위쪽 단추로 연다.
 - 메뉴 노출은 우선 `ROLE_ADMIN` 만 넣었다. 권한 정리가 끝나지 않았기 때문이다. 다른 역할은 "접근 권한" 화면에서 체크해 추가한다.
 - API Prefix: `/kip-api`
 

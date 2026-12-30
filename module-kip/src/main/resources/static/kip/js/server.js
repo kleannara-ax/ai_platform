@@ -732,7 +732,7 @@
 
   // commit() 때마다 불린다. 확정·삭제는 바로, 작성 중인 내용은 잠깐 뒤에 저장한다.
   function afterCommit() {
-    if (loading || !KIP.app.state.project) return;
+    if (loading || !KIP.app.state.project || KIP.app.state.exporting) return;      // 내려받기용 임시 자료(xlsx-writer.js exportDraft)는 저장하지 않는다
     var list = pending();
     if (!list.length) return;
     clearTimeout(saveTimer);
@@ -742,7 +742,7 @@
   }
 
   function flush() {
-    if (busy) { saveTimer = setTimeout(flush, 300); return; }
+    if (busy || KIP.app.state.exporting) { saveTimer = setTimeout(flush, 300); return; }
     var list = pending();
     if (!list.length) { if (!failed) info(''); return; }
     var job = list.filter(function (x) { return x.kind !== 'save'; })[0] || list[0];
@@ -794,6 +794,7 @@
   /* ---------- 자동 갱신 ---------- */
 
   function poll() {
+    if (KIP.app.state.exporting) return;
     if (loading || busy || pending().length) return;      // 내 변경을 저장하는 중에는 비교하지 않는다
     call('GET', '/sync').then(function (s) {
       if (loading || busy || pending().length) return;

@@ -11,7 +11,7 @@
   var $ = function (id) { return document.getElementById(id); };
   // tab: cards(시트 카드) · changes(설비 변경) · history(이력관리) · sheet(카드에서 들어가는 문구 상세)
   var view = { file: 0, sheet: 0, tab: 'cards', picked: false, onlyIssues: false, issueFilter: '' };   // picked: 시트 간 대조 탭에서 왼쪽 시트를 골랐는지
-  // 플랫폼 메뉴(시트 내용·시트 간 대조·변경 요청)에서 열면 주소의 tab 값에 맞는 탭으로 시작한다
+  // 플랫폼 메뉴(시트 카드·설비 변경·시나리오 생성·이력관리)에서 열면 주소의 tab 값에 맞는 탭으로 시작한다
   (function () {
     var t = new URLSearchParams(window.location.search || '').get('tab');
     // 예전 메뉴 주소(sheet · check)는 둘을 합친 시트 카드로 연다
@@ -197,13 +197,18 @@
     $('sheetsInfo').innerHTML = '파일 <b>' + s.files + '</b> · 시트 <b>' + s.sheets + '</b> · 설비 블록 <b>' + n(s.blocks) + '</b> · 유량 문구 <b>' + n(s.flows) + '</b>' +
       ' · 필요시(점선) 배관 <b>' + paths + '</b>곳, 그중 연결 설비 수지 다름 <b>' + differ + '</b>';
     var issues = s.amount + s.material + s.none;
-    document.querySelector('.sheets-body').classList.toggle('list-off', !!view.listOff);
+    // 공정·시트 목록은 설비 변경에서만 둔다(사용자 요구 2026-12-30). 다른 화면에서는 목록과 접기 단추가 없다
+    var hasList = view.tab === 'changes';
+    document.querySelector('.sheets-body').classList.toggle('list-off', !hasList || !!view.listOff);
     $('sheetsTabs').innerHTML =
-      '<button data-fold="list" class="fold-btn" title="왼쪽 공정·시트 목록을 ' + (view.listOff ? '폅니다' : '왼쪽 끝으로 접습니다') + '">' + (view.listOff ? '▸ 목록' : '◂ 목록') + '</button>' +
+      (!hasList ? '' : '<button data-fold="list" class="fold-btn" title="왼쪽 공정·시트 목록을 ' + (view.listOff ? '폅니다' : '왼쪽 끝으로 접습니다') + '">' + (view.listOff ? '▸ 목록' : '◂ 목록') + '</button>') +
+      // 플랫폼 화면 안(iframe)에서는 옆 메뉴(시트 카드·설비 변경·시나리오 생성·이력관리)로 오가므로 탭 단추를 두지 않는다(사용자 요구 2026-12-30).
+      // 이 화면만 따로 열었을 때는 옆 메뉴가 없으니 탭 단추를 그대로 둔다
+      (window.self !== window.top ? '' :
       '<button data-tab="cards" class="' + (view.tab === 'cards' || view.tab === 'sheet' || view.tab === 'diagram' ? 'on' : '') + '" title="공정(시트)별 물질수지 현황과 시트 간 유량 불일치">시트 카드 <small>확인 필요 ' + n(issues) + '</small></button>' +
       '<button data-tab="changes" class="' + (view.tab === 'changes' ? 'on' : '') + '" title="신규 설비·배관 추가, 기존 설비 정보 수정, 배관 유량 변경을 한 화면에서 합니다">설비 변경 <small>' + KIP.requestView.count() + '</small></button>' +
       '<button data-tab="scenario" class="' + (view.tab === 'scenario' ? 'on' : '') + '" title="설비를 골라 그 설비들 사이의 경로와 유량을 고치고 물질수지 변동을 확인합니다">시나리오 생성</button>' +
-      '<button data-tab="history" class="' + (view.tab === 'history' ? 'on' : '') + '" title="임시저장한 시나리오와 확정한 변경">이력관리</button>';
+      '<button data-tab="history" class="' + (view.tab === 'history' ? 'on' : '') + '" title="임시저장한 시나리오와 확정한 변경">이력관리</button>');
   }
 
   function renderList() {
