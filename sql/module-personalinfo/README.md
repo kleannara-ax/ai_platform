@@ -255,7 +255,7 @@
 | 15 | `15_role_pi.sql` | **권한 단순화** — 공통코드 `ROLE` 그룹에 `ROLE_PI` 추가(+`PI_MGMT` 메뉴 노출), 공통코드 그룹 `ROLE_PI_ADMIN` 추가(상세코드 CODE = 관리자 login_id 대문자), 기존 `ROLE_PI_ADMIN/USER/VIEWER` 역할 비활성화(삭제 없음). 두 번 실행해도 오류 없음 |
 | 16 | `16_service_list.sql` | **담당부서 → 서비스구분** — 공통코드 그룹 `PI_SERVICE_LIST`(PI_LOGI 물류/PI_HL HL/PI_PS PS/PI_HR HR/PI_AX AX 서비스)와 같은 이름의 코드 그룹 5개(상세코드 CODE = login_id 대문자) 추가, `DEPT_NAME` 컬럼 COMMENT 변경(타입·데이터 변경 없음). 두 번 실행해도 오류 없음 |
 | 17 | `17_consent_document_date.sql` | **재위탁 동의서 체결일** — 재위탁 동의서 업로드 시 체결일 입력(첨부 목록 연필 버튼으로 수정). `pi_contract_file.DOCUMENT_DATE` 컬럼 COMMENT 만 변경(타입·데이터 변경 없음). 두 번 실행해도 오류 없음 |
-| 18 | `18_personal_info_yn.sql` | **개인정보처리 위탁 여부** — `pi_contract.PERSONAL_INFO_YN` CHAR(1) DEFAULT 'Y' 추가(기존 계약 모두 Y). N 이면 위수탁 계약서·만료 점검 체크리스트·파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 면제 → 남은 항목이 없으면 '확인완료'. 만료 서류·만료 안내 메일 첨부는 확약서만. Y 인데 위수탁 계약서 파일이 없으면 확인 필요 '위수탁 계약서 미등록'. `ADD COLUMN IF NOT EXISTS` 라 두 번 실행해도 오류 없음 |
+| 18 | `18_personal_info_yn.sql` | **개인정보처리 위탁 여부** — `pi_contract.PERSONAL_INFO_YN` CHAR(1) DEFAULT 'Y' 추가(기존 계약 모두 Y). N 이면 위수탁 계약서·만료 파기 확인서·정기 점검 이력·재위탁 동의서·정기 파기확인 면제(만료 점검 체크리스트·확약서는 받음) → 남은 항목이 없으면 '확인완료'. 만료 서류·만료 안내 메일 첨부는 체크리스트·확약서 2종. Y 인데 위수탁 계약서 파일이 없으면 확인 필요 '위수탁 계약서 미등록'. `ADD COLUMN IF NOT EXISTS` 라 두 번 실행해도 오류 없음 |
 
 ```bash
 mysql -u platform_user --default-character-set=utf8mb4 platform_db < sql/module-personalinfo/01_schema.sql

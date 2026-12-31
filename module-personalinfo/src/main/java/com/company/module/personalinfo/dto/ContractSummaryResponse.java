@@ -66,7 +66,7 @@ public class ContractSummaryResponse {
     private Boolean expiryDocsNeeded;
     /** 받은 만료 서류 수 (0~expiryDocsTotal) */
     private Integer expiryDocsReceived;
-    /** 받아야 하는 만료 서류 수 (개인정보처리 Y 3종 / N 1종) */
+    /** 받아야 하는 만료 서류 수 (개인정보처리 Y 3종 / N 2종: 파기 확인서 제외) */
     private Integer expiryDocsTotal;
     /** 위수탁 계약서 미등록 (개인정보처리 Y 인데 계약서 파일 없음) */
     private Boolean contractDocMissing;

@@ -1014,7 +1014,7 @@ public class PiAlertMailService {
         sb.append("<p>아래 위탁 계약의 만료일이 다가왔습니다(또는 만료되었습니다).<br>")
           .append("계약 갱신 여부를 확인하고, 계약을 종료하는 경우 <b>만료일 전에</b> 협력사로부터 ")
           .append(pi ? "<b>계약만료시 점검 체크리스트, 정보보호 및 비밀유지 확약서, 개인정보 파기 확인서</b>를 받아 주세요.</p>"
-                     : "<b>정보보호 및 비밀유지 확약서</b>를 받아 주세요. (개인정보처리 위탁이 아닌 계약이라 점검 체크리스트·파기 확인서는 받지 않습니다)</p>");
+                     : "<b>계약만료시 점검 체크리스트, 정보보호 및 비밀유지 확약서</b>를 받아 주세요. (개인정보처리 위탁이 아닌 계약이라 개인정보 파기 확인서는 받지 않습니다)</p>");
         if (StringUtils.hasText(extraMessage)) {
             sb.append("<p style=\"padding:8px 12px;background:#f3f4f6;border-left:3px solid #4f46e5\">")
               .append(esc(extraMessage).replace("\n", "<br>")).append("</p>");
@@ -1054,8 +1054,8 @@ public class PiAlertMailService {
           .append("<th style=\"text-align:left;padding:6px 10px;border:1px solid #ddd;background:#f8fafc\">작성 안내</th>")
           .append("<th style=\"text-align:left;padding:6px 10px;border:1px solid #ddd;background:#f8fafc\">수취 현황</th></tr>");
         for (int i = 0; i < items.length; i++) {
-            if (!pi && i != 1) {
-                continue; // 개인정보처리 N: 확약서만 안내
+            if (!pi && i == 2) {
+                continue; // 개인정보처리 N: 파기 확인서 안내 제외
             }
             boolean ok = received != null && received.length > i && received[i];
             sb.append("<tr><td style=\"padding:6px 10px;border:1px solid #ddd\">").append(esc(items[i][0]))

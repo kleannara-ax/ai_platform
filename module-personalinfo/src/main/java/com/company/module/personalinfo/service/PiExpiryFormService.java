@@ -97,12 +97,12 @@ public class PiExpiryFormService {
         return build(FormType.of(type), contractService.findActive(contractId));
     }
 
-    /** 계약에 해당하는 만료 양식: 개인정보처리 N 이면 확약서만 (점검 체크리스트·파기 확인서 제외) */
+    /** 계약에 해당하는 만료 양식: 개인정보처리 N 이면 파기 확인서 제외 (점검 체크리스트·확약서) */
     public static List<FormType> formsFor(PiContract c) {
-        return c.handlesPersonalInfo() ? List.of(FormType.values()) : List.of(FormType.SECURITY_PLEDGE);
+        return c.handlesPersonalInfo() ? List.of(FormType.values()) : List.of(FormType.CHECKLIST, FormType.SECURITY_PLEDGE);
     }
 
-    /** 만료 알림 메일 첨부용 양식 (Y 3종 / N 확약서만, 계약 정보 채움). 일부 양식을 만들지 못해도 나머지는 돌려준다. */
+    /** 만료 알림 메일 첨부용 양식 (Y 3종 / N 파기 확인서 제외 2종, 계약 정보 채움). 일부 양식을 만들지 못해도 나머지는 돌려준다. */
     public List<PiFileStorage.DownloadFile> mailAttachments(PiContract c) {
         List<PiFileStorage.DownloadFile> list = new ArrayList<>();
         for (FormType t : formsFor(c)) {

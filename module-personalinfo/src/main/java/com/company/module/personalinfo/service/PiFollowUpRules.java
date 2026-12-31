@@ -126,9 +126,9 @@ public class PiFollowUpRules {
                 .map(PiPeriodicDestruction::labelOf).orElse(null);
         boolean needed = expiryDocsNeeded(c, today);
         List<String> missing = new ArrayList<>();
-        // 개인정보처리 N: 만료 서류는 확약서만 받는다 (점검 체크리스트·파기 확인서 면제)
-        int docsTotal = pi ? 3 : 1;
-        if (pi && !checklist) missing.add(DOC_CHECKLIST);
+        // 개인정보처리 N: 만료 시 파기 확인서만 면제 (점검 체크리스트·확약서는 받음)
+        int docsTotal = pi ? 3 : 2;
+        if (!checklist) missing.add(DOC_CHECKLIST);
         if (pledges.isEmpty()) missing.add(DOC_PLEDGE);
         if (pi && destructions.isEmpty()) missing.add(DOC_DESTRUCTION);
         // 개인정보처리 Y 인데 위수탁 계약서 파일이 없음
@@ -157,7 +157,7 @@ public class PiFollowUpRules {
         return FollowUpResponse.builder()
                 .personalInfoYn(pi ? "Y" : "N")
                 .contractDocMissing(contractDocMissing)
-                // 확인완료: 개인정보처리 N 이고 남은 확인 필요 항목(확약서 미수취·조치 지연)이 없음
+                // 확인완료: 개인정보처리 N 이고 남은 확인 필요 항목(만료 서류 미수취·조치 지연)이 없음
                 .confirmed(!pi && !expiryMissing && overdue.isEmpty())
                 .expiryDocsNeeded(needed)
                 .expiryDocsTotal(docsTotal)
