@@ -518,6 +518,7 @@ public class PiContractService {
                 .map(PiInspection::getContractId).collect(Collectors.toSet());
         long notInspected = all.stream()
                 .filter(c -> !"Y".equals(c.getTerminatedYn()))
+                .filter(PiContract::handlesPersonalInfo) // 개인정보처리 N 은 정기 점검 면제
                 .filter(c -> !inspectedThisYear.contains(c.getContractId()))
                 .count();
         List<ContractSummaryResponse> expiringSoon = all.stream()
@@ -561,6 +562,8 @@ public class PiContractService {
                 .yearTotalCount(inYear.size())
                 .yearActiveCount(activeInYear.size())
                 .yearActiveInspectedCount(activeInYear.stream().filter(c -> regularInspected.contains(c.getContractId())).count())
+                .yearActiveNotInspectedCount(activeInYear.stream().filter(PiContract::handlesPersonalInfo)
+                        .filter(c -> !regularInspected.contains(c.getContractId())).count())
                 .yearEndedCount(ended.size())
                 .yearEndedTermCheckCount(endedChecked)
                 .yearEndedTermMissingCount(ended.size() - endedChecked)

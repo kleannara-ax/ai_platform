@@ -220,7 +220,7 @@
           <div class="pi-sub"><button type="button" class="pi-sub-link ${on('ACTIVE', 'INSPECTED') ? 'active' : ''}" data-ys="ACTIVE" data-yc="INSPECTED"
               title="${d.baseYear}년 수탁사 정기 점검을 완료한 계약">수탁사 점검완료 <b>${d.yearActiveInspectedCount}</b>건</button>
             <span class="text-muted">/ ${d.yearActiveCount}</span>
-            ${d.yearActiveCount - d.yearActiveInspectedCount > 0 ? `<button type="button" class="pi-sub-link warn ${on('ACTIVE', 'NOT_INSPECTED') ? 'active' : ''}" data-ys="ACTIVE" data-yc="NOT_INSPECTED" title="${d.baseYear}년 수탁사 정기 점검 미완료">미점검 ${d.yearActiveCount - d.yearActiveInspectedCount}</button>` : ''}</div>
+            ${d.yearActiveNotInspectedCount > 0 ? `<button type="button" class="pi-sub-link warn ${on('ACTIVE', 'NOT_INSPECTED') ? 'active' : ''}" data-ys="ACTIVE" data-yc="NOT_INSPECTED" title="${d.baseYear}년 수탁사 정기 점검 미완료 (개인정보처리 N 계약은 점검 면제라 제외)">미점검 ${d.yearActiveNotInspectedCount}</button>` : ''}</div>
         </div>
         <div class="pi-stat ${on('', '') ? 'active' : ''}" data-ys="" data-yc="" role="button" tabindex="0" id="stat-year-total">
           <div class="label">전체 계약</div><div class="value" style="color:#111827">${d.yearTotalCount}</div>

@@ -74,7 +74,7 @@ public interface PiContractRepository extends JpaRepository<PiContract, Long> {
                and (:yearCheck = ''
                     or (:yearCheck = 'INSPECTED' and exists (select 1 from PiInspection i where i.contractId = c.contractId
                             and i.deletedYn = 'N' and i.inspectionType = :regularType and i.inspectionYear = :baseYear))
-                    or (:yearCheck = 'NOT_INSPECTED' and not exists (select 1 from PiInspection i where i.contractId = c.contractId
+                    or (:yearCheck = 'NOT_INSPECTED' and c.personalInfoYn <> 'N' and not exists (select 1 from PiInspection i where i.contractId = c.contractId
                             and i.deletedYn = 'N' and i.inspectionType = :regularType and i.inspectionYear = :baseYear))
                     or (:yearCheck = 'TERM_UPLOADED' and exists (select 1 from PiInspection i where i.contractId = c.contractId
                             and i.deletedYn = 'N' and i.inspectionType = :terminationType))

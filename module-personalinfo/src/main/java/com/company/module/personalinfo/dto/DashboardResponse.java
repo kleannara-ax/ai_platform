@@ -23,7 +23,7 @@ public class DashboardResponse {
     private long inspectedThisYearCount;
     /** 최근 점검 결과가 '조치 필요' 인 계약 수 */
     private long needActionCount;
-    /** 미종료 계약 중 올해 미점검 */
+    /** 미종료 계약 중 올해 미점검 (개인정보처리 N 제외) */
     private long notInspectedThisYearCount;
     private int year;
     /** 만료 임박 상위 목록 */
@@ -42,6 +42,8 @@ public class DashboardResponse {
     private long yearActiveCount;
     /** 기준 연도 계약중 중 수탁사 정기 점검 완료 */
     private long yearActiveInspectedCount;
+    /** 기준 연도 계약중 중 수탁사 정기 점검 미완료 (개인정보처리 N 계약은 점검 면제라 제외) */
+    private long yearActiveNotInspectedCount;
     /** 기준일에 계약기간이 끝난 계약 (종료 처리일 또는 원계약 종료일 기준) */
     private long yearEndedCount;
     /** 종료 중 계약종결 체크(계약변경·만료 점검) 업로드 */
