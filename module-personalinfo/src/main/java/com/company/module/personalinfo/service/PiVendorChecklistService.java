@@ -261,7 +261,8 @@ public class PiVendorChecklistService {
                 .lastInspectionResult(latest == null ? null : latest.getLastInspectionResult())
                 .lastInspectionResultLabel(resultLabel(latest == null ? null : latest.getLastInspectionResult()))
                 .notInspectedThisYearCount((int) list.stream()
-                        .filter(c -> !"Y".equals(c.getTerminatedYn()) && !inspectedThisYear.contains(c.getContractId()))
+                        .filter(c -> !"Y".equals(c.getTerminatedYn()) && c.handlesPersonalInfo() // 개인정보처리 N 은 점검 면제
+                                && !inspectedThisYear.contains(c.getContractId()))
                         .count())
                 .contracts(items)
                 .build();
