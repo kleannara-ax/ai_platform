@@ -119,6 +119,16 @@ public final class SteamUnitLogWorkbookWriter {
         fillFuelSection(sheet, fuelByDay);
     }
 
+    /** 옛 서식은 버너 LNG 비용(백만원)을 1억으로 나눈다 {@code P81*Q81/100000000} — 머리글대로 백만으로 나누게 고친다. */
+    public void burnerCostInMillionWon(Sheet sheet) {
+        for (Row row : sheet) {
+            for (Cell cell : row) {
+                replaceFormula(sheet, cell.getRowIndex(), cell.getColumnIndex(),
+                        "^([A-Z]+\\d+\\*[A-Z]+\\d+)/100000000$", "$1/1000000");
+            }
+        }
+    }
+
     private void fillUnitSection(Sheet sheet, Map<String, SteamUnitDailyUsageResponse> unitByKey,
                                  Map<Integer, SteamUnitDailyCommonResponse> commonByDay) {
         HeaderColumnIndex index = SteamUnitSectionLayout.unitHeaderIndex(sheet);

@@ -335,7 +335,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const toc = Number(raw.tocSteam || 0);   // 원조관 + 1.5K — 총 스팀량에만 들어간다
 
-    return { pm2Steam, pm3McSteam, disperser, ventilation, tm3Steam, tm4Steam, tm5Steam, paperSteam, tissueSteam, totalSteam: paperSteam + tissueSteam + toc };
+    // 하나라도 값(0 포함)이 있는 항목 — 모두 비어 있으면 화면도 비운다
+    const any = (...values) => values.some((value) => value !== null && value !== undefined && value !== "");
+    const has = {
+      pm2Steam: any(pm2.mainSteam, pm2.coaterSteam), pm3McSteam: any(pm3.mainSteam, pm3.coaterSteam),
+      disperser: any(raw.disperserTotal), ventilation: any(pm3.ventilationSteam),
+      tm3Steam: any(tm3.steam), tm4Steam: any(tm4.steam), tm5Steam: any(tm5.steam),
+    };
+    has.paperSteam = has.pm2Steam || has.pm3McSteam || has.disperser || has.ventilation;
+    has.tissueSteam = has.tm3Steam || has.tm4Steam || has.tm5Steam;
+    has.totalSteam = has.paperSteam || has.tissueSteam || any(raw.tocSteam);
+
+    return { has, pm2Steam, pm3McSteam, disperser, ventilation, tm3Steam, tm4Steam, tm5Steam, paperSteam, tissueSteam, totalSteam: paperSteam + tissueSteam + toc };
   }
 
   function buildInput(tableName, rowMode, rowKey, colIndex, value, forceReadonly = false) {
@@ -431,7 +442,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return input.readOnly ? normalizeEditableValue(input.value) : editableRawValue(input);
   }
 
-  /** 한 열의 월 합계와 평균. 평균은 값이 0 이거나 빈 날을 빼고 낸다. */
+  /** 한 열의 월 합계와 평균. 평균은 값이 있는 날로 나눈다 — 0 은 넣고 빈 날은 뺀다. */
   function monthColumnStats(tableName, colIndex) {
     const stats = { total: 0, hasNumeric: false, average: "" };
     let count = 0;
@@ -443,7 +454,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const value = Number(text);
       stats.total += value;
       stats.hasNumeric = true;
-      if (value !== 0) count += 1;
+      count += 1;
     }
     if (count) stats.average = stats.total / count;
     return stats;
@@ -478,18 +489,19 @@ document.addEventListener("DOMContentLoaded", () => {
     const month = monthKey();
     const stored = getCellValue(tableName, month, rowKey, colIndex);
     const m = steamMetric(month, rowKey);
+    const shown = (name) => (m.has[name] ? m[name] : "");
 
-    if (tableName === "usage_m_pm2" && colIndex === 0) return m.pm2Steam || "";
-    if (tableName === "usage_m_pm3a" && colIndex === 0) return m.pm3McSteam || "";
-    if (tableName === "usage_m_pm3b" && colIndex === 0) return m.disperser || "";
-    if (tableName === "usage_m_pm3b" && colIndex === 3) return m.ventilation || "";
-    if (tableName === "usage_m_tm" && colIndex === 0) return m.tm3Steam || "";
-    if (tableName === "usage_m_tm" && colIndex === 3) return m.tm4Steam || "";
-    if (tableName === "usage_m_tm" && colIndex === 6) return m.tm5Steam || "";
-    if (tableName === "usage_m_tm" && colIndex === 9) return m.tissueSteam || "";
-    if (tableName === "usage_m_paper" && colIndex === 0) return m.paperSteam || "";
-    if (tableName === "usage_m_tissue" && colIndex === 0) return m.tissueSteam || "";
-    if (tableName === "usage_m_other" && colIndex === 0) return m.totalSteam || "";
+    if (tableName === "usage_m_pm2" && colIndex === 0) return shown("pm2Steam");
+    if (tableName === "usage_m_pm3a" && colIndex === 0) return shown("pm3McSteam");
+    if (tableName === "usage_m_pm3b" && colIndex === 0) return shown("disperser");
+    if (tableName === "usage_m_pm3b" && colIndex === 3) return shown("ventilation");
+    if (tableName === "usage_m_tm" && colIndex === 0) return shown("tm3Steam");
+    if (tableName === "usage_m_tm" && colIndex === 3) return shown("tm4Steam");
+    if (tableName === "usage_m_tm" && colIndex === 6) return shown("tm5Steam");
+    if (tableName === "usage_m_tm" && colIndex === 9) return shown("tissueSteam");
+    if (tableName === "usage_m_paper" && colIndex === 0) return shown("paperSteam");
+    if (tableName === "usage_m_tissue" && colIndex === 0) return shown("tissueSteam");
+    if (tableName === "usage_m_other" && colIndex === 0) return shown("totalSteam");
     return stored;
   }
 
@@ -599,7 +611,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const tissue = tm3 + tm4 + tm5;
       const total = pm3 + tissue;
       const price = firstMonthValue("lng_m_burner", monthNo, 6);
-      const cost = total * parseNumber(price) / 100000000;
+      const cost = total * parseNumber(price) / 1000000; // 백만원
       const totalCost = cost + parseNumber(yearlyValues("lng_y_boiler", monthNo)[6]);
       return [pm3, tm3, tm4, tm5, tissue, total, price, cost, totalCost];
     }
@@ -1040,6 +1052,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const input = document.querySelector(`input[data-table-name="${tn}"][data-row-key="${rowKey}"][data-col-index="${col}"]`);
       return parseNumber(input ? inputNumberText(input) : getCellValue(tn, monthKey(), rowKey, col));
     };
+    const hasRun = (tn, col) => {
+      const input = document.querySelector(`input[data-table-name="${tn}"][data-row-key="${rowKey}"][data-col-index="${col}"]`);
+      return String(input ? inputNumberText(input) : getCellValue(tn, monthKey(), rowKey, col)).trim() !== "";
+    };
     const sumOfRates = (pairs) => pairs.reduce((sum, [steam, run]) => sum + (usageRate(steam, run) ?? 0), 0);
     const setMerged = (tn, col, value, digits) => {
       const input = getMergedInput(row, tn, col);
@@ -1057,7 +1073,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const tmRuns = [runOf("usage_m_tm", 1), runOf("usage_m_tm", 4), runOf("usage_m_tm", 7)];
     const tissueRun = tmRuns[0] + tmRuns[1] + tmRuns[2];
     const tissueUnit = sumOfRates([[m.tm3Steam, tmRuns[0]], [m.tm4Steam, tmRuns[1]], [m.tm5Steam, tmRuns[2]]]);
-    setMerged("usage_m_tissue", 1, tissueRun > 0 ? tissueRun : "", 2);
+    setMerged("usage_m_tissue", 1, [1, 4, 7].some((col) => hasRun("usage_m_tm", col)) ? tissueRun : "", 2);
     setMerged("usage_m_tissue", 2, tissueUnit > 0 ? tissueUnit : "", 2);
   }
 
@@ -1152,8 +1168,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const totalSteam = tm3 + tm4 + tm5;
       const totalRun = tm3Run + tm4Run + tm5Run;
       const totalUnit = (tm3Run > 0 ? tm3Unit : 0) + (tm4Run > 0 ? tm4Unit : 0) + (tm5Run > 0 ? tm5Unit : 0);
-      setCalc(row, 9, totalSteam > 0 ? totalSteam : "");
-      setCalc(row, 10, totalRun > 0 ? totalRun : "", 2);
+      setCalc(row, 9, filledSum(row, [0, 3, 6], totalSteam));
+      setCalc(row, 10, filledSum(row, [1, 4, 7], totalRun), 2);
       setCalc(row, 11, totalUnit > 0 ? totalUnit : "", 2);
       return;
     }
@@ -1193,15 +1209,23 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  /** 합계 칸에 넣을 값 — 월단위 표는 더하는 칸이 모두 비었으면 비운다(0 은 값이다). 연단위 표는 합이 0 이면 비운다. */
+  function filledSum(row, cols, total) {
+    if (row.querySelector("input")?.dataset.rowMode !== "daily") return total > 0 ? total : "";
+    return cols.some((col) => inputNumberText(getInput(row, col)) !== "") ? total : "";
+  }
+
   function recalcLngRow(row) {
     const tableName = row.querySelector("input")?.dataset.tableName;
     if (!tableName) return;
     if (tableName === "lng_m_boiler" || tableName === "lng_y_boiler") {
       // 사용합계 = 20톤-1 + 20톤-2 + 50톤 + 60톤 + 복합보일러(7) + 신설소각로(8)
-      const total = [0, 1, 2, 3, 7, 8].reduce((sum, col) => sum + parseNumber(getInput(row, col)?.value.trim() ?? ""), 0);
-      setCalc(row, 4, total > 0 ? total : "");
+      const usageCols = [0, 1, 2, 3, 7, 8];
+      const total = usageCols.reduce((sum, col) => sum + parseNumber(getInput(row, col)?.value.trim() ?? ""), 0);
+      const shownTotal = filledSum(row, usageCols, total);
+      setCalc(row, 4, shownTotal);
       const price = parseNumber(getInput(row, 5)?.value.trim() ?? "");
-      setCalc(row, 6, total > 0 || price > 0 ? total * price / 1000000 : "", 2);
+      setCalc(row, 6, shownTotal === "" ? "" : total * price / 1000000, 2);   // 사용량을 비운 날은 비용도 비운다
       return;
     }
     if (tableName === "lng_m_burner" || tableName === "lng_y_burner") {
@@ -1211,16 +1235,17 @@ document.addEventListener("DOMContentLoaded", () => {
       const tm5 = parseNumber(getInput(row, 3)?.value.trim() ?? "");
       const tissue = tm3 + tm4 + tm5;
       const total = pm3 + tissue;
-      setCalc(row, 4, tissue > 0 ? tissue : "");
-      setCalc(row, 5, total > 0 ? total : "");
+      setCalc(row, 4, filledSum(row, [1, 2, 3], tissue));
+      const shownTotal = filledSum(row, [0, 1, 2, 3], total);
+      setCalc(row, 5, shownTotal);
       const price = parseNumber(getInput(row, 6)?.value.trim() ?? "");
-      const cost = total * price / 100000000;
-      setCalc(row, 7, total > 0 || price > 0 ? cost : "", 2);
+      const cost = total * price / 1000000; // 백만원
+      setCalc(row, 7, shownTotal === "" ? "" : cost, 2);
       const rowKey = row.querySelector("input")?.dataset.rowKey;
       const rowMode = row.querySelector("input")?.dataset.rowMode;
       const boilerTable = tableName.startsWith("lng_y_") ? "lng_y_boiler" : "lng_m_boiler";
-      const boilerCost = parseNumber(document.querySelector(`input[data-table-name="${boilerTable}"][data-row-key="${rowKey}"][data-row-mode="${rowMode}"][data-col-index="6"]`)?.value.trim() ?? "");
-      setCalc(row, 8, boilerCost > 0 || cost > 0 ? boilerCost + cost : "", 2);
+      const boilerCostText = (document.querySelector(`input[data-table-name="${boilerTable}"][data-row-key="${rowKey}"][data-row-mode="${rowMode}"][data-col-index="6"]`)?.value.trim() ?? "");
+      setCalc(row, 8, boilerCostText !== "" || shownTotal !== "" ? parseNumber(boilerCostText) + cost : "", 2);
       return;
     }
     if (tableName === "lng_m_mix" || tableName === "lng_y_mix") {
@@ -1231,9 +1256,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const tm5 = parseNumber(getInput(row, 5)?.value.trim() ?? "");
       const pmTotal = pm2 + pm3;
       const tmTotal = tm3 + tm4 + tm5;
-      setCalc(row, 2, pmTotal > 0 ? pmTotal : "");
-      setCalc(row, 6, tmTotal > 0 ? tmTotal : "");
-      setCalc(row, 7, pmTotal > 0 || tmTotal > 0 ? pmTotal + tmTotal : "");
+      setCalc(row, 2, filledSum(row, [0, 1], pmTotal));
+      setCalc(row, 6, filledSum(row, [3, 4, 5], tmTotal));
+      setCalc(row, 7, filledSum(row, [0, 1, 3, 4, 5], pmTotal + tmTotal));
     }
   }
 

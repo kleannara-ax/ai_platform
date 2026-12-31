@@ -312,6 +312,13 @@ document.addEventListener("DOMContentLoaded", () => {
     return input.dataset.exact !== undefined ? parseNumber(input.dataset.exact) : inputNumber(input);
   }
 
+  // 0 을 적은 칸은 값이 있는 칸, 비운 칸은 값이 없는 칸이다
+  function hasValueIn(input) {
+    if (!input) return false;
+    return String(input.dataset.exact !== undefined ? input.dataset.exact : editableRawValue(input)).trim() !== "";
+  }
+
+  // 물량을 비운 날은 비용도 비운다 (물량이 0 이면 비용 0)
   function recalcSourceRow(row) {
     const tableName = row.querySelector("input")?.dataset.tableName;
     if (!tableName) return;
@@ -321,8 +328,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const fluidPrice = inputNumber(getInput(row, 1));
       const incineratorSteam = inputNumber(getInput(row, 3));
       const incineratorPrice = inputNumber(getInput(row, 4));
-      setCalc(row, 2, fluidSteam > 0 || fluidPrice > 0 ? (fluidSteam * fluidPrice) / 1000000 : "", 1);
-      setCalc(row, 5, incineratorSteam > 0 || incineratorPrice > 0 ? (incineratorSteam * incineratorPrice) / 1000000 : "", 1);
+      setCalc(row, 2, hasValueIn(getInput(row, 0)) ? (fluidSteam * fluidPrice) / 1000000 : "", 1);
+      setCalc(row, 5, hasValueIn(getInput(row, 3)) ? (incineratorSteam * incineratorPrice) / 1000000 : "", 1);
       return;
     }
 
@@ -330,9 +337,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const steam = inputNumber(getInput(row, 0));
       const price = inputNumber(getInput(row, 1));
       const deduction = inputNumber(getInput(row, 3));
-      const cost = steam > 0 || price > 0 ? (steam * price) / 1000000 : 0;
-      setCalc(row, 2, cost > 0 || deduction > 0 ? cost : "", 1);
-      setCalc(row, 4, cost > 0 || deduction > 0 ? cost - deduction : "", 1);
+      const cost = (steam * price) / 1000000;
+      const hasSteam = hasValueIn(getInput(row, 0));
+      setCalc(row, 2, hasSteam ? cost : "", 1);
+      setCalc(row, 4, hasSteam || deduction !== 0 ? cost - deduction : "", 1);
     }
   }
 
@@ -340,17 +348,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const summaryRow = document.querySelector(`input[data-table-name="flow_m_summary"][data-row-key="${rowKey}"]`)?.closest("tr");
     if (!summaryRow) return;
 
-    const fluidCost = exactNumber(document.querySelector(`input[data-table-name="flow_m_fluid_incinerator"][data-row-key="${rowKey}"][data-col-index="2"]`));
-    const incineratorCost = exactNumber(document.querySelector(`input[data-table-name="flow_m_fluid_incinerator"][data-row-key="${rowKey}"][data-col-index="5"]`));
-    const combinedPurchase = exactNumber(document.querySelector(`input[data-table-name="flow_m_combined"][data-row-key="${rowKey}"][data-col-index="4"]`));
-    const boilerPurchase = exactNumber(document.querySelector(`input[data-table-name="flow_m_boiler"][data-row-key="${rowKey}"][data-col-index="4"]`));
-
-    setCalc(summaryRow, 0, fluidCost > 0 ? fluidCost : "", 1);
-    setCalc(summaryRow, 1, incineratorCost > 0 ? incineratorCost : "", 1);
-    setCalc(summaryRow, 2, combinedPurchase > 0 ? combinedPurchase : "", 1);
-    setCalc(summaryRow, 3, boilerPurchase > 0 ? boilerPurchase : "", 1);
-    const total = fluidCost + incineratorCost + combinedPurchase + boilerPurchase;
-    setCalc(summaryRow, 4, total > 0 ? total : "", 1);
+    // 유동상 · 소각로 · 복합 · 외부 비용 — 그 날 값이 없는 항목은 비워 둔다
+    const costs = [["flow_m_fluid_incinerator", 2], ["flow_m_fluid_incinerator", 5], ["flow_m_combined", 4], ["flow_m_boiler", 4]].map(([tableName, col]) => {
+      const input = document.querySelector(`input[data-table-name="${tableName}"][data-row-key="${rowKey}"][data-col-index="${col}"]`);
+      return hasValueIn(input) ? exactNumber(input) : "";
+    });
+    costs.forEach((cost, col) => setCalc(summaryRow, col, cost, 1));
+    const filled = costs.filter((cost) => cost !== "");
+    setCalc(summaryRow, 4, filled.length ? filled.reduce((sum, cost) => sum + cost, 0) : "", 1);
   }
 
   function recalcAll() {
@@ -385,21 +390,19 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       for (let col = 0; col < colCount; col += 1) {
         let total = 0;
-        let hasValue = false;
-        let count = 0;   // 평균은 값이 0 이거나 빈 날을 빼고 낸다
+        let count = 0;   // 평균은 값이 있는 날로 나눈다 — 0 은 넣고 빈 날은 뺀다
         for (let day = 1; day <= maxDays; day += 1) {
           const rowKey = String(day).padStart(2, "0");
           const input = document.querySelector(`input[data-table-name="${tableName}"][data-row-key="${rowKey}"][data-col-index="${col}"]`);
-          if (String(input?.value ?? "").trim() !== "") hasValue = true;
-          const value = exactNumber(input);
-          total += value;
-          if (value !== 0) count += 1;
+          if (!hasValueIn(input)) continue;
+          total += exactNumber(input);
+          count += 1;
         }
         const digits = [2, 4].includes(col) && ["flow_m_combined", "flow_m_boiler", "flow_m_summary"].includes(tableName) ? 1
           : [2, 5].includes(col) && tableName === "flow_m_fluid_incinerator" ? 1
           : 0;
         const extra = shortfallRow && (col === 2 || col === 4) ? shortfall : 0;
-        setCalc(totalRow, col, hasValue ? total + extra : "", digits);
+        setCalc(totalRow, col, count || extra ? total + extra : "", digits);
         // 구간 단가를 쓰는 달의 평균 단가 = 사용 비용 ÷ 물량 (미달분 제외)
         const weighted = tableName === "flow_m_combined" && col === 1 && combinedCost?.applicable && Number(combinedCost.totalTon) > 0;
         setCalc(avgRow, col, weighted ? Number(combinedCost.usageCost) / Number(combinedCost.totalTon) : count ? total / count : "", digits);

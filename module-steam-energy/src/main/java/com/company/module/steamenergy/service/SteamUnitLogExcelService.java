@@ -168,6 +168,7 @@ public class SteamUnitLogExcelService {
                         fuelYear.stream().filter(r -> r.getUsageDate().getMonthValue() == m).toList());
             }
             for (Sheet sheet : workbook) {
+                writer.burnerCostInMillionWon(sheet);
                 if (sheet.getSheetName().endsWith("종합")) writer.fillYearSummary(sheet);
             }
             workbook.write(out);

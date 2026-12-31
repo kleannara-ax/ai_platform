@@ -139,6 +139,29 @@ class SteamUnitLogWorkbookRoundTripTest {
     }
 
     @Test
+    @DisplayName("버너 LNG 비용은 머리글대로 백만원 — 서식의 ÷1억 수식이 남지 않는다")
+    void burnerCostIsInMillionWon() throws Exception {
+        Path workbookPath = findWorkbook();
+        Assumptions.assumeTrue(workbookPath != null, "원단위 일지 원본이 없어 건너뜀");
+        try (InputStream in = Files.newInputStream(workbookPath); HSSFWorkbook workbook = new HSSFWorkbook(in)) {
+            SteamUnitLogWorkbookWriter writer = new SteamUnitLogWorkbookWriter();
+            Sheet sheet = workbook.getSheet("10월일지");
+            Sheet summary = workbook.getSheet("25년 종합");
+            workbook.forEach(writer::burnerCostInMillionWon);
+
+            assertEquals("P81*Q81/1000000", sheet.getRow(80).getCell(17).getCellFormula());
+            assertEquals("N43*O43/1000000", summary.getRow(42).getCell(15).getCellFormula());
+            for (Sheet s : workbook) {
+                s.forEach(row -> row.forEach(cell -> {
+                    if (cell.getCellType() == org.apache.poi.ss.usermodel.CellType.FORMULA) {
+                        assertTrue(!cell.getCellFormula().contains("100000000"), s.getSheetName() + " " + cell.getAddress());
+                    }
+                }));
+            }
+        }
+    }
+
+    @Test
     @DisplayName("1월 1일 PM-2 Main 스팀량은 시트 1번 구역의 값과 같다 (자리 확인)")
     void spotCheckFirstDay() throws Exception {
         Path workbookPath = findWorkbook();

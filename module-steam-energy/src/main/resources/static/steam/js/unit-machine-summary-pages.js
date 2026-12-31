@@ -122,7 +122,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const boilerTotal = n(lng.boiler20t1) + n(lng.boiler20t2) + n(lng.boiler50t) + n(lng.boiler60t) + n(lng.boilerCombined) + n(lng.boilerNewIncinerator);
     const burnerTotal = n(lng.burnerPm3) + n(lng.burnerTm3) + n(lng.burnerTm4) + n(lng.burnerTm5);
     const boilerCost = boilerTotal * n(lng.boilerUnitPrice) / 1000000;
-    const burnerCost = burnerTotal * n(lng.burnerUnitPrice) / 100000000;
+    const burnerCost = burnerTotal * n(lng.burnerUnitPrice) / 1000000;
     const combinedCost = n(fuel.combinedSteamTon) * n(fuel.combinedUnitPrice) / 1000000;
     const boilerPurchaseCost = n(fuel.extBoilerSteamTon) * n(fuel.extBoilerUnitPrice) / 1000000;
     return {
