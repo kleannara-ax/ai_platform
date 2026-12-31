@@ -153,7 +153,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const dis = isAuto ? " disabled" : "";
         const bulk = item.bulk === "sum"
           ? `<td class="bulk-col"><input data-role="bulk-sum" data-code="${item.code}" readonly tabindex="-1" placeholder="—" title="12개월 합계 (입력은 월별 칸에)"></td>`
-          : `<td class="bulk-col"><input data-role="bulk" data-code="${item.code}" inputmode="decimal" placeholder="—"${dis}></td>`;
+          : `<td class="bulk-col"><input data-role="bulk" data-undo-skip data-code="${item.code}" inputmode="decimal" placeholder="—"${dis}></td>`;
         const months = MONTHS.map((m) =>
           `<td><input data-role="month" data-code="${item.code}" data-month="${m}" inputmode="decimal"${dis}></td>`
         ).join("");
@@ -186,6 +186,12 @@ document.addEventListener("DOMContentLoaded", () => {
     ALL_ITEMS.filter((item) => item.bulk === "sum").forEach((item) => refreshBulkSum(item.code));
   }
 
+  /** 저장된 단가를 칸에 보여 준다. 화면은 소수 4자리까지라 원래 값은 따로 둔다 (되돌리기가 쓴다) */
+  function showStored(input, value) {
+    input.value = withCommas(value);
+    input.dataset.rawValue = rawNumber(value);
+  }
+
   async function load() {
     reloadBtn.disabled = true;
     setMsg("불러오는 중…", true);
@@ -194,7 +200,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ALL_ITEMS.forEach((item) => {
         MONTHS.forEach((m) => {
           const input = monthInput(item.code, m);
-          if (input) input.value = withCommas(UP.registeredValue(reg, item.code, m) ?? "");
+          if (input) showStored(input, UP.registeredValue(reg, item.code, m) ?? "");
         });
         const bulk = body.querySelector(`input[data-role="bulk"][data-code="${item.code}"]`);
         if (bulk) bulk.value = "";
@@ -228,6 +234,7 @@ document.addEventListener("DOMContentLoaded", () => {
   body.addEventListener("change", (e) => {
     const input = e.target.closest('input[data-role="month"]');
     if (!input || input.disabled) return;
+    input.dataset.rawValue = rawNumber(input.value);
     refreshBulkSum(input.dataset.code);
     saveMonth(input.dataset.code, Number(input.dataset.month), rawNumber(input.value));
   });
@@ -238,21 +245,31 @@ document.addEventListener("DOMContentLoaded", () => {
     const code = input.dataset.code;
     const raw = rawNumber(input.value);
     if (raw === "") return;
+    const before = MONTHS.map((m) => monthInput(code, m)?.dataset.rawValue ?? "");
+    if (before.some((value) => value !== raw)) {
+      window.SteamUndo?.push({ undo: () => putMonths(code, before), redo: () => putMonths(code, MONTHS.map(() => raw)) });
+    }
+    input.value = "";
+    await putMonths(code, MONTHS.map(() => raw));
+  }
+
+  /** 12개월 단가를 한꺼번에 넣고 저장한다 (일괄 입력, 그 되돌리기) */
+  async function putMonths(code, values) {
     setMsg("일괄 적용 중…", true);
     for (const m of MONTHS) {
       const mi = monthInput(code, m);
-      if (mi) mi.value = withCommas(raw);
+      if (mi) showStored(mi, values[m - 1]);
     }
+    refreshBulkSum(code);
     try {
-      await Promise.all(MONTHS.map((m) => UP.savePrice(currentYear, code, m, raw, metaOf(code))));
-      input.value = "";
+      await Promise.all(MONTHS.map((m) => UP.savePrice(currentYear, code, m, values[m - 1], metaOf(code))));
 
       const link = UP.priceLink(code);
       if (!link) { setMsg("일괄 적용·저장 완료", true); return; }
       // 연동 항목은 12개월 각각의 대상 페이지에도 일괄 반영한다.
       for (const m of MONTHS) {
         setMsg(`${link.label} 반영 중… (${m}/12월)`, true);
-        await UP.applyPriceLink(code, currentYear, m, raw);
+        await UP.applyPriceLink(code, currentYear, m, values[m - 1]);
       }
       setMsg(`일괄 적용·저장 완료 · ${link.label} 12개월 반영`, true);
     } catch (e) { setMsg("일괄 저장 실패" + (e && e.message ? ` · ${e.message}` : ""), false); }

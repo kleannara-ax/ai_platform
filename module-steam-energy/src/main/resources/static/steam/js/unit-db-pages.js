@@ -1030,7 +1030,8 @@ document.addEventListener("DOMContentLoaded", () => {
       input.addEventListener("change", () => {
         if (input.dataset.kind !== "unit-text") {
           input.dataset.rawValue = normalizeEditableValue(input.value);
-          input.value = formatEditableValue(input.value);
+          // 아직 커서가 있으면(Enter · 되돌리기) 반올림한 표시값이 저장되지 않게 그대로 둔다 — 벗어날 때 바꾼다
+          if (document.activeElement !== input) input.value = formatEditableValue(input.value);
         }
         dirtyInputs.add(input);
         void flushDirtyInputs();

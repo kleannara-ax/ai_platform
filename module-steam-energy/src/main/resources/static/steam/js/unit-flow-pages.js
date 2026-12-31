@@ -467,10 +467,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       input.addEventListener("change", async () => {
+        // 원래 값은 저장 전에 맞춰 둔다 — 저장 뒤에는 칸이 반올림한 표시값이라 소수가 사라진다
+        input.dataset.rawValue = normalizeEditableValue(input.value);
         dirtyInputs.add(input);
         await flushDirtyInputs();
-        input.dataset.rawValue = normalizeEditableValue(input.value);
-        input.value = formatEditableValue(input.value);
       });
 
       input.addEventListener("keydown", async (event) => {
@@ -522,6 +522,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const prevText = button?.textContent;
     if (button) { button.disabled = true; button.textContent = "적용 중…"; }
     await flushDirtyInputs();
+    window.SteamUndo?.clear();   // 단가 칸이 한꺼번에 바뀐다 — 앞서 고친 것을 되돌려 새 단가를 덮지 않게
     const applied = [];
     const skipped = [];
     for (const item of APPLY_PRICE_ITEMS) {

@@ -62,9 +62,15 @@
   // 불러오기 · 기본값 채우기(resolve) · compute 는 move-plan-data.js (MovePlanData) 에 있다 — 연료비 요약 화면과 같이 쓴다.
 
   // ───────────────────────── 저장 ─────────────────────────
+  // 이 화면은 저장 함수에서 되돌리기를 남긴다 (칸이 다시 그려지고, 누르기 · 끌기로도 바뀌므로)
+  document.body.dataset.undoSkip = "1";
+  const undoable = (save, before, after) => window.SteamUndo?.push({ undo: () => save(before), redo: () => save(after) });
+  const stored = (row, field) => (row && row[field] !== undefined ? row[field] : null);
+
   async function saveMachine(code, field, value) {
     const { year, month, yd } = current;
     const key = `${month}|${code}`;
+    undoable((v) => saveMachine(code, field, v), stored(yd.machines.get(key), field), value);
     const row = Object.assign({ yearNo: year, monthNo: month, machineCode: code }, yd.machines.get(key) || {});
     row[field] = value;
     yd.machines.set(key, row);
@@ -79,6 +85,7 @@
   async function saveBoiler(code, field, value) {
     const { year, month, yd } = current;
     const key = `${month}|${code}`;
+    undoable((v) => saveBoiler(code, field, v), stored(yd.boilers.get(key), field), value);
     const row = Object.assign({ yearNo: year, monthNo: month, boilerCode: code }, yd.boilers.get(key) || {});
     row[field] = value;
     yd.boilers.set(key, row);
@@ -92,6 +99,7 @@
 
   async function saveMonthSetting(field, value) {
     const { year, month, yd } = current;
+    undoable((v) => saveMonthSetting(field, v), stored(yd.months.get(month), field), value);
     const row = Object.assign({ yearNo: year, monthNo: month }, yd.months.get(month) || {});
     row[field] = value;
     yd.months.set(month, row);
@@ -106,6 +114,7 @@
   async function saveDay(day, field, hours, focusKey) {
     const { year, month, yd } = current;
     const date = iso(year, month, day);
+    undoable((v) => saveDay(day, field, v, null), stored(yd.days.get(date), field), hours);
     const row = Object.assign({ planDate: date }, yd.days.get(date) || {});
     row[field] = hours;
     yd.days.set(date, row);
@@ -119,6 +128,7 @@
   async function saveDays(updates) {
     if (!updates.length) return;
     const { year, month, yd } = current;
+    undoable(saveDays, updates.map((u) => ({ ...u, hours: stored(yd.days.get(iso(year, month, u.day)), u.field) })), updates);
     const rows = new Map();
     updates.forEach(({ day, field, hours }) => {
       const date = iso(year, month, day);
@@ -900,12 +910,16 @@
         if (lastToggle && lastToggle.day === t.day && lastToggle.field === t.field && Date.now() - lastToggle.at < 800) {
           const undo = lastToggle;
           lastToggle = null;
+          window.SteamUndo?.forgetLast();
+          const row = current.yd.days.get(iso(current.year, current.month, undo.day));
+          row[undo.field] = undo.before;
           if (undo.fixedEdit) {
             resetDoneAt = Date.now();
-            saveDays([{ day: undo.day, field: undo.field, hours: undo.before }, { day: undo.day, field: undo.fixedEdit, hours: null }]);
+            saveDays([{ day: undo.day, field: undo.fixedEdit, hours: null }]);
             return;
           }
           saveDay(undo.day, undo.field, undo.before, null);
+          window.SteamUndo?.forgetLast();
           setTimeout(() => editCell(t.day, t.field), 0);
           return;
         }

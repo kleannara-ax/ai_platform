@@ -144,7 +144,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       input.addEventListener("change", () => {
         input.dataset.rawValue = normalizeEditableValue(input.value);
-        input.value = formatEditableValue(input.value);
+        if (document.activeElement !== input) input.value = formatEditableValue(input.value);
       });
     });
   }

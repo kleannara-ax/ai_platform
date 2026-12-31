@@ -33,6 +33,8 @@
     }
   </style>
   <script src="/steam/js/platform-iframe-compat.js?v=20260916-auth3"></script>
+  <script src="/steam/js/steam-undo.js?v=20261231-undo1"></script>
+  <script src="/steam/js/steam-thousands.js?v=20261231-1"></script>
   <script src="/steam/js/steam-negative-sign.js?v=20261030-neg1"></script>
   <script src="/steam/js/steam-energy-api.js?v=20261120-spec1"></script>
   <script src="/steam/js/energy-cell-map.js?v=20261120-spec2"></script>
@@ -41,7 +43,7 @@
   <link rel="stylesheet" href="/steam/css/steam-table-unified.css?v=20261124-stu1" />
 </head>
 <!-- 모양은 운영 최적화 › 연료비 요약과 같다 (page-move-plan.css · page-move-summary.css) -->
-<body class="landing-body" data-page-kind="move-plan" data-page="fuel-summary">
+<body data-thousands class="landing-body" data-page-kind="move-plan" data-page="fuel-summary">
   <main class="landing-main">
     <div class="landing-canvas landing-canvas-table mp-canvas">
       <div class="landing-page-header">
@@ -668,8 +670,8 @@
       inp.dataset.dbkey = dbKey; inp.dataset.month = String(month);
       const ov = efsStore.get(`${dbKey}|${month}`);
       let v;
-      if (ov !== undefined && ov !== null && ov !== "") { v = num(ov); }
-      else { v = efrFallback(dbKey, month); }
+      if (ov !== undefined && ov !== null && ov !== "") { v = num(ov); inp.dataset.rawValue = String(ov); }
+      else { v = efrFallback(dbKey, month); inp.dataset.undoAuto = "1"; }
       inp.value = (v === null || v === undefined) ? "" : String(Math.round(v * 100) / 100);
       td.appendChild(inp);
     }

@@ -2,6 +2,9 @@ package com.company.module.steamenergy.service;
 
 import com.company.core.common.exception.BusinessException;
 import com.company.core.common.exception.ErrorCode;
+import com.company.module.steamenergy.dto.SteamFluidizedAshVendorSnapshot;
+import com.company.module.steamenergy.dto.SteamFluidizedAshVendorSnapshot.Name;
+import com.company.module.steamenergy.dto.SteamFluidizedAshVendorSnapshot.Price;
 import com.company.module.steamenergy.entity.SteamFluidizedAshVendor;
 import com.company.module.steamenergy.repository.SteamFluidizedAshVendorRepository;
 import com.company.module.steamenergy.service.table.FluidizedDetailFields;
@@ -20,8 +23,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /**
  * 유동상 소각재 반출 · 슬러지 위탁 업체 — 세부 운영내역 서식의 비산재 8칸 · 바닥재 4칸 · 슬러지위탁 11칸에 그 달의 업체 이름을 붙인다.
@@ -104,27 +109,31 @@ public class SteamFluidizedAshVendorService {
 
     /** 같은 칸의 이름만 바꾼다 (반출량 · 단가는 그대로, 뒤 달에도 이어진다) */
     @Transactional
-    public void rename(YearMonth month, int row, String rawName) {
+    public SteamFluidizedAshVendorSnapshot rename(YearMonth month, int row, String rawName) {
         String name = requireName(rawName);
         Map<Integer, String> names = namesOf(month);
         Kind kind = Kind.of(row);
         if (names.get(row).isEmpty()) throw new BusinessException(ErrorCode.INVALID_INPUT, "삭제된 업체입니다. 업체 추가로 넣어 주세요.");
         requireNotUsed(names, kind, row, name);
+        SteamFluidizedAshVendorSnapshot before = snapshot(row, List.of());
         put(month, row, name);
+        return before;
     }
 
     /** 업체를 뺀다 — 이 달에 반출량이 있으면 빼지 않는다 */
     @Transactional
-    public void remove(YearMonth month, int row) {
+    public SteamFluidizedAshVendorSnapshot remove(YearMonth month, int row) {
         Map<Integer, String> names = namesOf(month);
         String name = names.get(row);
         Kind.of(row);
-        if (name.isEmpty()) return;
+        SteamFluidizedAshVendorSnapshot before = snapshot(row, List.of());
+        if (name.isEmpty()) return before;
         if (monthsWithQuantity(month.getYear(), row).contains(month)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
                     "'" + name + "'은(는) " + month.getMonthValue() + "월에 입력한 수량이 있어 삭제할 수 없습니다. 수량을 먼저 지워 주세요.");
         }
         change(month, row, name, "");
+        return before;
     }
 
     /**
@@ -132,7 +141,7 @@ public class SteamFluidizedAshVendorService {
      * 빈 칸이 없으면 이 달에 반출량이 없는 칸(row 로 받은 칸)을 바꿔 쓴다. 옛 업체의 단가는 비운다.
      */
     @Transactional
-    public int add(YearMonth month, Kind kind, String rawName, Integer replaceRow) {
+    public SteamFluidizedAshVendorSnapshot add(YearMonth month, Kind kind, String rawName, Integer replaceRow) {
         String name = requireName(rawName);
         Map<Integer, String> names = namesOf(month);
         requireNotUsed(names, kind, 0, name);
@@ -154,9 +163,61 @@ public class SteamFluidizedAshVendorService {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
                     kind.label + " 업체는 " + kind.slots() + "곳까지 넣을 수 있습니다. 쓰지 않는 업체를 먼저 삭제해 주세요.");
         }
+        List<Name> namesBefore = snapshot(target, List.of()).names();
         YearMonth until = change(month, target, names.get(target), name);
-        clearPrices(month, until, target);
-        return target;
+        return new SteamFluidizedAshVendorSnapshot(target, namesBefore, clearPrices(month, until, target));
+    }
+
+    /** 바꾸기 전 상태로 되돌린다. 되돌리기 직전 상태를 돌려주므로, 그것을 다시 넣으면 다시 실행이 된다 */
+    @Transactional
+    public SteamFluidizedAshVendorSnapshot restore(SteamFluidizedAshVendorSnapshot saved) {
+        int row = saved.sheetRowNo();
+        Kind.of(row);
+        SteamFluidizedAshVendorSnapshot before = snapshot(row, saved.prices());
+        List<SteamFluidizedAshVendor> history = repository.findHistory().stream().filter(e -> e.getSheetRowNo() == row).toList();
+        List<SteamFluidizedAshVendor> restored = saved.names().stream().map(n -> SteamFluidizedAshVendor.builder()
+                .yearNo(n.yearNo()).monthNo(n.monthNo()).sheetRowNo(row).vendorName(n.vendorName()).build()).toList();
+        requireUsedMonthsKeepVendor(row, history, restored);
+
+        Set<YearMonth> months = new HashSet<>();
+        saved.names().forEach(n -> {
+            YearMonth month = YearMonth.of(n.yearNo(), n.monthNo());
+            months.add(month);
+            put(month, row, n.vendorName());
+        });
+        history.stream().filter(e -> !months.contains(monthOf(e))).forEach(repository::delete);
+
+        String field = FluidizedDetailFields.PRICE_ROWS.get(row);
+        for (Price price : saved.prices()) {
+            for (Map<String, Object> stored : monthly.load(price.yearNo(), null)) {
+                if (price.monthNo().equals(stored.get("monthNo"))) savePrice(price.yearNo(), stored, field, price.unitPrice());
+            }
+        }
+        log.info("[STEAM-ENERGY] 유동상 업체 변경 되돌리기 {}행", row);
+        return before;
+    }
+
+    /** 이미 수량을 넣은 달의 업체가 없어지는 되돌리기는 막는다 */
+    private void requireUsedMonthsKeepVendor(int row, List<SteamFluidizedAshVendor> now, List<SteamFluidizedAshVendor> restored) {
+        int first = Stream.concat(now.stream(), restored.stream()).mapToInt(SteamFluidizedAshVendor::getYearNo).min().orElse(LocalDate.now().getYear());
+        for (int year = first; year <= LocalDate.now().getYear() + 1; year += 1) {
+            for (YearMonth used : monthsWithQuantity(year, row)) {
+                if (namesOf(restored, used).get(row).isEmpty() && !namesOf(now, used).get(row).isEmpty()) {
+                    throw new BusinessException(ErrorCode.INVALID_INPUT, "'" + namesOf(now, used).get(row) + "'은(는) " + used.getYear() + "년 "
+                            + used.getMonthValue() + "월에 입력한 수량이 있어 되돌릴 수 없습니다. 수량을 먼저 지워 주세요.");
+                }
+            }
+        }
+    }
+
+    /** 그 칸의 이름 이력과, 받은 달들의 지금 단가 */
+    private SteamFluidizedAshVendorSnapshot snapshot(int row, List<Price> months) {
+        String field = FluidizedDetailFields.PRICE_ROWS.get(row);
+        List<Price> prices = months.stream().map(p -> new Price(p.yearNo(), p.monthNo(), monthly.load(p.yearNo(), null).stream()
+                .filter(stored -> p.monthNo().equals(stored.get("monthNo")))
+                .map(stored -> (BigDecimal) stored.get(field)).filter(Objects::nonNull).findFirst().orElse(null))).toList();
+        return new SteamFluidizedAshVendorSnapshot(row, repository.findHistory().stream().filter(e -> e.getSheetRowNo() == row)
+                .map(e -> new Name(e.getYearNo(), e.getMonthNo(), e.getVendorName())).toList(), prices);
     }
 
     /** 올린 파일에 적힌 업체로 그 달의 이름을 맞춘다 (행 번호 → 이름, 빈 문자열 = 파일에 없는 업체) */
@@ -209,18 +270,26 @@ public class SteamFluidizedAshVendorService {
         return months;
     }
 
-    private void clearPrices(YearMonth from, YearMonth until, int row) {
+    /** 새 업체가 쓰는 달의 옛 단가를 비우고, 비운 단가를 돌려준다 */
+    private List<Price> clearPrices(YearMonth from, YearMonth until, int row) {
         String field = FluidizedDetailFields.PRICE_ROWS.get(row);
         int lastYear = until != null ? until.getYear() : Math.max(from.getYear(), LocalDate.now().getYear()) + 1;
+        List<Price> cleared = new ArrayList<>();
         for (int year = from.getYear(); year <= lastYear; year += 1) {
             for (Map<String, Object> price : monthly.load(year, null)) {
                 YearMonth month = YearMonth.of(year, (Integer) price.get("monthNo"));
                 if (month.isBefore(from) || (until != null && !month.isBefore(until)) || price.get(field) == null) continue;
-                Map<String, Object> cleared = new LinkedHashMap<>(price);
-                cleared.put(field, null);
-                monthly.saveBulk(year, month.getMonthValue(), List.of(cleared), false);
+                cleared.add(new Price(year, month.getMonthValue(), (BigDecimal) price.get(field)));
+                savePrice(year, price, field, null);
             }
         }
+        return cleared;
+    }
+
+    private void savePrice(int year, Map<String, Object> stored, String field, BigDecimal value) {
+        Map<String, Object> changed = new LinkedHashMap<>(stored);
+        changed.put(field, value);
+        monthly.saveBulk(year, (Integer) stored.get("monthNo"), List.of(changed), false);
     }
 
     // ── 파일의 업체를 칸에 붙이기 ────────────────────────────────────

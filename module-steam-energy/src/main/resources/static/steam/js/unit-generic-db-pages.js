@@ -233,7 +233,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return rows.find((row) => row.usageDate === usageDate) || null;
   }
 
-  function buildUnitRowRequest(usageDate, machine, rowKey, base, changedInput) {
+  function buildUnitRowRequest(usageDate, machine, rowKey, base) {
     const body = { usageDate, machineCode: machine };
     UNIT_ROW_FIELDS.forEach((field) => { body[field] = base && base[field] !== undefined ? base[field] : null; });
     Object.keys(USAGE_FIELDS).forEach((tableName) => {
@@ -245,7 +245,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const text = String(el.value ?? "").trim();
           body.note = text === "" ? null : text;
         } else {
-          body[spec[1]] = API.num(el === changedInput ? normalizeEditableValue(el.value) : editableRawValue(el));
+          body[spec[1]] = API.num(editableRawValue(el));   // 칸을 벗어난 뒤면 el.value 는 반올림한 표시값이다
         }
       });
     });
@@ -261,7 +261,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const fresh = await fetchUnitRow(usageDate, machine);
       const base = fresh || unitByKey.get(`${usageDate}|${machine}`) || null;
-      const saved = await API.post("/unit-daily-usages", buildUnitRowRequest(usageDate, machine, rowKey, base, input));
+      const saved = await API.post("/unit-daily-usages", buildUnitRowRequest(usageDate, machine, rowKey, base));
       unitByKey.set(`${saved.usageDate}|${saved.machineCode}`, saved);
       input.dataset.rawValue = field === "note" ? String(saved.note ?? "") : apiValueText(saved[field]);
     } catch (error) {
@@ -1437,10 +1437,10 @@ document.addEventListener("DOMContentLoaded", () => {
         input.value = formatInputValue(input);
       });
       input.addEventListener("change", async () => {
+        // 원래 값은 저장 전에 맞춰 둔다 — 저장 뒤에는 칸이 반올림한 표시값이라 소수가 사라진다
+        input.dataset.rawValue = normalizeEditableValue(input.value);
         dirtyInputs.add(input);
         await flushDirtyInputs();
-        input.dataset.rawValue = normalizeEditableValue(input.value);
-        input.value = formatInputValue(input);
         renderYearlyTables();
       });
       input.addEventListener("keydown", async (event) => {

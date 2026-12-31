@@ -568,6 +568,8 @@ document.addEventListener("DOMContentLoaded", () => {
       recalcRowTotal(14);
       recalcOperationCostTotals();
       paintBoilerStop();
+      const changed = targets.slice();
+      window.SteamUndo?.push({ undo: () => setBoilerStop(changed, !stopped), redo: () => setBoilerStop(changed, stopped) });
     } catch (error) {
       window.alert(`저장 실패: ${error.message || error}`);
     } finally {
@@ -825,25 +827,41 @@ document.addEventListener("DOMContentLoaded", () => {
     syncAshEditMode();
   }
 
-  async function changeAshVendor(action, body) {
+  /** 업체를 바꾸고 다시 그린다. 그 칸의 바꾸기 전 상태를 돌려준다 (실패하면 null) */
+  async function postAshVendor(action, body) {
     try {
       await flushDirtyInputs();
-      await window.SteamEnergyApi.post(`/fluidized-ash-vendors/${action}`, { yearNo: Number(yearValue()), monthNo: Number(monthValue()), ...body });
+      const before = await window.SteamEnergyApi.post(`/fluidized-ash-vendors/${action}`, body);
       window.SteamRowStore?.clearCache();
       detailViewCache.clear();
       loaded = false;
       const left = mainWrap.scrollLeft, top = mainWrap.scrollTop, pageTop = window.scrollY;
       await renderAll();
       mainWrap.scrollLeft = left; mainWrap.scrollTop = top; window.scrollTo(window.scrollX, pageTop);
+      return before;
     } catch (error) {
       window.alert(error.message || String(error));
       await renderAll();
+      return null;
     }
+  }
+
+  async function changeAshVendor(action, body) {
+    let state = await postAshVendor(action, { yearNo: Number(yearValue()), monthNo: Number(monthValue()), ...body });
+    if (!state) return;
+    // 되돌리기와 다시 실행이 같다 — 받아 둔 상태를 넣으면 넣기 직전 상태가 돌아온다
+    const swap = async () => {
+      const before = await postAshVendor("restore", state);
+      if (!before) return false;
+      state = before;
+      return true;
+    };
+    window.SteamUndo?.push({ undo: swap, redo: swap });
   }
 
   function openAshNameInput(anchor, value, save) {
     const input = document.createElement("input");
-    input.type = "text"; input.maxLength = 100; input.className = "ash-vendor-input"; input.value = value; input.placeholder = "업체명";
+    input.type = "text"; input.maxLength = 100; input.className = "ash-vendor-input"; input.value = value; input.placeholder = "업체명"; input.dataset.undoSkip = "1";
     anchor.replaceWith(input);
     input.focus(); input.select();
     let done = false;
@@ -1114,17 +1132,27 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.dataset.bound = "true";
       btn.addEventListener("click", () => {
         if (!confirm("이 행을 삭제하시겠습니까?")) return;
-        deleteCustomRow(btn.dataset.section, btn.dataset.rowId);
+        const { section, rowId } = btn.dataset;
+        const saved = getCustomRowsForMonth().get(`${section}|${rowId}`);
+        deleteCustomRow(section, rowId);
+        if (saved) window.SteamUndo?.push({ undo: () => putCustomRow(saved), redo: () => deleteCustomRow(section, rowId) });
       });
     });
   }
 
   async function createCustomRow(section, insertAfter) {
-    const rowId = newRowId();
-    const entry = { section, rowId, label: "", insertAfter, days: {} };
+    const entry = { section, rowId: newRowId(), label: "", insertAfter, days: {} };
+    await putCustomRow(entry);
+    window.SteamUndo?.push({ undo: () => deleteCustomRow(section, entry.rowId), redo: () => putCustomRow(entry) });
+  }
+
+  /** 행을 저장하고 표에 넣는다 (새 행, 삭제를 되돌린 행) */
+  async function putCustomRow(entry) {
+    const { section, rowId } = entry;
     getCustomRowsForMonth().set(`${section}|${rowId}`, entry);
-    await saveCustomCell(section, rowId, "label", null, "");
-    await saveCustomCell(section, rowId, "insertAfter", null, String(insertAfter));
+    await saveCustomCell(section, rowId, "label", null, entry.label);
+    await saveCustomCell(section, rowId, "insertAfter", null, String(entry.insertAfter));
+    await Promise.all(Object.entries(entry.days).map(([day, value]) => saveCustomCell(section, rowId, "day", Number(day), value)));
     insertCustomRowTr(entry);
     bindCustomRowInputs();
     recalcSectionTotals();
@@ -1403,11 +1431,11 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       input.addEventListener("change", async () => {
+        // 원래 값은 저장 전에 맞춰 둔다 — 저장 뒤에는 칸이 반올림한 표시값이라 소수가 사라진다
+        input.dataset.rawValue = normalizeEditableValue(input.value);
         dirtyInputs.add(input);
         recalcAfterInput(input);
         await flushDirtyInputs();
-        input.dataset.rawValue = normalizeEditableValue(input.value);
-        input.value = formatDisplayValue(input.value, displayDigitsForCellRef(input.dataset.rowKey || ""), zeroDisplaysAsDashForCellRef(input.dataset.rowKey || ""));
         recalcAfterInput(input);
       });
     });

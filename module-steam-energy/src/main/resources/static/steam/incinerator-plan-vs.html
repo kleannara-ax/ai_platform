@@ -76,6 +76,8 @@
     }
   </style>
   <script src="/steam/js/platform-iframe-compat.js?v=20260916-auth3"></script>
+  <script src="/steam/js/steam-undo.js?v=20261231-undo1"></script>
+  <script src="/steam/js/steam-thousands.js?v=20261231-1"></script>
   <script src="/steam/js/steam-energy-api.js?v=20261120-spec3"></script>
   <script src="/steam/js/steam-row-store.js?v=20261120-spec3"></script>
   <script src="/steam/js/incinerator-store.js?v=20261120-spec3"></script>
@@ -83,7 +85,7 @@
   <!-- 표 모양 통일 — 페이지 안 <style> 보다 뒤에 읽혀야 한다 -->
   <link rel="stylesheet" href="/steam/css/steam-table-unified.css?v=20261124-stu1" />
 </head>
-<body class="landing-body" data-page-kind="incinerator-plan">
+<body data-thousands class="landing-body" data-page-kind="incinerator-plan">
   <main class="landing-main">
     <div class="landing-canvas landing-canvas-table">
       <div class="inc-header">
@@ -159,13 +161,13 @@
               <tbody>
                 <tr>
                   <th class="col-label">위탁운영비<br>(백만원)</th>
-                  <td class="input-cell"><input data-section="break" data-field="m-plan" /></td>
-                  <td class="input-cell"><input data-section="break" data-field="m-actual" /></td>
+                  <td class="input-cell"><input data-section="break" data-field="m-plan" data-decimals="1" /></td>
+                  <td class="input-cell"><input data-section="break" data-field="m-actual" data-decimals="1" /></td>
                   <td class="computed" data-section="break" data-field="m-diff">—</td>
-                  <td class="input-cell"><input data-section="break" data-field="y-plan" /></td>
-                  <td class="input-cell"><input data-section="break" data-field="y-actual" /></td>
+                  <td class="input-cell"><input data-section="break" data-field="y-plan" data-decimals="1" /></td>
+                  <td class="input-cell"><input data-section="break" data-field="y-actual" data-decimals="1" /></td>
                   <td class="computed" data-section="break" data-field="y-diff">—</td>
-                  <td class="input-cell"><input data-section="break" data-field="prev-actual" /></td>
+                  <td class="input-cell"><input data-section="break" data-field="prev-actual" data-decimals="1" /></td>
                   <td class="computed" data-section="break" data-field="prev-diff">—</td>
                   <td class="computed" data-section="break" data-field="prev-rate">—</td>
                   <td class="input-cell"><input class="text" data-section="break" data-field="note" /></td>
@@ -310,7 +312,7 @@
     }
     function fmt(n) { return Number.isFinite(n) ? Math.round(n).toLocaleString("en-US") : "—"; }
     function fmtDec(n, d = 2) { return Number.isFinite(n) ? n.toLocaleString("en-US", {maximumFractionDigits: d}) : "—"; }
-    function fmtPct(n) { return Number.isFinite(n) ? n.toFixed(2) + "%" : "—"; }
+    function fmtPct(n) { return Number.isFinite(n) ? n.toFixed(1) + "%" : "—"; }
 
     /* 자동 셀 값 조회 — input 이면 value, computed 이면 textContent 의 숫자 */
     function getCellValue(gid, rk, m) {
@@ -396,9 +398,9 @@
       const yDiff = Number.isFinite(yPlan) && Number.isFinite(yActual) ? yActual - yPlan : NaN;
       const prevDiff = Number.isFinite(prevActual) && Number.isFinite(mActual) ? mActual - prevActual : NaN;
       const prevRate = Number.isFinite(prevActual) && prevActual !== 0 && Number.isFinite(prevDiff) ? (prevDiff / prevActual * 100) : NaN;
-      document.querySelector(`[data-section="break"][data-field="m-diff"]`).textContent = fmtDec(mDiff, 2);
-      document.querySelector(`[data-section="break"][data-field="y-diff"]`).textContent = fmtDec(yDiff, 2);
-      document.querySelector(`[data-section="break"][data-field="prev-diff"]`).textContent = fmtDec(prevDiff, 2);
+      document.querySelector(`[data-section="break"][data-field="m-diff"]`).textContent = fmtDec(mDiff, 1);
+      document.querySelector(`[data-section="break"][data-field="y-diff"]`).textContent = fmtDec(yDiff, 1);
+      document.querySelector(`[data-section="break"][data-field="prev-diff"]`).textContent = fmtDec(prevDiff, 1);
       document.querySelector(`[data-section="break"][data-field="prev-rate"]`).textContent = fmtPct(prevRate);
     }
 

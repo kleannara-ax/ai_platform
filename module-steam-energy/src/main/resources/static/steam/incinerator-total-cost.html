@@ -43,6 +43,8 @@
     }
   </style>
   <script src="/steam/js/platform-iframe-compat.js?v=20260916-auth3"></script>
+  <script src="/steam/js/steam-undo.js?v=20261231-undo1"></script>
+  <script src="/steam/js/steam-thousands.js?v=20261231-1"></script>
   <script src="/steam/js/steam-energy-api.js?v=20261120-spec3"></script>
   <script src="/steam/js/steam-row-store.js?v=20261120-spec3"></script>
   <script src="/steam/js/incinerator-store.js?v=20261120-spec3"></script>
@@ -50,7 +52,7 @@
   <!-- 표 모양 통일 — 페이지 안 <style> 보다 뒤에 읽혀야 한다 -->
   <link rel="stylesheet" href="/steam/css/steam-table-unified.css?v=20261124-stu1" />
 </head>
-<body class="landing-body" data-page-kind="incinerator-tc">
+<body data-thousands class="landing-body" data-page-kind="incinerator-tc">
   <main class="landing-main">
     <div class="landing-canvas landing-canvas-table">
       <div class="inc-header">
@@ -332,11 +334,13 @@
       });
     });
 
-    /* 표 구조 정의 — { tbody, sectionId, autoCalc?, calcCols?, inputCols } */
+    /* 표 구조 정의 — { tbody, sectionId, autoCalc?, calcCols?, inputCols, decimals? }
+       decimals: 칸에 보여 줄 소수 자리 (저장값은 그대로 — steam-thousands.js) */
     const TABLES = [
       // op-burn: 가동시간은 계획대비 가동에서, 운휴시간/스팀량은 도급내역에서 자동
       { sec: "op-burn", body: "opBurnBody",
         inputCols: ["burn-1","burn-2","rate-1","rate-2"],
+        decimals: { "burn-1": 0, "burn-2": 0, "rate-1": 1, "rate-2": 1 },
         autoCols: ["burn-sum","steam-sum","steam-1","steam-2","stop-1","stop-2","runtime-1","runtime-2"],
         order: ["burn-1","burn-2","burn-sum","runtime-1","runtime-2","stop-1","stop-2","steam-1","steam-2","steam-sum","rate-1","rate-2"],
         compute(values) {
@@ -379,6 +383,7 @@
       },
       { sec: "self-total", body: "selfTotalBody",
         inputCols: ["total","burn-rate","steam-rate"], autoCols: [],
+        decimals: { "burn-rate": 1, "steam-rate": 1 },
         order: ["total","burn-rate","steam-rate"], compute() {}
       },
       { sec: "mat-oil", body: "matOilBody",
@@ -425,7 +430,7 @@
       const tbody = document.getElementById(t.body);
       const rows = MONTHS.map((m) => {
         const cells = t.order.map((col) => t.inputCols.includes(col)
-          ? `<td class="input-cell"><input data-section="${t.sec}" data-month="${m}" data-field="${col}" /></td>`
+          ? `<td class="input-cell"><input data-section="${t.sec}" data-month="${m}" data-field="${col}"${t.decimals?.[col] === undefined ? "" : ` data-decimals="${t.decimals[col]}"`} /></td>`
           : `<td class="computed" data-section="${t.sec}" data-month="${m}" data-field="${col}">—</td>`
         ).join("");
         return `<tr><th class="col-month">${m}월</th>${cells}</tr>`;
@@ -529,7 +534,7 @@
       });
       t.order.forEach((col) => {
         const el = document.querySelector(`[data-section="${t.sec}"][data-field="${col}-sum"]`);
-        if (el) el.textContent = counts[col] ? fmt(sums[col]) : "—";
+        if (el) el.textContent = counts[col] ? fmtDec(sums[col], t.decimals?.[col] ?? 0) : "—";
       });
     }
     function recomputeAll() { TABLES.forEach(recomputeTable); }

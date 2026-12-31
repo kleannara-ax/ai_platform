@@ -127,6 +127,40 @@
     return hit.length;
   }
 
+  /**
+   * 행 추가 · 삭제 · 순서 바꾸기를 하고, 바뀐 칸만 되돌리기(steam-undo.js)에 남긴다.
+   * reload: 되돌린 뒤 화면을 다시 그리는 함수
+   */
+  async function undoable(monthKey, action, reload) {
+    var cells = async function () {
+      var map = new Map();
+      (await legacyRows(monthKey)).forEach(function (row) { map.set(row.row_key + "\u0000" + row.col_index, row); });
+      return map;
+    };
+    var before = await cells();
+    await action();
+    var after = await cells();
+    var change = async function (from, to) {
+      var kept = new Set(Array.from(to.values(), function (row) { return row.row_key; }));
+      var gone = new Set();
+      var saves = [];
+      from.forEach(function (row, key) {
+        if (!kept.has(row.row_key)) gone.add(row.row_key);
+        else if (!to.has(key)) saves.push(saveCell(monthKey, row.row_key, row.col_index, ""));
+      });
+      to.forEach(function (row, key) {
+        if (!from.has(key) || from.get(key).cell_value !== row.cell_value) saves.push(saveCell(monthKey, row.row_key, row.col_index, row.cell_value));
+      });
+      await Promise.all(saves);
+      for (var rowKey of gone) await deleteRecord(monthKey, rowKey);
+      await reload();
+    };
+    global.SteamUndo.push({
+      undo: function () { return change(after, before); },
+      redo: function () { return change(before, after); },
+    });
+  }
+
   function response(ok, body) {
     return { ok: ok, status: ok ? 200 : 500, json: async function () { return body; }, text: async function () { return JSON.stringify(body); } };
   }
@@ -153,5 +187,5 @@
     }
   }
 
-  global.RecordStore = { fetch: storeFetch, legacyRows: legacyRows, saveCell: saveCell, deleteRecord: deleteRecord };
+  global.RecordStore = { fetch: storeFetch, legacyRows: legacyRows, saveCell: saveCell, deleteRecord: deleteRecord, undoable: undoable };
 })(window);

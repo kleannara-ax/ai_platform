@@ -147,7 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const extraClass = key === "month" ? " month-select" : "";
     const tabIndexAttr = key === "month" ? ' tabindex="-1"' : "";
     return `
-      <select class="improvement-select${extraClass}" data-kind="${kind}" data-row-id="${rowId}" data-key="${key}"${tabIndexAttr}>
+      <select data-undo-skip class="improvement-select${extraClass}" data-kind="${kind}" data-row-id="${rowId}" data-key="${key}"${tabIndexAttr}>
         ${options.map((option) => {
           const label = key === "month" ? monthLabel(option) : (option || "-");
           return `<option value="${escapeHtml(option)}"${option === value ? " selected" : ""}>${escapeHtml(label)}</option>`;
@@ -724,6 +724,9 @@ document.addEventListener("DOMContentLoaded", () => {
     localStorage.setItem(PERIOD_KEY, JSON.stringify({ year: yearSelect.value, month }));
   }
 
+  /** 행 추가 · 삭제 · 순서 바꾸기 — 되돌리기에 남긴다 */
+  const undoable = (action) => window.RecordStore.undoable(monthKey(), action, async () => { await fetchRows(); render(); });
+
   tabsRoot.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLButtonElement) || !target.dataset.tab) return;
@@ -735,10 +738,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const target = event.target;
     if (!(target instanceof HTMLButtonElement)) return;
     if (target.id === "monthlyAddButton") {
-      await addMonthlyRow();
+      await undoable(addMonthlyRow);
     }
     if (target.id === "itemAddButton") {
-      await addItemRow();
+      await undoable(addItemRow);
     }
   });
 
@@ -782,12 +785,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const dropAfter = event.clientY > rect.top + rect.height / 2;
     clearDropClasses();
 
-    if (dragState.kind === "monthly") {
-      await moveMonthlyRow(dragState.rowId, row.dataset.rowId, dropAfter);
-    } else {
-      await moveItemRow(dragState.rowId, row.dataset.rowId, dropAfter);
-    }
+    const { kind, rowId } = dragState;
     dragState = null;
+    await undoable(() => (kind === "monthly" ? moveMonthlyRow : moveItemRow)(rowId, row.dataset.rowId, dropAfter));
   });
 
   tableWrap.addEventListener("click", async (event) => {
@@ -796,14 +796,20 @@ document.addEventListener("DOMContentLoaded", () => {
     const rowKey = target.dataset.deleteKind === "monthly"
       ? monthlyRowKey(target.dataset.deleteRowId)
       : itemRowKey(target.dataset.deleteRowId);
-    const deleted = await deleteRowGroup(rowKey);
+    let deleted = false;
+    await undoable(async () => { deleted = await deleteRowGroup(rowKey); });
     if (!deleted) return;
     await fetchRows();
     render();
   });
 
-  tableWrap.addEventListener("change", async (event) => {
-    const target = event.target;
+  tableWrap.addEventListener("change", (event) => {
+    // 월 · 구분을 바꾸면 순서 번호도 다시 매겨지므로 한꺼번에 되돌린다
+    if (event.target instanceof HTMLSelectElement) undoable(() => saveChanged(event.target));
+    else saveChanged(event.target);
+  });
+
+  async function saveChanged(target) {
     if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
     const kind = target.dataset.kind;
     const rowId = target.dataset.rowId;
@@ -852,7 +858,7 @@ document.addEventListener("DOMContentLoaded", () => {
     await fetchRows();
     render();
     restorePendingTabMove();
-  });
+  }
 
   tableWrap.addEventListener("focusin", (event) => {
     const target = event.target;

@@ -429,6 +429,9 @@ document.addEventListener("DOMContentLoaded", () => {
     localStorage.setItem(PERIOD_KEY, JSON.stringify({ year: yearSelect.value, month }));
   }
 
+  /** 행 추가 · 삭제 · 순서 바꾸기 — 되돌리기에 남긴다 */
+  const undoable = (action) => window.RecordStore.undoable(monthKey(), action, async () => { await fetchRows(); render(); });
+
   tabsRoot.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLButtonElement) || !target.dataset.tab) return;
@@ -440,7 +443,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const target = event.target;
     if (!(target instanceof HTMLButtonElement)) return;
     if (target.id === "recordAddButton") {
-      await addRow(activeTab);
+      await undoable(() => addRow(activeTab));
     }
   });
 
@@ -478,15 +481,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const rect = row.getBoundingClientRect();
     const dropAfter = event.clientY > rect.top + rect.height / 2;
     clearDropClasses();
-    await moveRow(dragState.kind, dragState.rowId, row.dataset.rowId, dropAfter);
+    const { kind, rowId } = dragState;
     dragState = null;
+    await undoable(() => moveRow(kind, rowId, row.dataset.rowId, dropAfter));
   });
 
   tableWrap.addEventListener("click", async (event) => {
     const target = event.target;
     if (!(target instanceof HTMLButtonElement) || !target.dataset.deleteKind || !target.dataset.deleteRowId) return;
     const currentRowKey = rowKey(target.dataset.deleteKind, target.dataset.deleteRowId);
-    const deleted = await deleteRowGroup(currentRowKey);
+    let deleted = false;
+    await undoable(async () => { deleted = await deleteRowGroup(currentRowKey); });
     if (!deleted) return;
     await fetchRows();
     render();

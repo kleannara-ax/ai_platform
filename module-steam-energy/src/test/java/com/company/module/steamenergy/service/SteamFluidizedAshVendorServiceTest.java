@@ -1,6 +1,7 @@
 package com.company.module.steamenergy.service;
 
 import com.company.core.common.exception.BusinessException;
+import com.company.module.steamenergy.dto.SteamFluidizedAshVendorSnapshot;
 import com.company.module.steamenergy.entity.SteamFluidizedAshVendor;
 import com.company.module.steamenergy.legacy.service.SheetMetadataLoader;
 import com.company.module.steamenergy.repository.SteamFluidizedAshVendorRepository;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +46,7 @@ class SteamFluidizedAshVendorServiceTest {
         when(repository.findHistory()).thenAnswer(i -> table.stream()
                 .sorted(Comparator.comparing((SteamFluidizedAshVendor e) -> e.getYearNo() * 100 + e.getMonthNo())).toList());
         when(repository.save(any())).thenAnswer(i -> { table.add(i.getArgument(0)); return i.getArgument(0); });
+        doAnswer(i -> table.remove(i.<SteamFluidizedAshVendor>getArgument(0))).when(repository).delete(any());
         daily = mock(SteamFluidizedDetailDailyAdapter.class);
         monthly = mock(SteamFluidizedDetailMonthAdapter.class);
         service = new SteamFluidizedAshVendorService(repository, daily, monthly);
@@ -95,11 +98,40 @@ class SteamFluidizedAshVendorServiceTest {
         service.remove(month, 60);
         Map<String, Object> price = new HashMap<>(Map.of("yearNo", 2026, "monthNo", 11, "bottomAshOut02UnitPrice", new BigDecimal("66000")));
         when(monthly.load(2026, null)).thenReturn(List.of(price));
-        assertEquals(60, service.add(month, Kind.BOTTOM, "새업체", null));
+        assertEquals(60, service.add(month, Kind.BOTTOM, "새업체", null).sheetRowNo());
         assertEquals("새업체", name(2026, 12, 60));
         verify(monthly).saveBulk(eq(2026), eq(11), anyList(), eq(false));
-        assertEquals(62, service.add(month, Kind.BOTTOM, "다른업체", 62));
+        assertEquals(62, service.add(month, Kind.BOTTOM, "다른업체", 62).sheetRowNo());
         assertEquals("다른업체", name(2026, 11, 62));
+    }
+
+    @Test
+    @DisplayName("되돌리기: 이름 이력과 비운 단가가 그대로 돌아오고, 다시 실행하면 바꾼 상태가 된다")
+    void restoreBringsBackNamesAndPrices() {
+        YearMonth month = YearMonth.of(2026, 11);
+        Map<String, Object> price = new HashMap<>(Map.of("yearNo", 2026, "monthNo", 11, "bottomAshOut04UnitPrice", new BigDecimal("66000")));
+        when(monthly.load(2026, null)).thenAnswer(i -> List.of(price));
+        when(monthly.saveBulk(eq(2026), eq(11), anyList(), eq(false))).thenAnswer(i -> { price.putAll(i.<List<Map<String, Object>>>getArgument(2).get(0)); return null; });
+
+        SteamFluidizedAshVendorSnapshot before = service.add(month, Kind.BOTTOM, "새업체", 62);
+        assertEquals(null, price.get("bottomAshOut04UnitPrice"));
+        SteamFluidizedAshVendorSnapshot after = service.restore(before);
+        assertEquals(0, table.size());
+        assertEquals("삼영에스엔알", name(2026, 11, 62));
+        assertEquals(new BigDecimal("66000"), price.get("bottomAshOut04UnitPrice"));
+        service.restore(after);
+        assertEquals("새업체", name(2026, 12, 62));
+        assertEquals(null, price.get("bottomAshOut04UnitPrice"));
+    }
+
+    @Test
+    @DisplayName("되돌리기: 되살린 업체에 수량을 넣은 뒤에는 다시 없애지 못한다")
+    void restoreRefusesWhenUsed() {
+        SteamFluidizedAshVendorSnapshot before = service.remove(YearMonth.of(2026, 11), 60);
+        SteamFluidizedAshVendorSnapshot after = service.restore(before);
+        quantity(LocalDate.of(2026, 11, 4), "bottomAshOut02Ton");
+        assertThrows(BusinessException.class, () -> service.restore(after));
+        assertEquals("제이에이그린", name(2026, 11, 60));
     }
 
     @Test
@@ -111,7 +143,7 @@ class SteamFluidizedAshVendorServiceTest {
         service.remove(month, 81);
         assertEquals("", name(2026, 11, 81));
         assertEquals("에덴녹화", name(2026, 10, 81));
-        assertEquals(81, service.add(month, Kind.SLUDGE, "새농장", null));
+        assertEquals(81, service.add(month, Kind.SLUDGE, "새농장", null).sheetRowNo());
         assertEquals("슬러지위탁 - 새농장", SteamFluidizedAshVendorService.itemLabel(81, name(2026, 12, 81)));
         assertThrows(BusinessException.class, () -> service.add(month, Kind.SLUDGE, "열두번째", null));
     }

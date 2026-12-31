@@ -4,6 +4,7 @@ import com.company.core.common.exception.BusinessException;
 import com.company.core.common.exception.ErrorCode;
 import com.company.core.common.response.ApiResponse;
 import com.company.module.steamenergy.dto.SteamFluidizedAshVendorRequest;
+import com.company.module.steamenergy.dto.SteamFluidizedAshVendorSnapshot;
 import com.company.module.steamenergy.service.SteamFluidizedAshVendorService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +16,8 @@ import java.time.YearMonth;
 import java.util.Map;
 
 /**
- * 유동상 소각재 반출 업체 REST API — 바꾼 달부터 적용. 응답은 그 달의 칸별 이름(행 번호 → 이름, 빈 문자열 = 쓰지 않는 칸)
+ * 유동상 소각재 반출 업체 REST API — 바꾼 달부터 적용.
+ * 조회 응답은 그 달의 칸별 이름(행 번호 → 이름, 빈 문자열 = 쓰지 않는 칸), 변경 응답은 그 칸의 바꾸기 전 상태(되돌리기용)
  *
  * <p>URL Prefix: /steam-energy-api/fluidized-ash-vendors
  */
@@ -34,24 +36,28 @@ public class SteamFluidizedAshVendorController {
 
     @PostMapping("/rename")
     @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
-    public ResponseEntity<ApiResponse<Map<Integer, String>>> rename(@Valid @RequestBody SteamFluidizedAshVendorRequest request) {
-        service.rename(monthOf(request), rowOf(request), request.getVendorName());
-        return ResponseEntity.ok(ApiResponse.success(service.namesOf(monthOf(request))));
+    public ResponseEntity<ApiResponse<SteamFluidizedAshVendorSnapshot>> rename(@Valid @RequestBody SteamFluidizedAshVendorRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(service.rename(monthOf(request), rowOf(request), request.getVendorName())));
     }
 
     @PostMapping("/add")
     @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
-    public ResponseEntity<ApiResponse<Map<Integer, String>>> add(@Valid @RequestBody SteamFluidizedAshVendorRequest request) {
+    public ResponseEntity<ApiResponse<SteamFluidizedAshVendorSnapshot>> add(@Valid @RequestBody SteamFluidizedAshVendorRequest request) {
         SteamFluidizedAshVendorService.Kind kind = kindOf(request);
-        service.add(monthOf(request), kind, request.getVendorName(), request.getSheetRowNo());
-        return ResponseEntity.ok(ApiResponse.success(service.namesOf(monthOf(request))));
+        return ResponseEntity.ok(ApiResponse.success(service.add(monthOf(request), kind, request.getVendorName(), request.getSheetRowNo())));
     }
 
     @PostMapping("/remove")
     @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
-    public ResponseEntity<ApiResponse<Map<Integer, String>>> remove(@Valid @RequestBody SteamFluidizedAshVendorRequest request) {
-        service.remove(monthOf(request), rowOf(request));
-        return ResponseEntity.ok(ApiResponse.success(service.namesOf(monthOf(request))));
+    public ResponseEntity<ApiResponse<SteamFluidizedAshVendorSnapshot>> remove(@Valid @RequestBody SteamFluidizedAshVendorRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(service.remove(monthOf(request), rowOf(request))));
+    }
+
+    /** 되돌리기 · 다시 실행 — 위 세 가지가 돌려준 상태를 그대로 받아 되돌리고, 되돌리기 직전 상태를 돌려준다 */
+    @PostMapping("/restore")
+    @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
+    public ResponseEntity<ApiResponse<SteamFluidizedAshVendorSnapshot>> restore(@Valid @RequestBody SteamFluidizedAshVendorSnapshot snapshot) {
+        return ResponseEntity.ok(ApiResponse.success(service.restore(snapshot)));
     }
 
     private static YearMonth monthOf(SteamFluidizedAshVendorRequest request) {

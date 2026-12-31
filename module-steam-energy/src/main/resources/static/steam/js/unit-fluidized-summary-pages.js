@@ -363,7 +363,7 @@
         const delta = parseNumber(actual) - parseNumber(plan);
         const readonlyPlan = row.key === "total";
         return [
-          `<td>${buildInput(PLAN_TABLE, targetMonth, row.key, 0, formatNumber(plan), readonlyPlan)}</td>`,
+          `<td>${buildInput(PLAN_TABLE, targetMonth, row.key, 0, readonlyPlan ? formatNumber(plan) : (plan ?? ""), readonlyPlan)}</td>`,
           `<td>${buildInput(PLAN_TABLE, targetMonth, row.key, 1, formatNumber(actual), true)}</td>`,
           `<td>${buildInput(PLAN_TABLE, targetMonth, row.key, 2, formatNumber(delta), true)}</td>`,
         ].join("");
@@ -715,10 +715,9 @@
       });
 
       input.addEventListener("change", async () => {
-        if (numericEditable) {
-          input.dataset.rawValue = normalizeEditableValue(input.value);
-          input.value = formatEditableValue(input.value);
-        }
+        // 글자 칸(비고 · 특이사항)도 원래 값을 맞춰 둔다 — 칸을 벗어난 뒤에는 이 값을 저장한다
+        input.dataset.rawValue = normalizeEditableValue(input.value);
+        if (numericEditable && document.activeElement !== input) input.value = formatEditableValue(input.value);
         dirtyInputs.add(input);
         await flushDirtyInputs();
         renderAll();
