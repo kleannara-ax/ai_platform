@@ -80,7 +80,7 @@ public class PiContractService {
 
     /** 확인 필요 목록 조건 */
     static final Set<String> FOLLOW_UPS = Set.of("EXPIRY_DOCS_MISSING", "ACTION_OVERDUE", "CONSENT_MISSING", "DESTRUCTION_LATE",
-            "PERIODIC_DESTRUCTION_MISSING");
+            "PERIODIC_DESTRUCTION_MISSING", "CONTRACT_DOC_MISSING");
 
     static boolean matchesFollowUp(String followUp, com.company.module.personalinfo.dto.FollowUpResponse f) {
         if (f == null) {
@@ -92,6 +92,7 @@ public class PiContractService {
             case "CONSENT_MISSING" -> f.isConsentMissing();
             case "DESTRUCTION_LATE" -> f.isDestructionLate();
             case "PERIODIC_DESTRUCTION_MISSING" -> f.getPeriodicDestructionOverdueCount() > 0;
+            case "CONTRACT_DOC_MISSING" -> f.isContractDocMissing();
             default -> true;
         };
     }
@@ -329,6 +330,7 @@ public class PiContractService {
                 .alertDaysBefore(r.getAlertDaysBefore())
                 .alertExtraEmails(trim(r.getAlertExtraEmails()))
                 .remark(trim(r.getRemark()))
+                .personalInfoYn(r.getPersonalInfoYn())
                 .createdBy(userId)
                 .build();
         PiContract saved = contractRepository.save(contract);
@@ -360,6 +362,7 @@ public class PiContractService {
                 userId);
         c.changePeriodicDestruction(r.getPeriodicDestructionYn(), r.getPeriodicDestructionCycle(),
                 r.getPeriodicDestructionMailYn(), LocalDate.now(), userId);
+        c.changePersonalInfo(r.getPersonalInfoYn());
         recordContactChange(c, before, userName, userId);
         return getDetail(contractId);
     }
@@ -566,6 +569,7 @@ public class PiContractService {
                 .consentMissingCount(fu.values().stream().filter(com.company.module.personalinfo.dto.FollowUpResponse::isConsentMissing).count())
                 .destructionLateCount(fu.values().stream().filter(com.company.module.personalinfo.dto.FollowUpResponse::isDestructionLate).count())
                 .periodicDestructionMissingCount(fu.values().stream().filter(f -> f.getPeriodicDestructionOverdueCount() > 0).count())
+                .contractDocMissingCount(fu.values().stream().filter(com.company.module.personalinfo.dto.FollowUpResponse::isContractDocMissing).count())
                 .year(year)
                 .totalCount(all.size())
                 .activeCount(byStatus.getOrDefault(ContractStatus.ACTIVE, 0L))

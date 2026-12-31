@@ -117,41 +117,53 @@ public class PiFollowUpRules {
                 .filter(PiContractFile::isTerminationDestruction).toList();
         List<PiContractFile> periodicFiles = ofType(files, ContractFileType.DESTRUCTION_CONFIRM).stream()
                 .filter(PiContractFile::isPeriodicDestruction).toList();
-        List<PiPeriodicDestruction.Period> periodicOverdue = periodic.overdue(c, periodicFiles, today);
+        boolean pi = c.handlesPersonalInfo();
+        // 개인정보처리 N: 정기 파기확인 미수취를 따지지 않는다
+        List<PiPeriodicDestruction.Period> periodicOverdue = pi ? periodic.overdue(c, periodicFiles, today) : List.of();
         String lastPeriodic = periodicFiles.stream().map(PiContractFile::getDestructionPeriod)
                 .filter(k -> PiPeriodicDestruction.startOf(k) != null)
                 .max(java.util.Comparator.comparing(PiPeriodicDestruction::startOf))
                 .map(PiPeriodicDestruction::labelOf).orElse(null);
         boolean needed = expiryDocsNeeded(c, today);
         List<String> missing = new ArrayList<>();
-        if (!checklist) missing.add(DOC_CHECKLIST);
+        // 개인정보처리 N: 만료 서류는 확약서만 받는다 (점검 체크리스트·파기 확인서 면제)
+        int docsTotal = pi ? 3 : 1;
+        if (pi && !checklist) missing.add(DOC_CHECKLIST);
         if (pledges.isEmpty()) missing.add(DOC_PLEDGE);
-        if (destructions.isEmpty()) missing.add(DOC_DESTRUCTION);
+        if (pi && destructions.isEmpty()) missing.add(DOC_DESTRUCTION);
+        // 개인정보처리 Y 인데 위수탁 계약서 파일이 없음
+        boolean contractDocMissing = pi && ofType(files, ContractFileType.CONTRACT).isEmpty();
 
         List<PiInspection> overdue = inspections.stream().filter(i -> isOverdue(i, today))
                 .sorted(Comparator.comparing(PiInspection::getActionDueDate)).toList();
 
-        boolean consentMissing = "Y".equals(c.getSubcontractYn()) && ofType(files, ContractFileType.SUBCONTRACT_CONSENT).isEmpty();
+        boolean consentMissing = pi && "Y".equals(c.getSubcontractYn()) && ofType(files, ContractFileType.SUBCONTRACT_CONSENT).isEmpty();
 
         // 파기 완료일: 가장 최근에 올린 파기 확인서 기준. 파기 기한(종료 + 5일)보다 늦으면 파기 지연
         PiContractFile latestDestruction = destructions.isEmpty() ? null : destructions.get(0);
         LocalDate destructionDate = latestDestruction == null ? null : latestDestruction.getDocumentDate();
         LocalDate base = endBase(c);
         LocalDate deadline = destructionDeadline(c);
-        boolean late = destructionDate != null && deadline != null && destructionDate.isAfter(deadline);
+        boolean late = pi && destructionDate != null && deadline != null && destructionDate.isAfter(deadline);
         // 확인서 회신 기한(종료 + 30일)이 지났는데 파기 확인서를 아직 받지 못함
         LocalDate replyDeadline = confirmReplyDeadline(c);
-        boolean replyOverdue = latestDestruction == null && replyDeadline != null && replyDeadline.isBefore(today);
+        boolean replyOverdue = pi && latestDestruction == null && replyDeadline != null && replyDeadline.isBefore(today);
 
         List<String> dateMissing = new ArrayList<>();
         if (!pledges.isEmpty() && pledges.get(0).getDocumentDate() == null) dateMissing.add(DOC_PLEDGE + " 서명일");
-        if (!destructions.isEmpty() && destructionDate == null) dateMissing.add(DOC_DESTRUCTION + " 파기 완료일");
+        if (pi && !destructions.isEmpty() && destructionDate == null) dateMissing.add(DOC_DESTRUCTION + " 파기 완료일");
 
+        boolean expiryMissing = needed && !missing.isEmpty();
         return FollowUpResponse.builder()
+                .personalInfoYn(pi ? "Y" : "N")
+                .contractDocMissing(contractDocMissing)
+                // 확인완료: 개인정보처리 N 이고 남은 확인 필요 항목(확약서 미수취·조치 지연)이 없음
+                .confirmed(!pi && !expiryMissing && overdue.isEmpty())
                 .expiryDocsNeeded(needed)
-                .expiryDocsReceived(3 - missing.size())
+                .expiryDocsTotal(docsTotal)
+                .expiryDocsReceived(docsTotal - missing.size())
                 .missingDocs(missing)
-                .expiryDocsMissing(needed && !missing.isEmpty())
+                .expiryDocsMissing(expiryMissing)
                 .actionOverdueCount(overdue.size())
                 .overdueInspections(detail ? overdue.stream().map(i -> FollowUpResponse.OverdueInspection.builder()
                         .inspectionId(i.getInspectionId())

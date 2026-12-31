@@ -44,6 +44,8 @@ public class ContractSummaryResponse {
     private String periodicDestructionMailYn;
     /** 정기 파기확인 관리 시작일 (이 날 이후에 끝나는 기간부터 미수취 판정) */
     private LocalDate periodicDestructionFrom;
+    /** 개인정보처리 위탁 여부 (Y/N) */
+    private String personalInfoYn;
     private String contractDocYn;
     private String subcontractYn;
     private String subcontractorName;
@@ -62,8 +64,14 @@ public class ContractSummaryResponse {
     // ── 보안팀 확인 필요 (목록 조회 시 채움) ──
     /** 만료 서류를 받아야 하는 계약 (종료 / 만료임박 / 만료) */
     private Boolean expiryDocsNeeded;
-    /** 받은 만료 서류 수 (0~3) */
+    /** 받은 만료 서류 수 (0~expiryDocsTotal) */
     private Integer expiryDocsReceived;
+    /** 받아야 하는 만료 서류 수 (개인정보처리 Y 3종 / N 1종) */
+    private Integer expiryDocsTotal;
+    /** 위수탁 계약서 미등록 (개인정보처리 Y 인데 계약서 파일 없음) */
+    private Boolean contractDocMissing;
+    /** 확인완료 (개인정보처리 N 이고 확인 필요 항목 없음) */
+    private Boolean confirmed;
     /** 받아야 하는 만료 서류 중 미수취가 있음 */
     private Boolean expiryDocsMissing;
     /** 조치 예정일이 지난 점검 건수 */
@@ -88,6 +96,9 @@ public class ContractSummaryResponse {
         if (f != null) {
             this.expiryDocsNeeded = f.isExpiryDocsNeeded();
             this.expiryDocsReceived = f.getExpiryDocsReceived();
+            this.expiryDocsTotal = f.getExpiryDocsTotal();
+            this.contractDocMissing = f.isContractDocMissing();
+            this.confirmed = f.isConfirmed();
             this.expiryDocsMissing = f.isExpiryDocsMissing();
             this.actionOverdueCount = f.getActionOverdueCount();
             this.consentMissing = f.isConsentMissing();
@@ -135,6 +146,7 @@ public class ContractSummaryResponse {
                 .periodicDestructionCycleLabel(c.destructionCycle().getLabel())
                 .periodicDestructionMailYn(c.getPeriodicDestructionMailYn())
                 .periodicDestructionFrom(c.getPeriodicDestructionFrom())
+                .personalInfoYn(c.getPersonalInfoYn())
                 .contractDocYn(c.getContractDocYn())
                 .subcontractYn(c.getSubcontractYn())
                 .subcontractorName(c.getSubcontractorName())

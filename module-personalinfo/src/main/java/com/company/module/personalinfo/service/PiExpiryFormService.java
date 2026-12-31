@@ -97,10 +97,15 @@ public class PiExpiryFormService {
         return build(FormType.of(type), contractService.findActive(contractId));
     }
 
-    /** 만료 알림 메일 첨부용 3종 (계약 정보 채움). 일부 양식을 만들지 못해도 나머지는 돌려준다. */
+    /** 계약에 해당하는 만료 양식: 개인정보처리 N 이면 확약서만 (점검 체크리스트·파기 확인서 제외) */
+    public static List<FormType> formsFor(PiContract c) {
+        return c.handlesPersonalInfo() ? List.of(FormType.values()) : List.of(FormType.SECURITY_PLEDGE);
+    }
+
+    /** 만료 알림 메일 첨부용 양식 (Y 3종 / N 확약서만, 계약 정보 채움). 일부 양식을 만들지 못해도 나머지는 돌려준다. */
     public List<PiFileStorage.DownloadFile> mailAttachments(PiContract c) {
         List<PiFileStorage.DownloadFile> list = new ArrayList<>();
-        for (FormType t : FormType.values()) {
+        for (FormType t : formsFor(c)) {
             try {
                 list.add(build(t, c));
             } catch (RuntimeException e) {
@@ -112,8 +117,17 @@ public class PiExpiryFormService {
 
     /** 만료 알림 메일에 첨부하는 양식의 버전 요약 (발송 이력 기록용). 예: 체크리스트 v2 / 확약서 기본 / 파기 확인서 v1 */
     public String versionSummary() {
+        return versionSummary(List.of(FormType.values()));
+    }
+
+    /** 첨부한 양식만의 버전 요약 */
+    public String versionSummary(PiContract c) {
+        return versionSummary(formsFor(c));
+    }
+
+    private String versionSummary(List<FormType> forms) {
         List<String> parts = new ArrayList<>();
-        for (FormType t : FormType.values()) {
+        for (FormType t : forms) {
             parts.add(t.getTemplateType().getShortLabel() + " " + formTemplates.currentVersionLabel(t.getTemplateType()));
         }
         return String.join(" / ", parts);

@@ -106,6 +106,10 @@ public class ContractSaveRequest {
     @Pattern(regexp = YN)
     private String periodicDestructionMailYn = "Y";
 
+    /** 개인정보처리 위탁 여부 (N 이면 계약서·파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 면제) */
+    @Pattern(regexp = YN)
+    private String personalInfoYn = "Y";
+
     /** 개인정보처리 위탁계약서 작성 여부 */
     @Pattern(regexp = YN)
     private String contractDocYn = "N";

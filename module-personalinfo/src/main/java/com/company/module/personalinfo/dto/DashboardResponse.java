@@ -60,4 +60,6 @@ public class DashboardResponse {
     private long destructionLateCount;
     /** 정기 파기 확인서 미수취 기간이 있는 계약 (월/분기/반기, 기간 종료 + 20일 지남) */
     private long periodicDestructionMissingCount;
+    /** 위수탁 계약서 미등록 계약 수 (개인정보처리 Y 인데 계약서 파일 없음) */
+    private long contractDocMissingCount;
 }
