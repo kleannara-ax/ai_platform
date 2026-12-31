@@ -40,6 +40,10 @@ mysql -u {user} -p --default-character-set=utf8mb4 {database} < 07_operation_opt
 - 메뉴 — 그룹 `STEAM_GRP_OPTIMIZE`(운영 최적화)를 만들고, 상위 바로 아래에 있던 `STEAM_MOVE_PLAN` 을 그 아래 '최적화'로 옮기고, `STEAM_MOVE_SUMMARY`(연료비 요약)를 넣는다. 세 메뉴에 6개 역할 권한
 - 환경변수 변경 없음. 데이터 이관 없음
 
+### SRF 인보이스 BSC 메뉴를 지울 때 (2026-12-31)
+
+`migration/2026-12-31_remove_srf_bsc_menu.sql` 만 실행한다. 메뉴와 권한만 지우고 표는 그대로 둔다. 다시 실행해도 안전하다.
+
 ### 복합보일러 새 계약(2026-11~)을 더할 때 (2026-12-23)
 
 `01_schema.sql` → `migration/2026-12-23_combo_new_contract_prices.sql` 순서로 실행한다. 둘 다 다시 실행해도 안전하다.
@@ -270,7 +274,7 @@ DELETE FROM steam_price
 | `steam_srf_invoice_operation_daily` | SRF 인보이스 운영내역 — SRF Boiler invoice › 운영내역 (srf-boiler-invoice-operation.html) (1개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_srf_invoice_monthly` | SRF 인보이스 월별 운영내역 — SRF Boiler invoice › 월별 운영내역 (srf-boiler-invoice-monthly.html) (21개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO)` |
 | `steam_srf_invoice_accumulated` | SRF 인보이스 누계 스팀량 — SRF Boiler invoice › Accumulated steam volume (srf-boiler-invoice-accumulated.html) (3개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO)` |
-| `steam_srf_invoice_bsc` | SRF 인보이스 BSC 단가 — SRF Boiler invoice › BSC (srf-boiler-invoice-bsc.html) (1개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO)` |
+| `steam_srf_invoice_bsc` | SRF 인보이스 BSC 단가 — 인보이스 엑셀의 BSC 시트 (화면은 2026-12-31 에 없앴다) (1개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO)` |
 | `steam_srf_invoice_adjustment` | SRF 인보이스 Adjustment Factor — SRF Boiler invoice › Adjustment Factor (srf-boiler-invoice-adjustment.html) (3개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, SECTION, ITEM_CODE)` |
 | `steam_fluidized_month` | 유동상 월별 계획·비용 — 유동상 운영내역 › 운영실적(사업계획대비·실적비교·도급비용 지급현황), 월별 운영내역 (unit-fluidized-summary.html, unit-fluidized-monthly.html) (17개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO)` |
 | `steam_fluidized_contract_daily` | 유동상 소각로 도급비용 — 유동상 운영내역 › 운영실적 › 소각로 도급비용 (unit-fluidized-summary.html) (4개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
@@ -942,7 +946,7 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 - 계산값(BSC·ASC 금액, TOTAL SERVICE CHARGES, VAT, DEDUCTIONS, NET CASH, 줄 금액·소계, 누계, AF 합계)은 저장하지 않는다.
 - Summary 의 `OTHERS_0` · `OTHERS_1` · `UTILITIES_DEDUCTION` · `OTHER_DEDUCTION_1` · `OTHER_DEDUCTION_2` 는 NULL 이면 Client Invoice 값을 따른다 (값이 있으면 그 값). 마감비교·배분비율이 읽는 복합보일러 스팀구매 합계도 같은 규칙을 쓴다 (`energy-linked-sources.js`).
 - 월별 운영내역과 Accumulated 는 화면이 6월~다음해 5월을 한 해로 보지만 표에는 실제 연/월로 저장한다 (옛 키의 칸 번호 0~6 → 그 해 6~12월, 7~11 → 다음 해 1~5월).
-- 운영내역은 전력량만 입력이다. 스팀생산량·공정수·탈기기급수량은 복합보일러 스팀생산실적(`steam_combo_daily_production`)에서 오고 나머지는 계산이다.
+- 운영내역은 스팀생산량·공정수·탈기기급수량·전력량을 입력한다. 이 표에는 전력량만 저장하고, 나머지 셋은 복합보일러 스팀생산실적(`steam_combo_daily_production`)의 같은 칸을 읽고 쓴다. 다른 열은 계산이다.
 - Client Invoice 는 한 달 16줄 고정 (유틸리티 10 + 두 방향 기타 3줄씩), Adjustment Factor 는 한 해 24줄 고정이다.
 
 ### 매핑표 (옛 키 → 표.컬럼)
@@ -1240,7 +1244,7 @@ SRF Boiler invoice 7개 화면(Summary · Client Invoice · 운영내역 · 월�
 | `RECORD_KEY` (키) | VARCHAR(80) | `recordKey` | 기록 키 (구분 접두어:번호 — 예: accident-record:1763600000000, improvement-item:xlsx-r12) |
 | `FACILITY` | VARCHAR(20) | `facility` | 시설 (FLUIDIZED: 유동상 / SRF: SRF 보일러 / INCINERATOR: 폐합성수지 소각로) |
 | `KIND` | VARCHAR(20) | `kind` | 종류 (ACCIDENT: 사고 / MAINTENANCE: 정비) |
-| `OCCUR_DATE` | VARCHAR(100) | `occurDate` | 일자 — 입력한 글자 그대로 (예: 2025-02-16, 3/16~17) |
+| `OCCUR_DATE` | VARCHAR(100) | `occurDate` | 일자 — 하루 `2026-05-19`, 여러 날 `2026-05-19~05-20`. 저장·조회할 때 이 표기로 맞춘다 (`IncidentDates`) |
 | `REASON` | VARCHAR(1000) | `reason` | 사유 |
 | `ACTION_TAKEN` | VARCHAR(1000) | `actionTaken` | 조치내역 |
 | `DOWNTIME_HOURS` | VARCHAR(100) | `downtimeHours` | 운휴시간(Hr) — 입력한 글자 그대로 |

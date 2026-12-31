@@ -1,6 +1,7 @@
 package com.company.module.steamenergy.dto;
 
 import com.company.module.steamenergy.entity.SteamIncident;
+import com.company.module.steamenergy.service.IncidentDates;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -41,7 +42,7 @@ public class SteamIncidentResponse {
                 .recordKey(e.getRecordKey())
                 .facility(e.getFacility())
                 .kind(e.getKind())
-                .occurDate(e.getOccurDate())
+                .occurDate(IncidentDates.normalize(e.getOccurDate(), e.getYearNo()))   // 전에 다른 모양으로 저장된 일자도 같은 표기로
                 .reason(e.getReason())
                 .actionTaken(e.getActionTaken())
                 .downtimeHours(e.getDowntimeHours())

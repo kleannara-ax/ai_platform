@@ -88,16 +88,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return String(getCellRow(tableName, currentRowKey, colIndex)?.cell_value ?? "");
   }
 
-  function normalizeDateValue(value) {
-    const text = String(value ?? "").trim();
-    if (!/^\d{5}$/.test(text)) return text;
-    const serial = Number(text);
-    if (!Number.isFinite(serial) || serial < 30000 || serial > 60000) return text;
-    const epoch = Date.UTC(1899, 11, 30);
-    const date = new Date(epoch + serial * 86400000);
-    return date.toISOString().slice(0, 10);
-  }
-
   function setCellRow(saved) {
     const uniqueKey = buildUniqueKey(saved.table_name, saved.row_key, Number(saved.col_index || 0));
     const index = cellRows.findIndex((row) => buildUniqueKey(row.table_name, row.row_key, Number(row.col_index || 0)) === uniqueKey);
@@ -116,7 +106,18 @@ document.addEventListener("DOMContentLoaded", () => {
     return `<button type="button" class="accident-button" id="${id}">${label}</button>`;
   }
 
+  const TOTAL_KEYS = ["downtime", "loss"];
+
+  /** 운휴시간 · 손실금액 합계 — 숫자가 하나도 없으면 비운다 */
+  function columnTotal(rows, key) {
+    const numbers = rows.map((row) => String(row[key]).replace(/[,\s]/g, "")).filter((text) => text !== "" && Number.isFinite(Number(text))).map(Number);
+    if (!numbers.length) return "";
+    return numbers.reduce((sum, value) => sum + value, 0).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+  }
+
   function inputHtml(kind, rowId, key, value, inputClass) {
+    // 5/19~20 처럼 적어도 저장할 때 서버(IncidentDates)가 2026-05-19~05-20 으로 맞춘다
+    const hint = key === "date" ? ` placeholder="5/19~20" title="\uD558\uB8E8: 5/19, \uC5EC\uB7EC \uB0A0: 5/19~20 \uB610\uB294 5/31~6/2 \uB85C \uC801\uC73C\uBA74 2026-05-19~05-20 \uBAA8\uC591\uC73C\uB85C \uBC14\uB01D\uB2C8\uB2E4"` : "";
     return `
       <input
         class="accident-input ${inputClass}"
@@ -124,7 +125,7 @@ document.addEventListener("DOMContentLoaded", () => {
         data-kind="${kind}"
         data-row-id="${rowId}"
         data-key="${key}"
-        value="${escapeHtml(value)}"
+        value="${escapeHtml(value)}"${hint}
       />
     `;
   }
@@ -167,7 +168,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const currentRowKey = rowKey(kind, id);
         return {
           id,
-          date: normalizeDateValue(getCellValue(CELL_TABLE, currentRowKey, 1)),
+          date: getCellValue(CELL_TABLE, currentRowKey, 1),
           reason: getCellValue(CELL_TABLE, currentRowKey, 2),
           action: getCellValue(CELL_TABLE, currentRowKey, 3),
           downtime: getCellValue(CELL_TABLE, currentRowKey, 4),
@@ -227,7 +228,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <tr class="summary-row">
             <th class="sticky-col" scope="row" colspan="2">\uD569\uACC4</th>
             <td class="sticky-col-2">${rows.length}\uAC74</td>
-            <td colspan="${Math.max(columns.length - 1, 1)}"></td>
+            ${columns.slice(1).map((column) => (TOTAL_KEYS.includes(column.key) ? `<td class="summary-total">${columnTotal(rows, column.key)}</td>` : "<td></td>")).join("")}
             <td></td>
           </tr>
         </tbody>

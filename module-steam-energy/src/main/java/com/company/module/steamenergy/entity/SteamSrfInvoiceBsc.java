@@ -11,7 +11,7 @@ import java.time.ZoneId;
 /**
  * SRF 인보이스 BSC 단가 — 연도별 한 행 (2026-11 규격 전환, 옛 steam_cell_value 논리 표 대체)
  *
- * <p>화면: SRF Boiler invoice › BSC (srf-boiler-invoice-bsc.html)
+ * <p>인보이스 엑셀의 BSC 시트 (화면은 2026-12-31 에 없앴다)
  * <p>Table: steam_srf_invoice_bsc
  * <p>PK: INVOICE_BSC_ID, UNIQUE: (YEAR_NO)
  */

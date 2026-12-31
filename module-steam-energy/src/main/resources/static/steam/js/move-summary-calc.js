@@ -96,7 +96,7 @@
    * 비교 월 — 실적. 에너지 회계비용 › 연료비 요약과 같은 값을 쓴다 (그 화면에서 직접 고친 값이 먼저, 없으면 연료비 배분비율).
    * src = { ratio(표, 줄번호) → 숫자|null,     // 연료비 배분비율 (t01 스팀생산량 · t02 보일러 연료비 · t03 스팀단가 · t04 호기별 연료비배분 ·
    *                                            //  t06 제품생산량 kg · t11 버너 LNG 비용 · t12 버너 LNG 원단위 · t17 스팀 원단위(기타 포함))
-   *         override(키) → 숫자|null }         // 연료비 요약에서 직접 고친 값 (t1|줄|prod · t1|줄|fuel · t2|줄|usage · price · cost)
+   *         override(키) → 숫자|null }         // 연료비 요약에서 직접 고친 값 (t1|줄|fuel · t2|줄|usage · price · cost)
    */
   function actualModel(year, month, src) {
     const pick = (key, fallback) => {
@@ -105,7 +105,8 @@
     };
     const prod = {}, fuel = {}, steamUnit = {}, lngUnit = { 0: 0 };
     [0, 1, 3, 4, 5].forEach((idx) => {
-      prod[idx] = pick(`t1|${idx}|prod`, () => { const kg = src.ratio("t06", idx + 1); return kg === null ? null : kg / 1000; });
+      const kg = src.ratio("t06", idx + 1);   // 연료비 요약과 같이 늘 배분비율의 kg → 톤
+      prod[idx] = kg === null ? null : kg / 1000;
       fuel[idx] = pick(`t1|${idx}|fuel`, () => src.ratio("t04", idx + 1));
       steamUnit[idx] = src.ratio("t17", idx + 1);
     });

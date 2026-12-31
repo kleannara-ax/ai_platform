@@ -113,7 +113,7 @@ public class SrfBoilerInvoiceWorkbookService {
                 Map<String, Object> styleMap = (Map<String, Object>) cell.get("style");
                 String format = String.valueOf(cell.getOrDefault("format", ""));
                 boolean formula = isOperationFormulaCell(rowIndex, columnIndex);
-                boolean editable = isOperationEditableCell(rowIndex, columnIndex);
+                boolean editable = isOperationEditableCell(rowIndex, columnIndex, year, month);
                 String displayValue = operationDisplayValue(staticValue, rowIndex, columnIndex, year, month, steamValues);
                 // \uD074\uB77C\uC774\uC5B8\uD2B8\uAC00 \uAE30\uB300\uD558\uB294 \uD3C9\uBA74 \uD398\uC774\uB85C\uB4DC \uD615\uD0DC\uB85C \uC815\uB9AC
                 cell.put("row", rowIndex);
@@ -160,15 +160,16 @@ public class SrfBoilerInvoiceWorkbookService {
             if (columnIndex == 3) return String.valueOf(steamValues.getOrDefault("comboSteam-" + day, ""));
             if (columnIndex == 5) return String.valueOf(steamValues.getOrDefault("comboProcess-" + day, ""));
             if (columnIndex == 7) return String.valueOf(steamValues.getOrDefault("comboDeaerator-" + day, ""));
-            if (isOperationEditableCell(rowIndex, columnIndex) || isOperationFormulaCell(rowIndex, columnIndex)) return "";
+            if (columnIndex == 11 || isOperationFormulaCell(rowIndex, columnIndex)) return "";
         }
         if (rowIndex == 35 && columnIndex >= 3 && columnIndex <= 11) return "";
         return staticValue;
     }
 
-    private boolean isOperationEditableCell(int rowIndex, int columnIndex) {
-        // col 5(공정수), 7(탈기기급수) 는 복합보일러 페이지에서 연결되므로 편집 대상에서 제외.
-        return rowIndex >= 4 && rowIndex <= 34 && columnIndex == 11;
+    /** 그 달에 있는 날의 스팀생산량(3) · 공정수(5) · 탈기기급수량(7) · 전력량(11). 3 · 5 · 7 은 복합보일러 스팀생산실적에 저장한다. */
+    private boolean isOperationEditableCell(int rowIndex, int columnIndex, int year, int month) {
+        int day = rowIndex - 3;
+        return day >= 1 && day <= LocalDate.of(year, month, 1).lengthOfMonth() && List.of(3, 5, 7, 11).contains(columnIndex);
     }
 
     private boolean isOperationFormulaCell(int rowIndex, int columnIndex) {

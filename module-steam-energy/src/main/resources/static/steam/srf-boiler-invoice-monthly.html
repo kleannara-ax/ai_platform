@@ -78,7 +78,7 @@
   <script src="/steam/js/steam-thousands.js?v=20261231-1"></script>
   <script src="/steam/js/steam-energy-api.js?v=20261120-spec3"></script>
   <script src="/steam/js/steam-row-store.js?v=20261120-spec3"></script>
-  <script src="/steam/js/srf-store.js?v=20261223-bsc2"></script>
+  <script src="/steam/js/srf-store.js?v=20261231-nobsc"></script>
   <script src="/steam/js/steam-negative-sign.js?v=20261030-neg1"></script>
   <!-- 표 모양 통일 — 페이지 안 <style> 보다 뒤에 읽혀야 한다 -->
   <link rel="stylesheet" href="/steam/css/steam-table-unified.css?v=20261124-stu1" />
@@ -271,7 +271,7 @@
     }
 
     function tdInput(section, idx, field) {
-      return `<td class="input-cell"><input data-section="${section}" data-idx="${idx}" data-field="${field}" /></td>`;
+      return `<td class="input-cell"><input data-section="${section}" data-idx="${idx}" data-field="${field}"${field.endsWith("-unit") ? ' data-decimals="0"' : ""} /></td>`;
     }
     function tdCalc(section, idx, field) {
       return `<td class="computed" data-section="${section}" data-idx="${idx}" data-field="${field}">—</td>`;
@@ -395,7 +395,6 @@
       return Number.isFinite(n) ? n : NaN;
     }
     function fmt(n) { return Number.isFinite(n) ? Math.round(n).toLocaleString("en-US") : "—"; }
-    function fmtDec(n, d = 2) { return Number.isFinite(n) ? n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—"; }
 
     function recomputeSteam() {
       const utilSums = {};
@@ -482,7 +481,7 @@
         document.querySelector(`[data-section="total"][data-idx="${i}"][data-field="ops"]`).textContent = fmt(ops);
         document.querySelector(`[data-section="total"][data-idx="${i}"][data-field="etc"]`).textContent = fmt(etc);
         document.querySelector(`[data-section="total"][data-idx="${i}"][data-field="grand"]`).textContent = fmt(grand);
-        document.querySelector(`[data-section="total"][data-idx="${i}"][data-field="unitPrice"]`).textContent = fmtDec(unitPrice, 2);
+        document.querySelector(`[data-section="total"][data-idx="${i}"][data-field="unitPrice"]`).textContent = fmt(unitPrice);
         if (Number.isFinite(steam)) sSum += steam;
         if (Number.isFinite(ops)) oSum += ops;
         if (Number.isFinite(etc)) eSum += etc;
@@ -593,6 +592,6 @@
     });
   </script>
   <script src="/steam/js/excel-upload-errors.js?v=20260608-sticky3"></script>
-  <script src="/steam/js/srf-excel-controls.js?v=20261223-bsc2"></script>
+  <script src="/steam/js/srf-excel-controls.js?v=20261231-nobsc"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ import com.company.module.steamenergy.service.table.SteamComboDailyProductionAda
 import com.company.module.steamenergy.service.table.SteamIncidentAdapter;
 import com.company.module.steamenergy.service.table.SteamSrfInvoiceAccumulatedAdapter;
 import com.company.module.steamenergy.service.table.SteamSrfInvoiceAdjustmentAdapter;
+import com.company.module.steamenergy.service.IncidentDates;
 import com.company.module.steamenergy.service.table.SteamSrfInvoiceBscAdapter;
 import com.company.module.steamenergy.service.table.SteamSrfInvoiceClientItemAdapter;
 import com.company.module.steamenergy.service.table.SteamSrfInvoiceMonthlyAdapter;
@@ -692,7 +693,7 @@ public class SrfInvoiceExcelImportService {
         Set<String> used = new java.util.HashSet<>();
         List<Integer> emptied = new ArrayList<>();
         layout.rows.forEach((no, line) -> {
-            String date = string(sheet, line, layout.dateCol);
+            String date = IncidentDates.normalize(string(sheet, line, layout.dateCol), year);
             String reason = string(sheet, line, layout.reasonCol);
             String action = layout.actionCol == null ? null : string(sheet, line, layout.actionCol);
             String downtime = layout.downtimeCol == null ? null : string(sheet, line, layout.downtimeCol);
@@ -706,7 +707,7 @@ public class SrfInvoiceExcelImportService {
             Map<String, Object> match = null;
             for (Map<String, Object> candidate : byKey.values()) {
                 if (used.contains(String.valueOf(candidate.get("recordKey")))) continue;
-                if (key(str(candidate.get("occurDate"))).equals(key(date)) && key(str(candidate.get("reason"))).equals(key(reason))) {
+                if (key(IncidentDates.normalize(str(candidate.get("occurDate")), year)).equals(key(date)) && key(str(candidate.get("reason"))).equals(key(reason))) {
                     match = candidate;
                     break;
                 }

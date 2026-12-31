@@ -9,7 +9,6 @@
  *   srf_boiler_invoice_operation    (YYYY-MM)  operation-r{일+4} / col 12 (전력량)     → steam_srf_invoice_operation_daily
  *   srf_boiler_invoice_monthly      (YYYY = 6월이 속한 해)  {steam,ops,etc}|{칸}|{항목} → steam_srf_invoice_monthly   (실제 연/월)
  *   srf_boiler_invoice_accumulated  (YYYY = 6월이 속한 해)  {칸}|{contract,bsc,asc}     → steam_srf_invoice_accumulated (실제 연/월)
- *   srf_boiler_invoice_bsc          (YYYY)     rate                                    → steam_srf_invoice_bsc
  *   srf_boiler_invoice_adjustment   (YYYY)     {표}|{항목}|{coef,base,present}          → steam_srf_invoice_adjustment
  *
  *   srf_boiler_invoice_accumulated_new (YYYY = 11월이 속한 해) {칸}|{contract,contract2,bsc,bsc2,asc} → 같은 표 (새 계약, 11월~10월)
@@ -28,7 +27,7 @@
   var SUMMARY = "srf_boiler_invoice_summary", CLIENT = "srf_boiler_invoice_client", OPERATION = "srf_boiler_invoice_operation",
       MONTHLY = "srf_boiler_invoice_monthly", ACCUMULATED = "srf_boiler_invoice_accumulated",
       ACCUMULATED_NEW = "srf_boiler_invoice_accumulated_new",
-      BSC = "srf_boiler_invoice_bsc", ADJUSTMENT = "srf_boiler_invoice_adjustment";
+      ADJUSTMENT = "srf_boiler_invoice_adjustment";
 
   // Summary(VK): [엑셀 행, col_index, 필드]
   var SUMMARY_ITEMS = [
@@ -69,7 +68,6 @@
     operation: RS.create({ path: "srf-invoice-operation-dailies", keyFields: ["usageDate"], idField: "invoiceOperationId" }),
     monthly: RS.create({ path: "srf-invoice-monthlies", keyFields: ["yearNo", "monthNo"], idField: "invoiceMonthlyId" }),
     accumulated: RS.create({ path: "srf-invoice-accumulateds", keyFields: ["yearNo", "monthNo"], idField: "invoiceAccumulatedId" }),
-    bsc: RS.create({ path: "srf-invoice-bscs", keyFields: ["yearNo"], idField: "invoiceBscId" }),
     adjustment: RS.create({ path: "srf-invoice-adjustments", keyFields: ["yearNo", "section", "itemCode"], idField: "invoiceAdjustmentId" }),
   };
 
@@ -143,8 +141,6 @@
         if (idx < 0) return;
         Object.keys(ACC_NEW_FIELDS).forEach(function (f) { out.push({ rowKey: idx + "|" + f, col: 1, value: row[ACC_NEW_FIELDS[f]] }); });
       });
-    } else if (table === BSC && y) {
-      (await RS.cachedGet("srf-invoice-bscs", y)).forEach(function (row) { out.push({ rowKey: "rate", col: 1, value: row.bscRate }); });
     } else if (table === ADJUSTMENT && y) {
       (await RS.cachedGet("srf-invoice-adjustments", y)).forEach(function (row) {
         Object.keys(ADJ_FIELDS).forEach(function (f) {
@@ -201,9 +197,6 @@
       var c3 = contractToCalendar(y, Number(m[1]));
       return { store: stores.accumulated, scope: { year: c3.year }, key: { yearNo: c3.year, monthNo: c3.month }, field: ACC_NEW_FIELDS[m[2]] };
     }
-    if (table === BSC && y) {
-      return rowKey === "rate" ? { store: stores.bsc, scope: { year: y }, key: { yearNo: y }, field: "bscRate" } : null;
-    }
     if (table === ADJUSTMENT && y) {
       m = /^(afbsc|afbsc-rebase|afasc|afbsc-new|afasc-new)\|([a-z-]+)\|(coef|base|present)$/.exec(rowKey);
       if (!m) return null;
@@ -213,7 +206,7 @@
   }
 
   global.SrfStore = RS.cellShim({
-    tables: [SUMMARY, CLIENT, OPERATION, MONTHLY, ACCUMULATED, ACCUMULATED_NEW, BSC, ADJUSTMENT],
+    tables: [SUMMARY, CLIENT, OPERATION, MONTHLY, ACCUMULATED, ACCUMULATED_NEW, ADJUSTMENT],
     rows: rows,
     locate: locate,
   });

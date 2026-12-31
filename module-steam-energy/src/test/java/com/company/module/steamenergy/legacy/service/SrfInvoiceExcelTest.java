@@ -767,7 +767,7 @@ class SrfInvoiceExcelTest {
         assertEquals("2026-10-27", row.get("occurDate"));
         assertEquals("10.5", row.get("downtimeHours"));
         assertEquals("1.48299745", row.get("lossAmount"));
-        assertEquals("3/13~14", incident.get("2026|srf-accident-record:xlsx-2|").get("occurDate"));
+        assertEquals("2026-03-13~03-14", incident.get("2026|srf-accident-record:xlsx-2|").get("occurDate"));
     }
 
     @Test

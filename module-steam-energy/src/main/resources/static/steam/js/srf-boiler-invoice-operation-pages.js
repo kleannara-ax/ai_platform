@@ -22,6 +22,10 @@ document.addEventListener("DOMContentLoaded", () => {
     payload: null,
   };
 
+  // 복합보일러 스팀생산실적과 함께 쓰는 열 — 여기서 고치면 그 표(steam_combo_daily_production)에 바로 저장한다
+  const COMBO_FIELDS = { 3: "comboSteam", 5: "comboProcess", 7: "comboDeaerator" };
+  const comboStore = window.SteamRowStore.create({ path: "combo-daily-productions", keyFields: ["usageDate"], idField: "comboProductionId" });
+
   initPeriodControls();
   bindEvents();
   loadOperation();
@@ -143,13 +147,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // 헤더 행(원본 row 2) 의 특정 컬럼에 다른 페이지 출처를 툴팁으로 안내.
-  //   col 3 -> 복합보일러 스팀생산실적 의 스팀구매량(T/D)
-  //   col 5 -> 복합보일러 스팀생산실적 의 공정수판매량
-  //   col 7 -> 복합보일러 스팀생산실적 의 탈기기급수량
+  //   col 3 <-> 복합보일러 스팀생산실적 의 스팀구매량(T/D)
+  //   col 5 <-> 복합보일러 스팀생산실적 의 공정수판매량
+  //   col 7 <-> 복합보일러 스팀생산실적 의 탈기기급수량
   const HEADER_SOURCE_HINTS = {
-    "2-3": "복합보일러 스팀생산실적 ▸ 스팀구매량 (T/D) 에서 자동으로 가져옵니다",
-    "2-5": "복합보일러 스팀생산실적 ▸ 공정수판매량 (㎥/D) 에서 자동으로 가져옵니다",
-    "2-7": "복합보일러 스팀생산실적 ▸ 탈기기급수량 (㎥/D) 에서 자동으로 가져옵니다",
+    "2-3": "복합보일러 스팀생산실적 ▸ 스팀구매량 (T/D) 과 같은 값입니다. 어느 쪽에서 고쳐도 함께 바뀝니다",
+    "2-5": "복합보일러 스팀생산실적 ▸ 공정수판매량 (㎥/D) 과 같은 값입니다. 어느 쪽에서 고쳐도 함께 바뀝니다",
+    "2-7": "복합보일러 스팀생산실적 ▸ 탈기기급수량 (㎥/D) 과 같은 값입니다. 어느 쪽에서 고쳐도 함께 바뀝니다",
   };
 
   function headerSourceHint(rowIndex, columnIndex) {
@@ -172,13 +176,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const classes = [
       cell?.formula ? "formula-cell" : "",
       editable ? "editable-cell" : "",
-      linked ? "linked-cell" : "",
+      linked && !editable ? "linked-cell" : "",
       hint ? "linked-source-header" : "",
     ].filter(Boolean).join(" ");
     if (editable) {
       return `
         <td class="${classes}" style="${escapeAttribute(style)}"${spanAttrs}${titleAttr}>
-          <input class="invoice-cell-input" type="text" value="${escapeHtml(value)}" data-row="${rowIndex}" data-col="${columnIndex}" />
+          <input class="invoice-cell-input" type="text" value="${escapeHtml(value)}" data-row="${rowIndex}" data-col="${columnIndex}"${linked ? ` data-raw-value="${escapeAttribute(String(cell?.value ?? ""))}"` : ""} />
         </td>
       `;
     }
@@ -329,6 +333,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const rowIndex = Number(input.dataset.row);
     const columnIndex = Number(input.dataset.col);
     if (!Number.isFinite(rowIndex) || !Number.isFinite(columnIndex)) return;
+    if (COMBO_FIELDS[columnIndex]) return saveComboCell(input, rowIndex, columnIndex);
     const existing = storedCell(rowIndex, columnIndex);
     const payload = {
       month: monthKey(),
@@ -350,6 +355,33 @@ document.addEventListener("DOMContentLoaded", () => {
     if (index >= 0) state.cellRows[index] = saved;
     else state.cellRows.push(saved);
     renderCalculatedCells();
+  }
+
+  async function saveComboCell(input, rowIndex, columnIndex) {
+    const cell = findPayloadCell(rowIndex, columnIndex);
+    const text = input.value.replace(/[,\s]/g, "");
+    const value = text === "" ? null : Number(text);
+    if (!cell || Number.isNaN(value)) {
+      window.alert("숫자로 입력해 주세요.");
+      input.value = formatCellValue(cell?.value ?? "", cell?.format || "", false);
+      return;
+    }
+    const day = rowIndex - 3;
+    const period = { year: state.year, month: Number(state.month) };
+    const before = cell.value;
+    cell.value = value === null ? "" : String(value);
+    input.dataset.rawValue = cell.value;
+    renderCalculatedCells();
+    try {
+      await comboStore.save({ usageDate: window.SteamEnergyApi.isoDate(period.year, period.month, day) }, { [COMBO_FIELDS[columnIndex]]: value }, period);
+      if (input !== document.activeElement) input.value = formatCellValue(cell.value, cell.format || "", false);
+    } catch (error) {
+      cell.value = before;
+      input.dataset.rawValue = before;
+      input.value = formatCellValue(before, cell.format || "", false);
+      renderCalculatedCells();
+      window.alert(`저장하지 못했습니다: ${error.message || error}`);
+    }
   }
 
   function renderCalculatedCells() {

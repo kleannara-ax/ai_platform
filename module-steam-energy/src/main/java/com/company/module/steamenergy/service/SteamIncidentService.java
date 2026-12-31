@@ -81,15 +81,16 @@ public class SteamIncidentService {
     private record Upsert(SteamIncident entity, boolean updated) {}
 
     private Upsert upsert(SteamIncidentSaveRequest r) {
+        String occurDate = IncidentDates.normalize(r.getOccurDate(), r.getYearNo());
         SteamIncident active = repository.findActive(r.getYearNo(), r.getRecordKey()).orElse(null);
         if (active != null) {
-            active.update(r.getFacility(), r.getKind(), r.getOccurDate(), r.getReason(), r.getActionTaken(), r.getDowntimeHours(), r.getLossAmount(), r.getNote(), r.getSortOrder(), null);
+            active.update(r.getFacility(), r.getKind(), occurDate, r.getReason(), r.getActionTaken(), r.getDowntimeHours(), r.getLossAmount(), r.getNote(), r.getSortOrder(), null);
             return new Upsert(active, true);
         }
         SteamIncident deleted = repository.findAnyByKey(r.getYearNo(), r.getRecordKey()).orElse(null);
         if (deleted != null) {
             deleted.restore(null);
-            deleted.update(r.getFacility(), r.getKind(), r.getOccurDate(), r.getReason(), r.getActionTaken(), r.getDowntimeHours(), r.getLossAmount(), r.getNote(), r.getSortOrder(), null);
+            deleted.update(r.getFacility(), r.getKind(), occurDate, r.getReason(), r.getActionTaken(), r.getDowntimeHours(), r.getLossAmount(), r.getNote(), r.getSortOrder(), null);
             return new Upsert(deleted, true);
         }
         SteamIncident created = repository.save(SteamIncident.builder()
@@ -97,7 +98,7 @@ public class SteamIncidentService {
                 .recordKey(r.getRecordKey())
                 .facility(r.getFacility())
                 .kind(r.getKind())
-                .occurDate(r.getOccurDate())
+                .occurDate(occurDate)
                 .reason(r.getReason())
                 .actionTaken(r.getActionTaken())
                 .downtimeHours(r.getDowntimeHours())

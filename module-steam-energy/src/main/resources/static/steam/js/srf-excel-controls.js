@@ -7,7 +7,7 @@
  *   업로드    POST /steam-energy-api/srf-invoice-excel/import-excel  (file) — 기간은 엑셀의 Invoice for the period 로 정해진다
  *
  * 업로드가 끝나면 그 기간으로 공유 기간을 맞추고 화면을 다시 불러온 뒤, 반영 결과와 확인할 점(경고)을 보여 준다.
- * 연도만 고르는 화면(월별 · Accumulated · BSC · Adjustment · 사고이력)에는 내려받을 월을 고르는 칸을 함께 붙인다.
+ * 연도만 고르는 화면(월별 · Accumulated · Adjustment · 사고이력)에는 내려받을 월을 고르는 칸을 함께 붙인다.
  *
  * 필요: platform-iframe-compat.js (토큰), excel-upload-errors.js (오류 글자)
  */

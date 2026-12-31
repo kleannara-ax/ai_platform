@@ -9,6 +9,8 @@
  *     "TOTAL SERVICE CHARGES FOR THE MONTH" (원) 를 백만원으로 바꾼 값
  *  3) 복합 LNG 사용량, 처분부담금 등 — SRF Boiler Client Invoice 1. Utilities(전력 제외) + 2. Other Charge
  *     청구금액 합을 백만원으로 바꾼 값
+ *  4) 호기별 스팀사용량(톤) — 원단위 일지 › 스팀 사용량의 일별 값 월 합계
+ *  5) 버너 LNG 사용량(㎥) — 원단위 일지 › LNG 연료 사용 비용의 버너 사용량 월 합계
  */
 (function (global) {
   "use strict";
@@ -231,6 +233,52 @@
     return out;
   }
 
+  function hasValue(value) { return value !== null && value !== undefined && value !== ""; }
+
+  /** out[월][항목] 에 더한다. 빈 값은 더하지 않아, 한 번도 적지 않은 달은 그 항목이 없다. */
+  function addMonthly(out, usageDate, key, value) {
+    if (!hasValue(value)) return;
+    const month = Number(String(usageDate).slice(5, 7));
+    if (!out[month]) out[month] = {};
+    out[month][key] = round((out[month][key] || 0) + Number(value), 6);
+  }
+
+  /**
+   * 한 해의 호기별 월 스팀사용량(톤) — { 월: { pm2, pm3, tm3, tm4, tm5 } }. 스팀 사용량 화면(steamMetric)과 같은 식이다.
+   *   제지 2호기 = 본체 + 코터,  제지 3호기 = 본체 + 코터 + 디스퍼저 + 환기,  화장지 = 스팀
+   */
+  async function fetchSteamUsage(year) {
+    const [units, commons] = await Promise.all([
+      global.SteamEnergyApi.get(`/unit-daily-usages?year=${Number(year)}`),
+      global.SteamEnergyApi.get(`/unit-daily-commons?year=${Number(year)}`),
+    ]);
+    const out = {};
+    const TISSUE = { "TM-3": "tm3", "TM-4": "tm4", "TM-5": "tm5" };
+    (units || []).forEach((row) => {
+      if (row.machineCode === "PM-2") [row.mainSteam, row.coaterSteam].forEach((v) => addMonthly(out, row.usageDate, "pm2", v));
+      if (row.machineCode === "PM-3") [row.mainSteam, row.coaterSteam, row.ventilationSteam].forEach((v) => addMonthly(out, row.usageDate, "pm3", v));
+      if (TISSUE[row.machineCode]) addMonthly(out, row.usageDate, TISSUE[row.machineCode], row.steam);
+    });
+    // 디스퍼저는 공용 표에 따로 있다. 제지 3호기를 적지 않은 달에 0 만 들어 있을 수 있어, 3호기 값이 있는 달에만 더한다
+    (commons || []).forEach((row) => {
+      if (out[Number(String(row.usageDate).slice(5, 7))]?.pm3 !== undefined) addMonthly(out, row.usageDate, "pm3", row.disperserTotal);
+    });
+    return out;
+  }
+
+  /** 한 해의 호기별 월 버너 LNG 사용량(㎥) — { 월: { pm3, tm3, tm4, tm5 } } */
+  async function fetchBurnerLng(year) {
+    const rows = await global.SteamEnergyApi.get(`/lng-daily-usages?year=${Number(year)}`);
+    const out = {};
+    (rows || []).forEach((row) => {
+      addMonthly(out, row.usageDate, "pm3", row.burnerPm3);
+      addMonthly(out, row.usageDate, "tm3", row.burnerTm3);
+      addMonthly(out, row.usageDate, "tm4", row.burnerTm4);
+      addMonthly(out, row.usageDate, "tm5", row.burnerTm5);
+    });
+    return out;
+  }
+
   /** 캐시된 값을 바로 돌려준다 — 미리 fetchCompositeSteamPurchase 를 불러 둬야 한다. */
   function compositeSteamPurchaseSync(year) {
     return (srfCache.year === String(year) && srfCache.data) ? srfCache.data : {};
@@ -251,6 +299,8 @@
     compositeSteamPurchaseSync,
     fetchCompositeLngEtc,
     compositeLngEtcSync,
+    fetchSteamUsage,
+    fetchBurnerLng,
     resetCache,
   };
 })(window);
