@@ -14,6 +14,8 @@ import java.util.List;
  *   <li>재위탁 동의서 누락: 재위탁 Y 인데 재위탁 동의서 파일이 없음</li>
  *   <li>파기 지연: 파기 확인서의 파기 완료일이 파기 기한(계약 종료 기준일 + 5일, 표준 개인정보 보호지침 제10조)보다 늦음</li>
  *   <li>확인서 회신 지연: 회신 기한(계약 종료 기준일 + 30일)이 지났는데 파기 확인서를 받지 못함</li>
+ *   <li>위수탁 계약서 미등록: 개인정보처리 Y 인데 위수탁 계약서 파일이 없음</li>
+ *   <li>개인정보처리 N: 계약서·점검 체크리스트·파기 확인서·재위탁 동의서·정기 파기확인 면제 (만료 서류는 확약서만) → 남은 항목이 없으면 확인완료</li>
  *   <li>정기 파기확인 미수취: 정기 파기확인(월/분기/반기) 계약에서 기간 종료 + 20일이 지났는데 그 기간 파기 확인서를 받지 못함</li>
  * </ul>
  */
@@ -21,9 +23,17 @@ import java.util.List;
 @Builder
 public class FollowUpResponse {
 
+    /** 개인정보처리 위탁 여부 (Y/N) */
+    private String personalInfoYn;
+    /** 위수탁 계약서 미등록 (개인정보처리 Y 인데 위수탁 계약서 파일 없음) */
+    private boolean contractDocMissing;
+    /** 확인완료 (개인정보처리 N 이고 확인 필요 항목 없음) */
+    private boolean confirmed;
+    /** 받아야 하는 만료 서류 수 (Y 3종 / N 1종: 확약서) */
+    private int expiryDocsTotal;
     /** 만료 서류를 받아야 하는 계약인지 (종료 / 만료임박 / 만료) */
     private boolean expiryDocsNeeded;
-    /** 받은 만료 서류 수 (0~3) */
+    /** 받은 만료 서류 수 (0~expiryDocsTotal) */
     private int expiryDocsReceived;
     /** 받아야 하는데 아직 못 받은 서류 이름 */
     private List<String> missingDocs;

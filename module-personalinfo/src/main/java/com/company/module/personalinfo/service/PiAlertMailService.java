@@ -312,7 +312,7 @@ public class PiAlertMailService {
                     .filter(a -> f.getMissingDocs().stream().anyMatch(m -> a.fileName().startsWith(missingFormPrefix(m))))
                     .toList();
             if (sendAndRecord(id.get(), recipients, subject, docsReminderBody(c, f, today, attachments), attachments,
-                    attachments.isEmpty() ? null : expiryForms.versionSummary()) == AlertSendStatus.SENT) {
+                    attachments.isEmpty() ? null : expiryForms.versionSummary(c)) == AlertSendStatus.SENT) {
                 sent++;
             }
         }
@@ -446,6 +446,7 @@ public class PiAlertMailService {
                 .filter(c -> c.getContractStartDate() == null || !c.getContractStartDate().isAfter(deadline))
                 .filter(c -> c.getContractEndDate() == null || c.isAutoRenewing() || !c.getContractEndDate().isBefore(monthStart))
                 .filter(c -> !inspected.contains(c.getContractId()))
+                .filter(PiContract::handlesPersonalInfo) // 개인정보처리 N 은 점검 대상 아님
                 .toList();
         int sent = 0;
         List<String[]> rows = new ArrayList<>();
@@ -542,7 +543,7 @@ public class PiAlertMailService {
     int[] runPeriodicDestructionAlerts(LocalDate today) {
         int req = 0, ovd = 0;
         for (PiContract c : contractRepository.findByDeletedYnOrderByContractIdAsc("N")) {
-            if (!c.isPeriodicDestruction() || "N".equals(c.getPeriodicDestructionMailYn())) {
+            if (!c.handlesPersonalInfo() || !c.isPeriodicDestruction() || "N".equals(c.getPeriodicDestructionMailYn())) {
                 continue;
             }
             List<PiContractFile> files = fileRepository.findByContractIdAndDeletedYnOrderByFileIdDesc(c.getContractId(), "N").stream()
@@ -909,7 +910,7 @@ public class PiAlertMailService {
             try {
                 // 계약만료시 점검 양식 3종(체크리스트·확약서·파기 확인서)을 계약 정보로 채워 첨부
                 List<PiFileStorage.DownloadFile> attachments = expiryForms.mailAttachments(c);
-                formVersions = attachments.isEmpty() ? null : expiryForms.versionSummary();
+                formVersions = attachments.isEmpty() ? null : expiryForms.versionSummary(c);
                 String html = bodyOf(c, stage, today, manual == null ? null : manual.getMessage(),
                         attachments.stream().map(PiFileStorage.DownloadFile::fileName).toList(), expiryStatus(c));
                 SendOutcome o = sendEach(sender, recipients, subjectOf(c, stage), html, attachments);
@@ -1009,9 +1010,11 @@ public class PiAlertMailService {
         StringBuilder sb = new StringBuilder();
         sb.append("<div style=\"font-family:'Malgun Gothic',sans-serif;font-size:14px;color:#111\">");
         sb.append("<h3 style=\"margin:0 0 12px\">개인정보 위수탁 계약 만료 안내</h3>");
-        sb.append("<p>아래 개인정보 처리 위탁 계약의 만료일이 다가왔습니다(또는 만료되었습니다).<br>")
+        boolean pi = c.handlesPersonalInfo();
+        sb.append("<p>아래 위탁 계약의 만료일이 다가왔습니다(또는 만료되었습니다).<br>")
           .append("계약 갱신 여부를 확인하고, 계약을 종료하는 경우 <b>만료일 전에</b> 협력사로부터 ")
-          .append("<b>계약만료시 점검 체크리스트, 정보보호 및 비밀유지 확약서, 개인정보 파기 확인서</b>를 받아 주세요.</p>");
+          .append(pi ? "<b>계약만료시 점검 체크리스트, 정보보호 및 비밀유지 확약서, 개인정보 파기 확인서</b>를 받아 주세요.</p>"
+                     : "<b>정보보호 및 비밀유지 확약서</b>를 받아 주세요. (개인정보처리 위탁이 아닌 계약이라 점검 체크리스트·파기 확인서는 받지 않습니다)</p>");
         if (StringUtils.hasText(extraMessage)) {
             sb.append("<p style=\"padding:8px 12px;background:#f3f4f6;border-left:3px solid #4f46e5\">")
               .append(esc(extraMessage).replace("\n", "<br>")).append("</p>");
@@ -1023,7 +1026,7 @@ public class PiAlertMailService {
               .append(esc(nz(r[1]))).append("</td></tr>");
         }
         sb.append("</table>");
-        appendExpiryForms(sb, attachmentNames, received);
+        appendExpiryForms(sb, attachmentNames, received, pi);
         if (StringUtils.hasText(baseUrl)) {
             String link = baseUrl + "/personalinfo/index.html#/contracts/" + c.getContractId();
             sb.append("<p style=\"margin-top:16px\"><a href=\"").append(esc(link)).append("\">시스템에서 계약 상세 보기</a></p>");
@@ -1034,7 +1037,7 @@ public class PiAlertMailService {
     }
 
     /** 계약만료시 점검 자료 안내 (첨부 양식 + 수취 현황) */
-    private static void appendExpiryForms(StringBuilder sb, List<String> attachmentNames, boolean[] received) {
+    private static void appendExpiryForms(StringBuilder sb, List<String> attachmentNames, boolean[] received, boolean pi) {
         String[][] items = {
                 {"계약만료시 점검 체크리스트 (엑셀)", "체크리스트의 '3.계약변경 만료시 체크' 시트 작성"},
                 {"정보보호 및 비밀유지 확약서", "대표자 날인 / 개인정보 보호책임자 서명"},
@@ -1051,6 +1054,9 @@ public class PiAlertMailService {
           .append("<th style=\"text-align:left;padding:6px 10px;border:1px solid #ddd;background:#f8fafc\">작성 안내</th>")
           .append("<th style=\"text-align:left;padding:6px 10px;border:1px solid #ddd;background:#f8fafc\">수취 현황</th></tr>");
         for (int i = 0; i < items.length; i++) {
+            if (!pi && i != 1) {
+                continue; // 개인정보처리 N: 확약서만 안내
+            }
             boolean ok = received != null && received.length > i && received[i];
             sb.append("<tr><td style=\"padding:6px 10px;border:1px solid #ddd\">").append(esc(items[i][0]))
               .append("</td><td style=\"padding:6px 10px;border:1px solid #ddd;color:#4b5563\">").append(esc(items[i][1]))

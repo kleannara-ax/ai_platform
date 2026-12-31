@@ -238,6 +238,7 @@
         ['ACTION_OVERDUE', '조치 지연', d.actionOverdueCount, 'fa-hourglass-end', '점검 결과 조치 필요 항목의 조치 예정일이 지났는데 조치 완료가 아닌 계약'],
         ['CONSENT_MISSING', '재위탁 동의서 누락', d.consentMissingCount, 'fa-file-contract', '재위탁 Y 인데 재위탁 동의서 파일이 없는 계약'],
         ['DESTRUCTION_LATE', '파기 지연', d.destructionLateCount, 'fa-clock-rotate-left', '파기 확인서의 파기 완료일이 파기 기한(계약 종료 + 5일, 표준 개인정보 보호지침 제10조)보다 늦은 계약'],
+        ['CONTRACT_DOC_MISSING', '위수탁 계약서 미등록', d.contractDocMissingCount || 0, 'fa-file-circle-xmark', '개인정보처리 Y 인데 위수탁 계약서 파일을 올리지 않은 계약'],
         ['PERIODIC_DESTRUCTION_MISSING', '정기 파기확인서 미수취', d.periodicDestructionMissingCount || 0, 'fa-calendar-xmark', '정기 파기확인(월·분기·반기) 계약 중 기간 종료 + 20일이 지났는데 그 기간 파기 확인서를 받지 못한 계약'],
       ];
       document.getElementById('pi-followup-bar')?.remove();
@@ -272,7 +273,7 @@
   }
 
   /** 현재 카드 필터 안내 (목록 제목 옆) */
-  const FOLLOW_UP_LABEL = { EXPIRY_DOCS_MISSING: '만료 서류 미수취', ACTION_OVERDUE: '조치 지연', CONSENT_MISSING: '재위탁 동의서 누락', DESTRUCTION_LATE: '파기 지연', PERIODIC_DESTRUCTION_MISSING: '정기 파기확인서 미수취' };
+  const FOLLOW_UP_LABEL = { EXPIRY_DOCS_MISSING: '만료 서류 미수취', ACTION_OVERDUE: '조치 지연', CONSENT_MISSING: '재위탁 동의서 누락', DESTRUCTION_LATE: '파기 지연', PERIODIC_DESTRUCTION_MISSING: '정기 파기확인서 미수취', CONTRACT_DOC_MISSING: '위수탁 계약서 미등록' };
   function yearFilterLabel() {
     const c = listState.cond; const y = listState.baseYear;
     if (c.followUp) return `확인 필요 · ${FOLLOW_UP_LABEL[c.followUp] || c.followUp} (오늘 기준)`;
@@ -369,16 +370,23 @@
   /** 목록 상태 칸의 확인 필요 표시 */
   function followUpChips(r) {
     const out = [];
-    if (r.expiryDocsNeeded && r.expiryDocsReceived != null) {
-      out.push(r.expiryDocsReceived >= 3
-        ? '<span class="pi-term-chip ok" title="만료 서류 3종(만료 점검 체크리스트·확약서·파기 확인서) 모두 수취"><i class="fas fa-check"></i>만료서류 3/3</span>'
-        : `<span class="pi-term-chip miss" title="만료 서류 3종 중 ${r.expiryDocsReceived}종 수취"><i class="fas fa-file-circle-exclamation"></i>만료서류 ${r.expiryDocsReceived}/3</span>`);
+    if (r.personalInfoYn === 'N') {
+      out.push(r.confirmed
+        ? '<span class="pi-term-chip ok" title="개인정보처리 위탁이 아닌 계약 — 계약서·파기 확인서·점검 이력 없이 확인완료"><i class="fas fa-circle-check"></i>확인완료</span>'
+        : '<span class="pi-term-chip periodic" title="개인정보처리 위탁이 아닌 계약 (확약서·조치만 확인)"><i class="fas fa-user-slash"></i>개인정보 미처리</span>');
     }
+    const total = r.expiryDocsTotal || 3;
+    if (r.expiryDocsNeeded && r.expiryDocsReceived != null) {
+      out.push(r.expiryDocsReceived >= total
+        ? `<span class="pi-term-chip ok" title="만료 서류 ${total}종 모두 수취"><i class="fas fa-check"></i>만료서류 ${total}/${total}</span>`
+        : `<span class="pi-term-chip miss" title="만료 서류 ${total}종 중 ${r.expiryDocsReceived}종 수취"><i class="fas fa-file-circle-exclamation"></i>만료서류 ${r.expiryDocsReceived}/${total}</span>`);
+    }
+    if (r.contractDocMissing) out.push('<span class="pi-term-chip warn" title="개인정보처리 Y 인데 위수탁 계약서 파일 없음"><i class="fas fa-file-circle-xmark"></i>계약서 미등록</span>');
     if (r.actionOverdueCount) out.push(`<span class="pi-term-chip miss" title="조치 예정일이 지난 점검 ${r.actionOverdueCount}건"><i class="fas fa-hourglass-end"></i>조치지연</span>`);
     if (r.consentMissing) out.push('<span class="pi-term-chip warn" title="재위탁 Y 인데 재위탁 동의서 파일 없음"><i class="fas fa-file-contract"></i>동의서 누락</span>');
     if (r.confirmReplyOverdue) out.push('<span class="pi-term-chip miss" title="계약 종료 + 30일(확인서 회신 기한)이 지났는데 파기 확인서 미수취"><i class="fas fa-envelope-open-text"></i>파기확인서 회신지연</span>');
     if (r.destructionLate) out.push('<span class="pi-term-chip warn" title="파기 완료일이 파기 기한(계약 종료 + 5일)보다 늦음"><i class="fas fa-clock-rotate-left"></i>파기지연</span>');
-    if (r.periodicDestructionYn === 'Y') {
+    if (r.periodicDestructionYn === 'Y' && r.personalInfoYn !== 'N') {
       out.push(r.periodicDestructionOverdueCount
         ? `<span class="pi-term-chip miss" title="정기 파기확인(${esc(r.periodicDestructionCycleLabel)}) 확인서 미수취 ${r.periodicDestructionOverdueCount}개 기간 (기간 종료 + 20일 지남)"><i class="fas fa-calendar-xmark"></i>정기파기 미수취 ${r.periodicDestructionOverdueCount}</span>`
         : `<span class="pi-term-chip periodic" title="정기 파기확인 ${esc(r.periodicDestructionCycleLabel)}별${r.periodicDestructionLastLabel ? ' · 최근 수취 ' + esc(r.periodicDestructionLastLabel) : ''}"><i class="fas fa-calendar-check"></i>정기파기 ${esc(r.periodicDestructionCycleLabel)}</span>`);
@@ -508,7 +516,7 @@
     // 신규 등록: 로그인 ID 가 서비스 담당자로 등록되어 있지 않으면 등록 불가
     if (!c && !myServices().length) { alert(NEED_SVC_MSG); go('#/contracts'); return; }
     const isEdit = !!c;
-    const v = c || { ismsScopeYn: 'Y', autoRenewYn: 'N', autoRenewPeriodMonths: 12, periodicDestructionYn: 'N', periodicDestructionCycle: 'QUARTER', periodicDestructionMailYn: 'Y', contractDocYn: 'N', subcontractYn: 'N', alertYn: 'Y', alertDaysBefore: 30, vendorName: presetVendor || '' };
+    const v = c || { ismsScopeYn: 'Y', autoRenewYn: 'N', autoRenewPeriodMonths: 12, periodicDestructionYn: 'N', periodicDestructionCycle: 'QUARTER', periodicDestructionMailYn: 'Y', personalInfoYn: 'Y', contractDocYn: 'N', subcontractYn: 'N', alertYn: 'Y', alertDaysBefore: 30, vendorName: presetVendor || '' };
     crumb.innerHTML = `<a href="#/contracts">계약 목록</a> &gt; ${isEdit ? `<a href="#/contracts/${c.contractId}">${esc(c.vendorName)}</a> &gt; 수정` : '계약 등록'}`;
     const radio = (name, value) => `
       <div class="btn-group btn-group-sm" role="group" aria-label="${name}">
@@ -553,8 +561,13 @@
             <div class="col-md-2">${input('serviceName', '관련 서비스', v.serviceName, 'maxlength="200" placeholder="예: 자사몰, OMS"')}</div>
             <div class="col-md-2"><label class="form-label d-block">ISMS 범위</label>${radio('ismsScopeYn', v.ismsScopeYn)}</div>
             <div class="col-12 d-none" id="same-vendor-hint" role="status" aria-live="polite"></div>
-            <div class="col-md-8"><label class="form-label pi-required" for="f-entrustedTask">위탁업무 내용</label>
-              <textarea class="form-control" id="f-entrustedTask" name="entrustedTask" rows="3" maxlength="1000" required>${esc(v.entrustedTask)}</textarea></div>
+            <div class="col-md-8"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <label class="form-label pi-required mb-1" for="f-entrustedTask">위탁업무 내용</label>
+                <div class="form-check mb-1" title="체크 해제 시 위수탁 계약서·만료 파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 없이 '확인완료'로 표시 (만료 서류는 확약서만)">
+                  <input class="form-check-input" type="checkbox" id="f-personalInfoYn" ${v.personalInfoYn !== 'N' ? 'checked' : ''}>
+                  <label class="form-check-label fw-semibold" for="f-personalInfoYn">개인정보처리</label></div></div>
+              <textarea class="form-control" id="f-entrustedTask" name="entrustedTask" rows="3" maxlength="1000" required>${esc(v.entrustedTask)}</textarea>
+              <div class="form-text" id="personal-info-hint">${v.personalInfoYn === 'N' ? '개인정보처리 아님: 계약서·파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 면제 (만료 시 확약서만)' : '개인정보처리: 위수탁 계약서·만료 파기 확인서·점검 이력 필요'}</div></div>
             <div class="col-md-4"><fieldset class="pi-periodic-box" id="periodic-destruction-box">
               <legend class="form-label mb-1">정기 파기확인</legend>
               <div class="form-check">
@@ -669,6 +682,11 @@
            ${mail ? '기간이 끝나면 요청 메일, 기한이 지나면 독촉 메일을 기간마다 1회 담당자에게 보냅니다.' : '<span class="text-warning-emphasis">메일은 보내지 않고 화면에만 표시합니다.</span>'}`
         : '체크하면 월·분기·반기마다 파기 확인서를 받아 관리합니다(예: 이벤트 경품 발송 후 개인정보 파기).';
     };
+    document.getElementById('f-personalInfoYn')?.addEventListener('change', (e) => {
+      document.getElementById('personal-info-hint').textContent = e.target.checked
+        ? '개인정보처리: 위수탁 계약서·만료 파기 확인서·점검 이력 필요'
+        : '개인정보처리 아님: 계약서·파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 면제 (만료 시 확약서만)';
+    });
     ['f-periodicDestructionYn', 'f-periodicDestructionCycle', 'f-periodicDestructionMailYn']
       .forEach((id) => document.getElementById(id).addEventListener('change', syncPeriodic));
     syncPeriodic();
@@ -711,6 +729,7 @@
         }
         body.autoRenewPeriodMonths = months >= 1 && months <= 120 ? months : 12;
       }
+      body.personalInfoYn = document.getElementById('f-personalInfoYn').checked ? 'Y' : 'N';
       body.periodicDestructionYn = document.getElementById('f-periodicDestructionYn').checked ? 'Y' : 'N';
       body.periodicDestructionCycle = document.getElementById('f-periodicDestructionCycle').value;
       body.periodicDestructionMailYn = document.getElementById('f-periodicDestructionMailYn').checked ? 'Y' : 'N';
@@ -921,8 +940,11 @@
     const f = c.followUp;
     if (!f) return '';
     const items = [];
+    if (f.contractDocMissing) {
+      items.push(`<li><b>위수탁 계약서 미등록</b>: 개인정보처리 위탁 계약인데 위수탁 계약서 파일이 없습니다. <a href="#contract-file-section" class="pi-fu-jump" data-target="contract-file-section" data-filetype="CONTRACT">[위수탁 계약서 올리기]</a></li>`);
+    }
     if (f.expiryDocsMissing) {
-      items.push(`<li><b>만료 서류 미수취 ${3 - f.expiryDocsReceived}종</b>: ${esc(f.missingDocs.join(', '))}
+      items.push(`<li><b>만료 서류 미수취 ${(f.expiryDocsTotal || 3) - f.expiryDocsReceived}종</b>: ${esc(f.missingDocs.join(', '))}
         <a href="#expiry-check-section" class="ms-1 pi-fu-jump" data-target="expiry-check-section">[계약만료시 점검으로]</a>
         ${c.terminatedYn === 'Y' ? `<span class="text-muted ms-1">· 독촉 메일 ${c.expiryDocsRemindYn === 'N' ? '<b>꺼짐</b>' : '주 1회 발송 중'}</span>
           ${perm.canWrite ? `<button class="btn btn-link btn-sm p-0 ms-1 align-baseline" id="btn-toggle-remind" data-yn="${c.expiryDocsRemindYn === 'N' ? 'Y' : 'N'}">${c.expiryDocsRemindYn === 'N' ? '켜기' : '끄기'}</button>` : ''}` : ''}</li>`);
@@ -946,8 +968,12 @@
         <a href="#periodic-destruction-section" class="ms-1 pi-fu-jump" data-target="periodic-destruction-section">[정기 파기확인 현황으로]</a></li>`);
     }
     (f.documentDateMissing || []).forEach((m) => items.push(`<li class="text-muted"><b>${esc(m)} 미입력</b>: 첨부 목록의 연필 버튼으로 입력하세요.</li>`));
-    if (!items.length) return '';
-    const serious = f.expiryDocsMissing || f.actionOverdueCount || f.consentMissing || f.destructionLate || f.confirmReplyOverdue || f.periodicDestructionOverdueCount;
+    if (!items.length) {
+      return f.personalInfoYn === 'N' ? `<section class="pi-card pi-followup-panel" id="follow-up-section" role="status">
+        <h2 class="mb-1"><i class="fas fa-circle-check text-success"></i>확인완료</h2>
+        <p class="pi-followup-desc mb-0">개인정보처리 위탁이 아닌 계약입니다. 위수탁 계약서·만료 파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 없이 확인완료로 봅니다. (수정 화면에서 '개인정보처리'를 체크하면 다시 관리 대상이 됩니다)</p></section>` : '';
+    }
+    const serious = f.contractDocMissing || f.expiryDocsMissing || f.actionOverdueCount || f.consentMissing || f.destructionLate || f.confirmReplyOverdue || f.periodicDestructionOverdueCount;
     return `<section class="pi-card pi-followup-panel ${serious ? 'serious' : ''}" id="follow-up-section" role="status">
       <h2 class="mb-1"><i class="fas fa-clipboard-list"></i>처리 필요 항목</h2>
       <p class="pi-followup-desc">계약 만료·점검 이후 아직 끝나지 않은 일입니다. 담당자가 협력사로부터 서류를 받아 올리거나 조치를 완료하면 이 목록에서 자동으로 사라집니다.</p>
@@ -1407,9 +1433,13 @@
     { key: 'destruction-confirm', fileType: 'DESTRUCTION_CONFIRM', label: '개인정보 파기 확인서', icon: 'fa-file-shield text-danger', form: '파기 확인서 양식', accept: '.pdf,.doc,.docx,.hwp,.hwpx,.jpg,.jpeg,.png,.zip' },
   ];
 
+  /** 계약에 해당하는 만료 서류: 개인정보처리 N 이면 확약서만 */
+  const expiryItemsOf = (c) => (c.personalInfoYn === 'N' ? EXPIRY_ITEMS.filter((it) => it.key === 'security-pledge') : EXPIRY_ITEMS);
+
   function expirySection(c) {
     const byDateDesc = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-    const rows = EXPIRY_ITEMS.map((it) => {
+    const items = expiryItemsOf(c);
+    const rows = items.map((it) => {
       let status; let latest = ''; let count = 0;
       if (it.key === 'checklist') {
         const list = c.inspections.filter((i) => i.inspectionType === 'TERMINATION');
@@ -1433,18 +1463,20 @@
         <td class="text-end text-nowrap">${perm.canWrite ? `<button class="btn btn-sm btn-primary" data-expiry-upload="${it.key}"><i class="fas fa-upload me-1"></i>업로드</button>
           ${it.fileType ? `<input type="file" class="d-none" data-expiry-input="${it.key}" accept="${it.accept}" aria-label="${esc(it.label)} 파일">` : ''}` : ''}</td></tr>`;
     });
-    const done = EXPIRY_ITEMS.filter((it) => it.key === 'checklist'
+    const done = items.filter((it) => it.key === 'checklist'
       ? c.inspections.some((i) => i.inspectionType === 'TERMINATION')
       : c.files.some((f) => f.fileType === it.fileType && !f.destructionPeriod)).length;
     return `
       <section class="pi-card" id="expiry-check-section">
         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
           <h2 class="mb-0"><i class="fas fa-file-circle-check"></i>계약만료시 점검
-            <small class="fw-normal ${done === 3 ? 'text-success' : 'text-muted'}">(수취 ${done} / 3)</small></h2>
-          <button class="btn btn-sm btn-outline-success" id="btn-expiry-forms-all"><i class="fas fa-file-arrow-down me-1"></i>양식 3종 모두 다운로드</button>
+            <small class="fw-normal ${done === items.length ? 'text-success' : 'text-muted'}">(수취 ${done} / ${items.length})</small></h2>
+          <button class="btn btn-sm btn-outline-success" id="btn-expiry-forms-all"><i class="fas fa-file-arrow-down me-1"></i>양식 ${items.length}종 모두 다운로드</button>
         </div>
-        <p class="small text-muted mb-2"><i class="fas fa-circle-info me-1"></i>계약 만료 전에 협력사로부터 아래 3가지 자료를 받아 올려 주세요. 만료 알림 메일에는 이 3가지 양식이 계약 정보가 채워진 상태로 첨부되어 담당자에게 발송됩니다.
-          만료 점검 결과는 체크리스트의 <b>3.계약변경 만료시 체크</b> 시트를 읽어 판정합니다.</p>
+        ${c.personalInfoYn === 'N'
+          ? `<p class="small text-muted mb-2"><i class="fas fa-circle-info me-1"></i>개인정보처리 위탁이 아닌 계약이라 만료 시 <b>정보보호 및 비밀유지 확약서</b>만 받습니다. (점검 체크리스트·파기 확인서 면제, 만료 알림 메일에도 확약서 양식만 첨부)</p>`
+          : `<p class="small text-muted mb-2"><i class="fas fa-circle-info me-1"></i>계약 만료 전에 협력사로부터 아래 3가지 자료를 받아 올려 주세요. 만료 알림 메일에는 이 3가지 양식이 계약 정보가 채워진 상태로 첨부되어 담당자에게 발송됩니다.
+          만료 점검 결과는 체크리스트의 <b>3.계약변경 만료시 체크</b> 시트를 읽어 판정합니다.</p>`}
         <div class="table-responsive"><table class="pi-table" id="expiry-check-table"><thead><tr><th>점검 항목</th><th>양식</th><th>제출 현황</th><th>최근 제출 파일</th><th></th></tr></thead>
           <tbody>${rows.join('')}</tbody></table></div>
       </section>`;
@@ -1456,7 +1488,7 @@
     if (!sec) return;
     sec.querySelectorAll('[data-expiry-form]').forEach((b) => b.addEventListener('click', () => PI_API.downloadExpiryForm(id, b.dataset.expiryForm).catch(fail)));
     document.getElementById('btn-expiry-forms-all').onclick = async () => {
-      try { for (const it of EXPIRY_ITEMS) await PI_API.downloadExpiryForm(id, it.key); } catch (e) { fail(e); }
+      try { for (const it of expiryItemsOf(c)) await PI_API.downloadExpiryForm(id, it.key); } catch (e) { fail(e); }
     };
     sec.querySelectorAll('[data-expiry-upload]').forEach((b) => b.addEventListener('click', () => {
       const key = b.dataset.expiryUpload;
@@ -1504,7 +1536,7 @@
         <dl class="pi-dl two">
           ${row('계약명', esc(c.contractName || '-'))}${row('관련 서비스', esc(c.serviceName || '-'))}
           ${row('ISMS 범위', yn(c.ismsScopeYn))}${row('', '')}
-          ${row('위탁업무 내용', esc(c.entrustedTask))}${row('서비스구분 / 담당자', esc((svcName(c.deptName) || '-') + ' / ' + (c.managerName || '-')))}
+          ${row('위탁업무 내용', esc(c.entrustedTask) + ` <span class="badge ${c.personalInfoYn === 'N' ? 'text-bg-secondary' : 'text-bg-primary'} ms-1">개인정보처리 ${c.personalInfoYn === 'N' ? 'N' : 'Y'}</span>`)}${row('서비스구분 / 담당자', esc((svcName(c.deptName) || '-') + ' / ' + (c.managerName || '-')))}
           ${row('담당자 이메일', esc(c.managerEmail || '-'))}${row('수탁사 담당자', esc([c.vendorContactName, c.vendorContactPhone, c.vendorContactEmail].filter(Boolean).join(' / ') || '-'))}
           ${row('원계약 기간', fmtDate(c.contractStartDate) + ' ~ ' + fmtDate(c.contractEndDate))}${row('원계약 기간 비고', esc(c.contractPeriodNote || '-'))}
           ${row('현재 계약기간', currentPeriodText(c))}${row('', '')}

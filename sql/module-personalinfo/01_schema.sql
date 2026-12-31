@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS pi_contract (
     CONTRACT_NAME           VARCHAR(200)  NULL                    COMMENT '계약명 (한 업체의 여러 계약 구분. 예: 본사 물류 위탁계약, 부산지사 물류 위탁계약)',
     SERVICE_NAME            VARCHAR(200)  NULL                    COMMENT '관련 서비스 (예: 자사몰, 임직원몰, OMS)',
     ENTRUSTED_TASK          VARCHAR(1000) NOT NULL                COMMENT '위탁업무 내용',
+    PERSONAL_INFO_YN        CHAR(1)       NOT NULL DEFAULT 'Y'    COMMENT '개인정보처리 위탁 여부 (Y: 계약서·파기 확인서·점검 이력 관리 / N: 해당 없음, 확인완료)',
     DEPT_NAME               VARCHAR(100)  NULL                    COMMENT '서비스구분 (공통코드 PI_SERVICE_LIST 코드, 16_service_list.sql)',
     MANAGER_NAME            VARCHAR(100)  NULL                    COMMENT '당사 계약 담당자명',
     MANAGER_EMAIL           VARCHAR(200)  NULL                    COMMENT '당사 계약 담당자 이메일 (만료 알림 수신)',

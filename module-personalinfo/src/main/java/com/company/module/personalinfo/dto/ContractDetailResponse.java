@@ -49,6 +49,8 @@ public class ContractDetailResponse {
     private String periodicDestructionMailYn;
     /** 정기 파기확인 관리 시작일 (이 날 이후에 끝나는 기간부터 미수취 판정) */
     private LocalDate periodicDestructionFrom;
+    /** 개인정보처리 위탁 여부 (Y/N) */
+    private String personalInfoYn;
     private String contractDocYn;
     private LocalDate contractSignedDate;
     private String subcontractYn;
@@ -119,6 +121,7 @@ public class ContractDetailResponse {
                 .periodicDestructionCycleLabel(c.destructionCycle().getLabel())
                 .periodicDestructionMailYn(c.getPeriodicDestructionMailYn())
                 .periodicDestructionFrom(c.getPeriodicDestructionFrom())
+                .personalInfoYn(c.getPersonalInfoYn())
                 .contractDocYn(c.getContractDocYn())
                 .contractSignedDate(c.getContractSignedDate())
                 .subcontractYn(c.getSubcontractYn())
