@@ -372,8 +372,8 @@
     const out = [];
     if (r.personalInfoYn === 'N') {
       out.push(r.confirmed
-        ? '<span class="pi-term-chip ok" title="개인정보처리 위탁이 아닌 계약 — 계약서·파기 확인서·점검 이력 없이 확인완료"><i class="fas fa-circle-check"></i>확인완료</span>'
-        : '<span class="pi-term-chip periodic" title="개인정보처리 위탁이 아닌 계약 (확약서·조치만 확인)"><i class="fas fa-user-slash"></i>개인정보 미처리</span>');
+        ? '<span class="pi-term-chip ok" title="개인정보처리 위탁이 아닌 계약 — 위수탁 계약서·파기 확인서·정기 점검 이력 없이 확인완료"><i class="fas fa-circle-check"></i>확인완료</span>'
+        : '<span class="pi-term-chip periodic" title="개인정보처리 위탁이 아닌 계약 (만료 점검 체크리스트·확약서·조치만 확인)"><i class="fas fa-user-slash"></i>개인정보 미처리</span>');
     }
     const total = r.expiryDocsTotal || 3;
     if (r.expiryDocsNeeded && r.expiryDocsReceived != null) {
@@ -563,11 +563,11 @@
             <div class="col-12 d-none" id="same-vendor-hint" role="status" aria-live="polite"></div>
             <div class="col-md-8"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <label class="form-label pi-required mb-1" for="f-entrustedTask">위탁업무 내용</label>
-                <div class="form-check mb-1" title="체크 해제 시 위수탁 계약서·만료 파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 없이 '확인완료'로 표시 (만료 서류는 확약서만)">
+                <div class="form-check mb-1" title="체크 해제 시 위수탁 계약서·만료 파기 확인서·정기 점검 이력·재위탁 동의서·정기 파기확인 없이 '확인완료'로 표시 (만료 시 점검 체크리스트·확약서는 받음)">
                   <input class="form-check-input" type="checkbox" id="f-personalInfoYn" ${v.personalInfoYn !== 'N' ? 'checked' : ''}>
                   <label class="form-check-label fw-semibold" for="f-personalInfoYn">개인정보처리</label></div></div>
               <textarea class="form-control" id="f-entrustedTask" name="entrustedTask" rows="3" maxlength="1000" required>${esc(v.entrustedTask)}</textarea>
-              <div class="form-text" id="personal-info-hint">${v.personalInfoYn === 'N' ? '개인정보처리 아님: 계약서·파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 면제 (만료 시 확약서만)' : '개인정보처리: 위수탁 계약서·만료 파기 확인서·점검 이력 필요'}</div></div>
+              <div class="form-text" id="personal-info-hint">${v.personalInfoYn === 'N' ? '개인정보처리 아님: 위수탁 계약서·만료 파기 확인서·정기 점검 이력·재위탁 동의서·정기 파기확인 면제 (만료 시 점검 체크리스트·확약서는 받음)' : '개인정보처리: 위수탁 계약서·만료 파기 확인서·정기 점검 이력 필요'}</div></div>
             <div class="col-md-4"><fieldset class="pi-periodic-box" id="periodic-destruction-box">
               <legend class="form-label mb-1">정기 파기확인</legend>
               <div class="form-check">
@@ -684,8 +684,8 @@
     };
     document.getElementById('f-personalInfoYn')?.addEventListener('change', (e) => {
       document.getElementById('personal-info-hint').textContent = e.target.checked
-        ? '개인정보처리: 위수탁 계약서·만료 파기 확인서·점검 이력 필요'
-        : '개인정보처리 아님: 계약서·파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 면제 (만료 시 확약서만)';
+        ? '개인정보처리: 위수탁 계약서·만료 파기 확인서·정기 점검 이력 필요'
+        : '개인정보처리 아님: 위수탁 계약서·만료 파기 확인서·정기 점검 이력·재위탁 동의서·정기 파기확인 면제 (만료 시 점검 체크리스트·확약서는 받음)';
     });
     ['f-periodicDestructionYn', 'f-periodicDestructionCycle', 'f-periodicDestructionMailYn']
       .forEach((id) => document.getElementById(id).addEventListener('change', syncPeriodic));
@@ -971,7 +971,7 @@
     if (!items.length) {
       return f.personalInfoYn === 'N' ? `<section class="pi-card pi-followup-panel" id="follow-up-section" role="status">
         <h2 class="mb-1"><i class="fas fa-circle-check text-success"></i>확인완료</h2>
-        <p class="pi-followup-desc mb-0">개인정보처리 위탁이 아닌 계약입니다. 위수탁 계약서·만료 파기 확인서·점검 이력·재위탁 동의서·정기 파기확인 없이 확인완료로 봅니다. (수정 화면에서 '개인정보처리'를 체크하면 다시 관리 대상이 됩니다)</p></section>` : '';
+        <p class="pi-followup-desc mb-0">개인정보처리 위탁이 아닌 계약입니다. 위수탁 계약서·만료 파기 확인서·정기 점검 이력·재위탁 동의서·정기 파기확인 없이 확인완료로 봅니다. (만료 시 점검 체크리스트·확약서는 받음) (수정 화면에서 '개인정보처리'를 체크하면 다시 관리 대상이 됩니다)</p></section>` : '';
     }
     const serious = f.contractDocMissing || f.expiryDocsMissing || f.actionOverdueCount || f.consentMissing || f.destructionLate || f.confirmReplyOverdue || f.periodicDestructionOverdueCount;
     return `<section class="pi-card pi-followup-panel ${serious ? 'serious' : ''}" id="follow-up-section" role="status">
@@ -1433,8 +1433,8 @@
     { key: 'destruction-confirm', fileType: 'DESTRUCTION_CONFIRM', label: '개인정보 파기 확인서', icon: 'fa-file-shield text-danger', form: '파기 확인서 양식', accept: '.pdf,.doc,.docx,.hwp,.hwpx,.jpg,.jpeg,.png,.zip' },
   ];
 
-  /** 계약에 해당하는 만료 서류: 개인정보처리 N 이면 확약서만 */
-  const expiryItemsOf = (c) => (c.personalInfoYn === 'N' ? EXPIRY_ITEMS.filter((it) => it.key === 'security-pledge') : EXPIRY_ITEMS);
+  /** 계약에 해당하는 만료 서류: 개인정보처리 N 이면 파기 확인서 제외 */
+  const expiryItemsOf = (c) => (c.personalInfoYn === 'N' ? EXPIRY_ITEMS.filter((it) => it.key !== 'destruction-confirm') : EXPIRY_ITEMS);
 
   function expirySection(c) {
     const byDateDesc = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
@@ -1474,7 +1474,8 @@
           <button class="btn btn-sm btn-outline-success" id="btn-expiry-forms-all"><i class="fas fa-file-arrow-down me-1"></i>양식 ${items.length}종 모두 다운로드</button>
         </div>
         ${c.personalInfoYn === 'N'
-          ? `<p class="small text-muted mb-2"><i class="fas fa-circle-info me-1"></i>개인정보처리 위탁이 아닌 계약이라 만료 시 <b>정보보호 및 비밀유지 확약서</b>만 받습니다. (점검 체크리스트·파기 확인서 면제, 만료 알림 메일에도 확약서 양식만 첨부)</p>`
+          ? `<p class="small text-muted mb-2"><i class="fas fa-circle-info me-1"></i>개인정보처리 위탁이 아닌 계약이라 만료 시 <b>점검 체크리스트·정보보호 및 비밀유지 확약서</b> 2가지만 받습니다. (개인정보 파기 확인서 면제, 만료 알림 메일에도 2가지 양식만 첨부)
+          만료 점검 결과는 체크리스트의 <b>3.계약변경 만료시 체크</b> 시트를 읽어 판정합니다.</p>`
           : `<p class="small text-muted mb-2"><i class="fas fa-circle-info me-1"></i>계약 만료 전에 협력사로부터 아래 3가지 자료를 받아 올려 주세요. 만료 알림 메일에는 이 3가지 양식이 계약 정보가 채워진 상태로 첨부되어 담당자에게 발송됩니다.
           만료 점검 결과는 체크리스트의 <b>3.계약변경 만료시 체크</b> 시트를 읽어 판정합니다.</p>`}
         <div class="table-responsive"><table class="pi-table" id="expiry-check-table"><thead><tr><th>점검 항목</th><th>양식</th><th>제출 현황</th><th>최근 제출 파일</th><th></th></tr></thead>

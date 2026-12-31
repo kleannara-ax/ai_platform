@@ -108,7 +108,7 @@ public class PiContract extends PiBaseEntity {
     /**
      * 개인정보처리 위탁 여부 (기본 Y).
      * Y: 위수탁 계약서·만료 파기 확인서·점검 이력·재위탁 동의서·정기 파기확인을 관리한다.
-     * N: 개인정보를 처리하지 않는 위탁 → 위 서류가 없어도 '확인완료' (확약서만 만료 서류로 받음).
+     * N: 개인정보를 처리하지 않는 위탁 → 위 서류가 없어도 '확인완료' (만료 서류는 점검 체크리스트·확약서만, 파기 확인서 면제).
      */
     @Column(name = "PERSONAL_INFO_YN", nullable = false, length = 1, columnDefinition = "CHAR(1)")
     private String personalInfoYn = "Y";
