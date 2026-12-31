@@ -24,7 +24,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * 유동상 소각재 반출 업체 — 세부 운영내역 서식의 비산재 8칸 · 바닥재 4칸에 그 달의 업체 이름을 붙인다.
+ * 유동상 소각재 반출 · 슬러지 위탁 업체 — 세부 운영내역 서식의 비산재 8칸 · 바닥재 4칸 · 슬러지위탁 11칸에 그 달의 업체 이름을 붙인다.
  *
  * <p>바꾼 이름은 그 달부터 다음 변경이 있을 때까지 이어지고, 지난달은 그대로 둔다.
  * 칸에 다른 업체를 넣거나 칸을 비울 때, 뒤 달에 옛 업체의 반출량이 이미 있으면 그 달부터는 옛 이름을 지킨다.
@@ -37,14 +37,17 @@ public class SteamFluidizedAshVendorService {
 
     /** 구분 — 엑셀 · 화면의 항목 이름 앞부분과 서식 행 범위 */
     public enum Kind {
-        FLY("비산재", 50, 57), BOTTOM("바닥재", 59, 62);
+        FLY("비산재", "비산재(반출)-", 50, 57), BOTTOM("바닥재", "바닥재(반출)-", 59, 62), SLUDGE("슬러지위탁", "슬러지위탁 - ", 81, 91);
 
         public final String label;
+        /** 항목 이름에서 업체명 앞에 붙는 글자 */
+        public final String prefix;
         public final int firstRow;
         public final int lastRow;
 
-        Kind(String label, int firstRow, int lastRow) {
+        Kind(String label, String prefix, int firstRow, int lastRow) {
             this.label = label;
+            this.prefix = prefix;
             this.firstRow = firstRow;
             this.lastRow = lastRow;
         }
@@ -55,15 +58,18 @@ public class SteamFluidizedAshVendorService {
 
         static Kind of(int row) {
             for (Kind kind : values()) if (kind.contains(row)) return kind;
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "소각재 반출 업체 행이 아닙니다: " + row);
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "업체를 바꿀 수 있는 행이 아닙니다: " + row);
         }
     }
 
-    /** 서식의 기본 업체 이름 (sheet-metadata/fluidized-detail.json 의 B50~B62 와 같다) */
+    /** 서식의 기본 업체 이름 (sheet-metadata/fluidized-detail.json 의 B50~B62 · B81~B91 과 같다) */
     static final Map<Integer, String> DEFAULT_NAMES = new TreeMap<>(Map.ofEntries(
             Map.entry(50, "조은"), Map.entry(51, "씨엠디기술단"), Map.entry(52, "대광소재"), Map.entry(53, "아이케이"),
             Map.entry(54, "연경기초소재"), Map.entry(55, "느티나무"), Map.entry(56, "모두그린"), Map.entry(57, "주영이엔티"),
-            Map.entry(59, "하이콘코리아"), Map.entry(60, "제이에이그린"), Map.entry(61, "새롬산업"), Map.entry(62, "삼영에스엔알")));
+            Map.entry(59, "하이콘코리아"), Map.entry(60, "제이에이그린"), Map.entry(61, "새롬산업"), Map.entry(62, "삼영에스엔알"),
+            Map.entry(81, "에덴녹화"), Map.entry(82, "에코비트"), Map.entry(83, "신기산업"), Map.entry(84, "진들농산"),
+            Map.entry(85, "보림씨에스"), Map.entry(86, "삼화그린웰"), Map.entry(87, "제이농장"), Map.entry(88, "오대오바이오"),
+            Map.entry(89, "관동녹화"), Map.entry(90, "원진영농"), Map.entry(91, "산우리")));
 
     private final SteamFluidizedAshVendorRepository repository;
     private final SteamFluidizedDetailDailyAdapter daily;
@@ -91,7 +97,7 @@ public class SteamFluidizedAshVendorService {
 
     /** 화면 · 엑셀에 적는 항목 이름. 쓰지 않는 칸은 빈 문자열 */
     public static String itemLabel(int row, String name) {
-        return name == null || name.isBlank() ? "" : Kind.of(row).label + "(반출)-" + name;
+        return name == null || name.isBlank() ? "" : Kind.of(row).prefix + name;
     }
 
     // ── 바꾸기 ───────────────────────────────────────────────────────
@@ -116,7 +122,7 @@ public class SteamFluidizedAshVendorService {
         if (name.isEmpty()) return;
         if (monthsWithQuantity(month.getYear(), row).contains(month)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
-                    "'" + name + "'은(는) " + month.getMonthValue() + "월 반출량이 있어 삭제할 수 없습니다. 반출량을 먼저 지워 주세요.");
+                    "'" + name + "'은(는) " + month.getMonthValue() + "월에 입력한 수량이 있어 삭제할 수 없습니다. 수량을 먼저 지워 주세요.");
         }
         change(month, row, name, "");
     }
@@ -140,13 +146,13 @@ public class SteamFluidizedAshVendorService {
         }
         if (target == null && replaceRow != null && kind.contains(replaceRow)) {
             if (monthsWithQuantity(month.getYear(), replaceRow).contains(month)) {
-                throw new BusinessException(ErrorCode.INVALID_INPUT, "'" + names.get(replaceRow) + "'은(는) 이 달 반출량이 있어 바꿀 수 없습니다.");
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "'" + names.get(replaceRow) + "'은(는) 이 달에 입력한 수량이 있어 바꿀 수 없습니다.");
             }
             target = replaceRow;
         }
         if (target == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
-                    kind.label + " 반출 업체는 " + kind.slots() + "곳까지 넣을 수 있습니다. 쓰지 않는 업체를 먼저 삭제해 주세요.");
+                    kind.label + " 업체는 " + kind.slots() + "곳까지 넣을 수 있습니다. 쓰지 않는 업체를 먼저 삭제해 주세요.");
         }
         YearMonth until = change(month, target, names.get(target), name);
         clearPrices(month, until, target);
@@ -177,7 +183,7 @@ public class SteamFluidizedAshVendorService {
         }
         put(month, row, after);
         if (keepFrom != null) put(keepFrom, row, before);
-        log.info("[STEAM-ENERGY] 유동상 소각재 업체 변경 {} {}행: {} → {}{}", month, row, before, after,
+        log.info("[STEAM-ENERGY] 유동상 업체 변경 {} {}행: {} → {}{}", month, row, before, after,
                 keepFrom == null ? "" : " (" + keepFrom + "부터는 그대로)");
         return keepFrom != null ? keepFrom : next;
     }
@@ -232,7 +238,7 @@ public class SteamFluidizedAshVendorService {
             if (!vendors.get(i).hasQuantity()) vendors.remove(i);
         }
         if (vendors.size() > kind.slots()) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "파일의 " + kind.label + " 반출 업체가 " + vendors.size()
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "파일의 " + kind.label + " 업체가 " + vendors.size()
                     + "곳입니다. " + kind.slots() + "곳까지 넣을 수 있습니다.");
         }
         Map<Integer, FileVendor> assigned = new TreeMap<>();

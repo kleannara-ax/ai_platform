@@ -169,10 +169,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 메인 표에서 제거하는 행 (예: 16=추가비용). renderTable 에서 skip + merge rowspan 보정.
   const HIDDEN_MAIN_ROWS = new Set([16]);
-  // 소각재 반출 업체 칸 — 이 달에 쓰지 않는 칸은 감춘다 (서버가 main.ashVendors 로 행 → 이름을 준다)
+  // 소각재 반출 · 슬러지 위탁 업체 칸 — 이 달에 쓰지 않는 칸은 감춘다 (서버가 main.ashVendors 로 행 → 이름을 준다)
+  // groupRow: 왼쪽 묶음 칸(A열)의 행 — 편집 버튼이 붙는다.  section: ALLOWED_SECTIONS 의 묶음
   const ASH_KINDS = [
-    { code: "FLY", label: "비산재", headRow: 49, first: 50, last: 57 },
-    { code: "BOTTOM", label: "바닥재", headRow: 58, first: 59, last: 62 },
+    { code: "FLY", label: "비산재", prefix: "비산재(반출)-", section: "srf", groupRow: 49, first: 50, last: 57 },
+    { code: "BOTTOM", label: "바닥재", prefix: "바닥재(반출)-", section: "srf", groupRow: 49, first: 59, last: 62 },
+    { code: "SLUDGE", label: "슬러지", prefix: "슬러지위탁 -", section: "other", groupRow: 81, first: 81, last: 91 },
   ];
   function isHiddenMainRow(row) {
     if (HIDDEN_MAIN_ROWS.has(row)) return true;
@@ -219,13 +221,17 @@ document.addEventListener("DOMContentLoaded", () => {
       for (let r = start.row; r <= end.row; r += 1) {
         if (isHiddenMainRow(r)) hiddenInRange += 1;
       }
-      mergeStarts.set(key, {
+      // 첫 행이 감춰졌으면(업체 삭제) 보이는 첫 행에 묶음 칸을 그린다
+      let firstVisible = start.row;
+      while (firstVisible < end.row && isHiddenMainRow(firstVisible)) firstVisible += 1;
+      mergeStarts.set(firstVisible === start.row ? key : `${firstVisible}:${start.col}`, {
+        ref: `${numberToCol(start.col)}${start.row}`,
         rowspan: end.row - start.row + 1 + (isKnePaymentMerge ? 1 : 0) - hiddenInRange,
         colspan: end.col - start.col + 1,
       });
       for (let row = start.row; row <= end.row; row += 1) {
         for (let col = start.col; col <= end.col; col += 1) {
-          if (row === start.row && col === start.col) continue;
+          if (row === firstVisible && col === start.col) continue;
           mergedCells.add(`${row}:${col}`);
         }
       }
@@ -765,9 +771,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // ─── 소각재 반출 업체 이름 변경 · 추가 · 삭제 ───────────────────────
+  // ─── 소각재 반출 · 슬러지 위탁 업체 이름 변경 · 추가 · 삭제 ───────────────────────
   //  바꾼 달부터 적용되고 지난달 이름은 그대로다. 엑셀을 올릴 때 이름이 다르면 서버가 같은 방식으로 바꾼다.
-  //  이름 변경은 늘 되고, 추가 · 삭제 버튼은 '소각재' 칸의 편집을 켠 동안만 보인다. 월이나 보기를 바꾸면 편집은 꺼진다.
+  //  이름 변경은 늘 되고, 삭제 버튼과 '업체 추가' 줄은 왼쪽 묶음 칸의 편집을 켠 동안만 보인다. 월이나 보기를 바꾸면 편집은 꺼진다.
   let ashEditKey = "";
   const ashViewKey = () => `${monthKey()}|${activeView}`;
 
@@ -775,30 +781,48 @@ document.addEventListener("DOMContentLoaded", () => {
     const editing = ashEditKey === ashViewKey();
     if (!editing) ashEditKey = "";
     mainWrap.classList.toggle("is-ash-editing", editing);
-    const toggle = mainWrap.querySelector("[data-ash-edit]");
-    if (!toggle) return;
-    toggle.textContent = editing ? "완료" : "편집";
-    toggle.title = editing ? "업체 편집을 마칩니다" : "반출 업체를 추가하거나 삭제합니다";
-    toggle.setAttribute("aria-pressed", String(editing));
+    mainWrap.querySelectorAll("[data-ash-edit]").forEach((toggle) => {
+      toggle.textContent = editing ? "완료" : "편집";
+      toggle.title = editing ? "업체 편집을 마칩니다" : "업체를 추가하거나 삭제합니다";
+      toggle.setAttribute("aria-pressed", String(editing));
+    });
+    mainWrap.querySelectorAll("tr.ash-vendor-add-row").forEach((tr) => {
+      bumpSectionARowspan(tr.dataset.section, -1);
+      tr.remove();
+    });
+    if (editing) ASH_KINDS.forEach(insertAshAddRow);
+  }
+
+  // 구분마다 마지막 업체 밑에 '+ ○○ 업체 추가' 줄을 넣는다
+  function insertAshAddRow(kind) {
+    let anchor = null;
+    for (let row = kind.last; row >= kind.first && !anchor; row -= 1) anchor = mainWrap.querySelector(`[data-cell-ref="B${row}"]`);
+    anchor = anchor || mainWrap.querySelector(`[data-cell-ref="B${kind.first - 1}"]`) || mainWrap.querySelector(`[data-cell-ref="A${kind.groupRow}"]`);
+    const anchorRow = anchor?.closest("tr");
+    if (!anchorRow) return;
+    anchorRow.insertAdjacentHTML("afterend", `<tr class="ash-vendor-add-row" data-section="${kind.section}">` +
+      `<td class="excel-cell-col-b excel-sticky-col-b excel-align-text excel-readonly-cell"><button type="button" class="ash-vendor-add" data-ash-add="${kind.code}" title="${kind.label} 업체를 추가합니다">+ ${kind.label}<br>업체 추가</button></td>` +
+      `<td class="excel-readonly-cell" colspan="35"></td></tr>`);
+    bumpSectionARowspan(kind.section, 1);
   }
 
   function decorateAshVendors() {
     const vendors = detailData?.main?.ashVendors;
     if (!vendors) return;
-    mainWrap.querySelector(`[data-cell-ref="A${ASH_KINDS[0].headRow}"]`)
-      ?.insertAdjacentHTML("beforeend", `<button type="button" class="ash-vendor-edit" data-ash-edit="1"></button>`);
-    syncAshEditMode();
+    new Set(ASH_KINDS.map((kind) => kind.groupRow)).forEach((row) => {
+      mainWrap.querySelector(`[data-cell-ref="A${row}"]`)
+        ?.insertAdjacentHTML("beforeend", `<button type="button" class="ash-vendor-edit" data-ash-edit="1"></button>`);
+    });
     ASH_KINDS.forEach((kind) => {
-      const head = mainWrap.querySelector(`[data-cell-ref="B${kind.headRow}"]`);
-      if (head) head.insertAdjacentHTML("beforeend", ` <button type="button" class="ash-vendor-add" data-ash-add="${kind.code}" title="${kind.label} 반출 업체를 추가합니다">+ 업체</button>`);
       for (let row = kind.first; row <= kind.last; row += 1) {
         const cell = mainWrap.querySelector(`[data-cell-ref="B${row}"]`);
         if (!cell || !vendors[row]) continue;
         cell.classList.add("ash-vendor-cell");
-        cell.innerHTML = `<span>${kind.label}(반출)-</span><button type="button" class="ash-vendor-name" data-ash-rename="${row}" title="${escapeAttr(vendors[row])} — 눌러서 업체명 변경">${escapeHtml(vendors[row])}</button>` +
+        cell.innerHTML = `<span>${kind.prefix}</span><button type="button" class="ash-vendor-name" data-ash-rename="${row}" title="${escapeAttr(vendors[row])} — 눌러서 업체명 변경">${escapeHtml(vendors[row])}</button>` +
           `<button type="button" class="ash-vendor-remove" data-ash-remove="${row}" title="이 달부터 업체 삭제" aria-label="${escapeAttr(vendors[row])} 삭제">✕</button>`;
       }
     });
+    syncAshEditMode();
   }
 
   async function changeAshVendor(action, body) {
@@ -842,11 +866,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const vendors = detailData.main.ashVendors;
     const rows = Array.from({ length: kind.last - kind.first + 1 }, (_, i) => kind.first + i);
     if (rows.some((row) => vendors[row] === "")) return changeAshVendor("add", { ashKind: kind.code, vendorName: name });
-    // 칸이 다 찼으면 이 달 반출량이 없는 업체의 자리를 쓴다
+    // 칸이 다 찼으면 이 달 수량이 없는 업체의 자리를 쓴다
     const unused = rows.filter((row) => !parseNumber(getCellRawValue(detailData.main, MAIN_TABLE, `AH${row}`)));
-    if (!unused.length) return window.alert(`${kind.label} 반출 업체는 ${rows.length}곳까지 넣을 수 있습니다. 이 달에는 모든 업체에 반출량이 있습니다.`);
+    if (!unused.length) return window.alert(`${kind.label} 업체는 ${rows.length}곳까지 넣을 수 있습니다. 이 달에는 모든 업체에 수량이 있습니다.`);
     const row = unused[unused.length - 1];
-    if (!window.confirm(`${kind.label} 업체 ${rows.length}칸이 모두 찼습니다.\n이 달 반출량이 없는 '${vendors[row]}' 자리에 '${name}'을(를) 넣을까요?\n('${vendors[row]}'은(는) 이 달부터 빠지고 단가도 비워집니다)`)) return undefined;
+    if (!window.confirm(`${kind.label} 업체 ${rows.length}칸이 모두 찼습니다.\n이 달 수량이 없는 '${vendors[row]}' 자리에 '${name}'을(를) 넣을까요?\n('${vendors[row]}'은(는) 이 달부터 빠지고 단가도 비워집니다)`)) return undefined;
     return changeAshVendor("add", { ashKind: kind.code, vendorName: name, sheetRowNo: row });
   }
 
@@ -1000,19 +1024,18 @@ document.addEventListener("DOMContentLoaded", () => {
   function insertCustomRowTr(entry) {
     const mainTable = document.querySelector(".excel-table-fluidized_detail_main tbody");
     if (!mainTable) return null;
-    let anchor = null;
-    mainTable.querySelectorAll("tr").forEach((tr) => {
-      if (anchor) return;
-      const refCell = tr.querySelector(`[data-cell-ref$="${entry.insertAfter}"]`);
-      if (!refCell) return;
-      const m = /\d+$/.exec(refCell.getAttribute("data-cell-ref") || "");
-      if (m && Number(m[0]) === entry.insertAfter) anchor = tr;
-    });
+    // 기준 행이 감춰졌으면(업체 삭제) 같은 묶음의 바로 위 보이는 행, 없으면 첫 행 밑에 넣는다
+    const sectionRows = ALLOWED_SECTIONS[entry.section]?.rows || [];
+    const candidates = isHiddenMainRow(entry.insertAfter)
+      ? [...sectionRows.filter((row) => row < entry.insertAfter).reverse(), ...sectionRows.filter((row) => row > entry.insertAfter)]
+      : [entry.insertAfter];
+    const anchorRow = candidates.find((row) => !isHiddenMainRow(row));
+    const anchor = mainTable.querySelector(`[data-cell-ref="B${anchorRow}"]`)?.closest("tr");
     if (!anchor) return null;
     let lastSibling = anchor;
     while (lastSibling.nextElementSibling
       && lastSibling.nextElementSibling.classList.contains("detail-custom-row")
-      && Number(lastSibling.nextElementSibling.dataset.insertAfter) === entry.insertAfter) {
+      && Number(lastSibling.nextElementSibling.dataset.insertAfter) <= entry.insertAfter) {
       lastSibling = lastSibling.nextElementSibling;
     }
     const tmp = document.createElement("tbody");
@@ -1261,8 +1284,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (mergedCells.has(mergeKey)) continue;
 
         const colLabel = numberToCol(col);
-        const cellRef = `${colLabel}${row}`;
         const merge = mergeStarts.get(mergeKey);
+        const cellRef = merge?.ref || `${colLabel}${row}`;
         const attrs = [];
         if (merge?.rowspan > 1) attrs.push(`rowspan="${merge.rowspan}"`);
         if (merge?.colspan > 1) attrs.push(`colspan="${merge.colspan}"`);

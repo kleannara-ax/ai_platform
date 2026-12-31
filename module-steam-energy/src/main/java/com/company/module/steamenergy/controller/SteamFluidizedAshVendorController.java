@@ -42,8 +42,7 @@ public class SteamFluidizedAshVendorController {
     @PostMapping("/add")
     @PreAuthorize("@coreMenuService.hasMenuAccessByAuth(authentication.authorities, 'STEAM_ENERGY_MGMT')")
     public ResponseEntity<ApiResponse<Map<Integer, String>>> add(@Valid @RequestBody SteamFluidizedAshVendorRequest request) {
-        SteamFluidizedAshVendorService.Kind kind = "BOTTOM".equals(request.getAshKind())
-                ? SteamFluidizedAshVendorService.Kind.BOTTOM : SteamFluidizedAshVendorService.Kind.FLY;
+        SteamFluidizedAshVendorService.Kind kind = kindOf(request);
         service.add(monthOf(request), kind, request.getVendorName(), request.getSheetRowNo());
         return ResponseEntity.ok(ApiResponse.success(service.namesOf(monthOf(request))));
     }
@@ -59,10 +58,17 @@ public class SteamFluidizedAshVendorController {
         return YearMonth.of(request.getYearNo(), request.getMonthNo());
     }
 
+    private static SteamFluidizedAshVendorService.Kind kindOf(SteamFluidizedAshVendorRequest request) {
+        for (SteamFluidizedAshVendorService.Kind kind : SteamFluidizedAshVendorService.Kind.values()) {
+            if (kind.name().equals(request.getAshKind())) return kind;
+        }
+        throw new BusinessException(ErrorCode.INVALID_INPUT, "업체 구분이 올바르지 않습니다: " + request.getAshKind());
+    }
+
     private static int rowOf(SteamFluidizedAshVendorRequest request) {
         Integer row = request.getSheetRowNo();
         if (row == null || !SteamFluidizedAshVendorService.isVendorRow(row)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "소각재 반출 업체 행이 아닙니다: " + row);
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "업체를 바꿀 수 있는 행이 아닙니다: " + row);
         }
         return row;
     }

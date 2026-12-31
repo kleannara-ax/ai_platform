@@ -103,6 +103,20 @@ class SteamFluidizedAshVendorServiceTest {
     }
 
     @Test
+    @DisplayName("슬러지위탁 업체도 같은 방식으로 바꾼다")
+    void sludgeVendors() {
+        YearMonth month = YearMonth.of(2026, 11);
+        quantity(LocalDate.of(2026, 11, 4), "sludgeOutsource02Ton");
+        assertThrows(BusinessException.class, () -> service.remove(month, 82));
+        service.remove(month, 81);
+        assertEquals("", name(2026, 11, 81));
+        assertEquals("에덴녹화", name(2026, 10, 81));
+        assertEquals(81, service.add(month, Kind.SLUDGE, "새농장", null));
+        assertEquals("슬러지위탁 - 새농장", SteamFluidizedAshVendorService.itemLabel(81, name(2026, 12, 81)));
+        assertThrows(BusinessException.class, () -> service.add(month, Kind.SLUDGE, "열두번째", null));
+    }
+
+    @Test
     @DisplayName("파일의 업체: 같은 이름은 순서가 달라도 제 칸, 새 이름은 빠진 업체의 칸, 넘치면 반출량 없는 줄부터 뺀다")
     void assignFileVendors() {
         Map<Integer, String> current = service.namesOf(YearMonth.of(2026, 11));

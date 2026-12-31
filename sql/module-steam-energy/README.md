@@ -276,7 +276,7 @@ DELETE FROM steam_price
 | `steam_fluidized_contract_daily` | 유동상 소각로 도급비용 — 유동상 운영내역 › 운영실적 › 소각로 도급비용 (unit-fluidized-summary.html) (4개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_fluidized_srf_inbound_daily` | 유동상 SRF 입고내역 — 유동상 운영내역 › SRF(비성형) 입고내역 (unit-fluidized-srf-inbound.html) (10개 값 컬럼, 2026-11 규격 전환) | `(USAGE_DATE)` |
 | `steam_fluidized_srf_rate` | 유동상 SRF 처리단가 — 유동상 운영내역 › SRF(비성형) 입고내역 › 처리단가 (unit-fluidized-srf-inbound.html) (10개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, MONTH_NO)` |
-| `steam_fluidized_ash_vendor` | 유동상 소각재 반출 업체 — 유동상 운영내역 › 세부 운영내역 › SRF 소각재 (unit-fluidized-detail.html) (업체가 바뀐 달만 저장, 2026-12-29 신설) | `(YEAR_NO, MONTH_NO, SHEET_ROW_NO)` |
+| `steam_fluidized_ash_vendor` | 유동상 소각재 반출 · 슬러지 위탁 업체 — 유동상 운영내역 › 세부 운영내역 › SRF 소각재 · 기타 (unit-fluidized-detail.html) (업체가 바뀐 달만 저장, 2026-12-29 신설) | `(YEAR_NO, MONTH_NO, SHEET_ROW_NO)` |
 | `steam_incident` | 사고·정비 이력 — 유동상 운영내역 › 사고이력 · SRF Boiler invoice › 사고이력 · 폐합성수지 소각로 › 사고이력 (unit-fluidized-accident.html, srf-boiler-invoice-accident.html, incinerator-accident.html) (9개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, RECORD_KEY)` |
 | `steam_fluidized_improvement_payment` | 유동상 설비개선 월별 비용 — 유동상 운영내역 › 설비개선 › 월별개선 (unit-fluidized-improvement.html) (6개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, RECORD_KEY)` |
 | `steam_fluidized_improvement_item` | 유동상 설비개선 항목 — 유동상 운영내역 › 설비개선 › 항목개선 (unit-fluidized-improvement.html) (8개 값 컬럼, 2026-11 규격 전환) | `(YEAR_NO, RECORD_KEY)` |
@@ -2071,7 +2071,7 @@ DROP TABLE IF EXISTS steam_equipment;
 | `steam_fluidized_contract_daily` | 13 | [module-steam-energy] 유동상 소각로 도급비용 (일자별) |
 | `steam_fluidized_srf_inbound_daily` | 19 | [module-steam-energy] 유동상 SRF(비성형) 입고량 — 업체 칸 10개 (일자별) |
 | `steam_fluidized_srf_rate` | 20 | [module-steam-energy] 유동상 SRF(비성형) 처리단가 — 업체 칸 10개 (연/월별) |
-| `steam_fluidized_ash_vendor` | 12 | [module-steam-energy] 유동상 소각재 반출 업체 — 업체가 바뀐 달의 칸별 이름 |
+| `steam_fluidized_ash_vendor` | 12 | [module-steam-energy] 유동상 소각재 반출 · 슬러지 위탁 업체 — 업체가 바뀐 달의 칸별 이름 |
 | `steam_incident` | 19 | [module-steam-energy] 사고·정비 이력 — 유동상 · SRF 보일러 · 폐합성수지 소각로 (연도 · 기록별, 한 건 한 행) |
 | `steam_fluidized_improvement_payment` | 16 | [module-steam-energy] 유동상 설비개선 비용현황 — 월별 지급·사용 내역 (연도 · 기록별, 한 건 한 행) |
 | `steam_fluidized_improvement_item` | 18 | [module-steam-energy] 유동상 설비개선 리스트 — 항목별 계획·실비용·완료여부 (연도 · 기록별, 한 건 한 행) |

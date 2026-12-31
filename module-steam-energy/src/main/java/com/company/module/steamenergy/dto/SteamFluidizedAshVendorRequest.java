@@ -27,7 +27,7 @@ public class SteamFluidizedAshVendorRequest {
     /** 서식 행 번호. 이름 변경 · 삭제에서는 필수, 추가에서는 바꿔 쓸 칸(없으면 빈 칸) */
     private Integer sheetRowNo;
 
-    /** 추가할 구분 — FLY(비산재) / BOTTOM(바닥재) */
+    /** 추가할 구분 — FLY(비산재) / BOTTOM(바닥재) / SLUDGE(슬러지위탁) */
     @Size(max = 10)
     private String ashKind;
 

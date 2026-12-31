@@ -767,11 +767,12 @@
       background: #f1f5f8 !important;
       color: #1e293b !important;
     }
-    /* 소각재 반출 업체 — 이름 변경 · 추가 · 삭제 (추가 · 삭제는 편집 중에만 보인다) */
+    /* 소각재 반출 · 슬러지 위탁 업체 — 이름 변경 · 추가 · 삭제 (추가 · 삭제는 편집 중에만 보인다) */
     .excel-table .ash-vendor-edit { display: block; margin: 6px auto 0; border: 1px solid #93c5fd; border-radius: 6px; background: #eff6ff; padding: 2px 7px; font: inherit; font-size: 11px; color: #1d4ed8; cursor: pointer; white-space: nowrap; }
     .is-ash-editing .excel-table .ash-vendor-edit { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-    .excel-table .ash-vendor-add, .excel-table .ash-vendor-remove { display: none; }
-    .is-ash-editing .excel-table .ash-vendor-add, .is-ash-editing .excel-table .ash-vendor-remove { display: inline-block; }
+    .excel-table .ash-vendor-remove { display: none; }
+    .is-ash-editing .excel-table .ash-vendor-remove { display: inline-block; }
+    .detailframe-page .excel-table-fluidized_detail_main .ash-vendor-add-row td.excel-readonly-cell { background: #eff6ff !important; padding: 3px 2px !important; }
     .excel-table td.ash-vendor-cell { padding-left: 1px !important; padding-right: 1px !important; line-height: 1.25; }
     .excel-table .ash-vendor-cell > span { display: block; white-space: nowrap; font-size: 10px; font-weight: 500; }
     .excel-table .ash-vendor-name { max-width: 100%; border: 0; background: none; padding: 0; font: inherit; font-size: 10.5px; letter-spacing: -0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; font-weight: 700; color: inherit; cursor: pointer; border-bottom: 1px dashed #94a3b8; }
@@ -1044,7 +1045,7 @@
   <script defer src="/steam/js/steam-energy-api.js?v=20261123-spec4"></script>
   <script defer src="/steam/js/steam-row-store.js?v=20261123-spec4"></script>
   <script defer src="/steam/js/fluidized-detail-store.js?v=20261229-ash2"></script>
-  <script defer src="/steam/js/unit-fluidized-detail-pages.js?v=20261229-ash2"></script>
+  <script defer src="/steam/js/unit-fluidized-detail-pages.js?v=20261231-ash3"></script>
   <script defer src="/steam/js/fluidized-excel-controls.js?v=20261123-spec5"></script>
   <script defer src="/steam/js/grid-arrow-nav.js?v=20260428-grid-arrow"></script>
 </body>

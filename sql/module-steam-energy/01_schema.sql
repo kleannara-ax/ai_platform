@@ -1222,7 +1222,7 @@ CREATE TABLE IF NOT EXISTS steam_fluidized_ash_vendor (
     ASH_VENDOR_ID  BIGINT        NOT NULL AUTO_INCREMENT COMMENT '유동상 소각재 반출 업체 ID (PK)',
     YEAR_NO        INT           NOT NULL COMMENT '업체가 바뀐 연도',
     MONTH_NO       INT           NOT NULL COMMENT '업체가 바뀐 월 (1~12) — 다음 변경이 있을 때까지 뒤 달에도 이어진다',
-    SHEET_ROW_NO   INT           NOT NULL COMMENT '세부 운영내역 서식 행 번호 (비산재 50~57, 바닥재 59~62)',
+    SHEET_ROW_NO   INT           NOT NULL COMMENT '세부 운영내역 서식 행 번호 (비산재 50~57, 바닥재 59~62, 슬러지위탁 81~91)',
     VENDOR_NAME    VARCHAR(100)  NULL COMMENT '업체명 — 비우면 이 달부터 쓰지 않는 칸. 행이 없으면 서식의 기본 이름',
     CREATED_AT     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
     CREATED_BY     BIGINT        NULL COMMENT '생성자 사용자 ID',
@@ -1234,7 +1234,7 @@ CREATE TABLE IF NOT EXISTS steam_fluidized_ash_vendor (
     PRIMARY KEY (ASH_VENDOR_ID),
     CONSTRAINT UK_STEAM_FLUIDIZED_ASH_VENDOR_KEY UNIQUE (YEAR_NO, MONTH_NO, SHEET_ROW_NO)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-  COMMENT='[module-steam-energy] 유동상 소각재 반출 업체 — 업체가 바뀐 달의 칸별 이름';
+  COMMENT='[module-steam-energy] 유동상 소각재 반출 · 슬러지 위탁 업체 — 업체가 바뀐 달의 칸별 이름';
 CREATE INDEX IF NOT EXISTS IDX_STEAM_FLUIDIZED_ASH_VENDOR_DELETED_YN ON steam_fluidized_ash_vendor (DELETED_YN);
 
 

@@ -146,17 +146,17 @@ final class FluidizedDetailSheetIndex {
         return labels;
     }
 
-    /** 소각재 반출 업체 줄 — "비산재(반출)-조은" 처럼 적힌 줄의 업체 이름 */
+    /** 업체 줄 — "비산재(반출)-조은", "슬러지위탁 - 에덴녹화" 처럼 적힌 줄의 업체 이름 */
     private static final java.util.regex.Pattern ASH_VENDOR =
-            java.util.regex.Pattern.compile("^(비산재|바닥재)\\s*\\(?\\s*반출\\s*\\)?\\s*[-–_:]\\s*(.+)$");
+            java.util.regex.Pattern.compile("^(?:(비산재|바닥재)\\s*\\(?\\s*반출\\s*\\)?|(슬러지)\\s*위탁)\\s*[-–_:]\\s*(.+)$");
 
-    /** 시트에 적힌 소각재 반출 업체 {시트 0-based 줄 → [구분, 이름]} */
+    /** 시트에 적힌 소각재 반출 · 슬러지 위탁 업체 {시트 0-based 줄 → [구분, 이름]} */
     static Map<Integer, String[]> ashVendorRows(Sheet sheet) {
         Map<Integer, String[]> rows = new LinkedHashMap<>();
         if (sheet == null) return rows;
         for (int row = 0; row <= Math.min(sheet.getLastRowNum(), MAX_ROW); row += 1) {
             java.util.regex.Matcher matcher = ASH_VENDOR.matcher(Normalizer.normalize(text(sheet, row, ITEM_COL), Normalizer.Form.NFKC).trim());
-            if (matcher.matches()) rows.put(row, new String[]{matcher.group(1), matcher.group(2).trim()});
+            if (matcher.matches()) rows.put(row, new String[]{matcher.group(1) == null ? "슬러지위탁" : matcher.group(1), matcher.group(3).trim()});
         }
         return rows;
     }

@@ -744,8 +744,8 @@ public class FluidizedSummaryWorkbookService {
             if (sheetRow == null || sheetCol == null) return;
             setCellValue(sheet, sheetRow, sheetCol, value);
         });
-        // 소각재 반출 업체는 이 달의 이름을 적는다. 쓰지 않는 칸은 이름을 지우고 줄을 숨긴다
-        for (int row = 50; row <= 62; row += 1) {
+        // 소각재 반출 · 슬러지 위탁 업체는 이 달의 이름을 적는다. 쓰지 않는 칸은 이름을 지우고 줄을 숨긴다
+        for (int row = 50; row <= 91; row += 1) {
             Integer sheetRow = SteamFluidizedAshVendorService.isVendorRow(row) ? index.rowFor(row) : null;
             if (sheetRow == null) continue;
             String label = detailCells.getOrDefault("B" + row, "");
@@ -754,7 +754,7 @@ public class FluidizedSummaryWorkbookService {
         }
     }
 
-    /** 파일의 소각재 반출 업체를 그 달의 칸에 붙인다 {서식 행 → 시트 0-based 줄, 없으면 -1}. 업체 줄이 하나도 없는 구분은 서식 이름으로 찾는다 */
+    /** 파일의 소각재 반출 · 슬러지 위탁 업체를 그 달의 칸에 붙인다 {서식 행 → 시트 0-based 줄, 없으면 -1}. 업체 줄이 하나도 없는 구분은 서식 이름으로 찾는다 */
     private Map<Integer, Integer> matchAshVendors(Sheet sheet, int year, int month) {
         Map<Integer, String> current = ashVendorService.namesOf(YearMonth.of(year, month));
         Map<Integer, String[]> found = FluidizedDetailSheetIndex.ashVendorRows(sheet);
