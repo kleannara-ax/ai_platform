@@ -90,18 +90,19 @@
             </thead>
             <tbody>
               <!-- 연료비 -->
-              <tr><th rowspan="6" class="col-cat-sub">연료비</th><td class="label-cell">복합보일러 스팀구매</td></tr>
-              <tr><td class="label-cell">제스코 스팀구매</td></tr>
+              <!-- 제스코 줄은 화면에서만 뺐다. 줄 번호가 저장 칸(r02 · r07~r09 · r37)과 엑셀에 맞춰져 있고, 2025년 합계에 그 금액이 들어 있어서다 -->
+              <tr><th rowspan="5" class="col-cat-sub">연료비</th><td class="label-cell">복합보일러 스팀구매</td></tr>
+              <tr style="display:none" data-zesco><td class="label-cell">제스코 스팀구매</td></tr>
               <tr><td class="label-cell">LNG 구매</td></tr>
               <tr><td class="label-cell">폐합성소각로</td></tr>
               <tr><td class="label-cell">유동상소각로</td></tr>
               <tr class="subtotal"><td class="label-cell">연료비 월별 (소계)</td></tr>
 
               <!-- 차감비 -->
-              <tr><th rowspan="8" class="col-cat-sub">차감비</th><td class="label-cell">제스코 상계비 (용수사용 등)</td></tr>
-              <tr><td class="label-cell">제스코 페널티</td></tr>
-              <tr><td class="label-cell">제스코 선급금 상환</td></tr>
-              <tr><td class="label-cell">복합 LNG, 용수사용량</td></tr>
+              <tr style="display:none" data-zesco><td class="label-cell">제스코 상계비 (용수사용 등)</td></tr>
+              <tr style="display:none" data-zesco><td class="label-cell">제스코 페널티</td></tr>
+              <tr style="display:none" data-zesco><td class="label-cell">제스코 선급금 상환</td></tr>
+              <tr><th rowspan="5" class="col-cat-sub">차감비</th><td class="label-cell">복합 LNG, 용수사용량</td></tr>
               <tr><td class="label-cell">복합 투자비 감가상각</td></tr>
               <tr><td class="label-cell">복합보일러 처분수익 연료비 차감분</td></tr>
               <tr><td class="label-cell">토지 지상권 지료</td></tr>
@@ -139,8 +140,8 @@
               <tr><td class="label-cell">스팀톤당 연료비 (천원/톤)</td></tr>
 
               <!-- 참고 -->
-              <tr><th rowspan="2" class="col-cat-sub">참고</th><td class="label-cell">복합 (스팀구매 − 차감비 일부)</td></tr>
-              <tr><td class="label-cell">제스코 (스팀구매 − 상계비 − 페널티 − 선급금)</td></tr>
+              <tr><th class="col-cat-sub">참고</th><td class="label-cell">복합 (스팀구매 − 차감비 일부)</td></tr>
+              <tr style="display:none" data-zesco><td class="label-cell">제스코 (스팀구매 − 상계비 − 페널티 − 선급금)</td></tr>
             </tbody>
           </table>
         </div>
@@ -264,11 +265,18 @@
         input.dataset.rawValue = v;       // 원본 보존
       });
     }
+    /** 화면에서 뺀 제스코 금액이 남아 있는 해(2025년)는 소계가 보이는 줄의 합과 다르므로 제목에 알린다 */
+    function showZescoNote() {
+      const columns = [...document.querySelectorAll("tr[data-zesco] .energy-table-input")].filter((input) => Number(input.dataset.rawValue)).map((input) => Number(input.dataset.colIndex));
+      if (!columns.length) return;
+      const where = columns.some((col) => col > 1) ? "" : `${String(Number(currentYear) - 1).slice(-2)}.12월 `;   // 1번 칸 = 전년 12월
+      subTitle.textContent += ` (${where}소계 · 실적에 제스코 금액 포함)`;
+    }
     async function loadYear(year) {
       currentYear = String(year);
       applyYear(currentYear);
       setLoading(true);
-      try { await fetchSavedRows(currentYear); applySavedRows(); }
+      try { await fetchSavedRows(currentYear); applySavedRows(); showZescoNote(); }
       catch (e) { console.error(e); }
       finally { setLoading(false); }
     }

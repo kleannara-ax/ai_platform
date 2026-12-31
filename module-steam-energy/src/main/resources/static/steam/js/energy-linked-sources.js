@@ -11,6 +11,7 @@
  *     청구금액 합을 백만원으로 바꾼 값
  *  4) 호기별 스팀사용량(톤) — 원단위 일지 › 스팀 사용량의 일별 값 월 합계
  *  5) 버너 LNG 사용량(㎥) — 원단위 일지 › LNG 연료 사용 비용의 버너 사용량 월 합계
+ *  6) LNG 단가(원/㎥) — 원단위 일지 › 단가 입력의 LNG 단가
  */
 (function (global) {
   "use strict";
@@ -279,6 +280,25 @@
     return out;
   }
 
+  // 단가 입력은 2026년부터 달마다 등록한다. 2025년 이전 단가는 원본 엑셀에서 옮긴 저장값을 그대로 쓴다
+  const LNG_PRICE_FROM_YEAR = 2026;
+
+  /** 전년 · 당년 LNG 단가(원/㎥) — { 월: { prev, curr } }. 단가 입력에 값이 없는 달은 그 항목이 없다. */
+  async function fetchLngPrices(year) {
+    const out = {};
+    await Promise.all([["prev", Number(year) - 1], ["curr", Number(year)]].map(async ([key, priceYear]) => {
+      if (priceYear < LNG_PRICE_FROM_YEAR) return;
+      const rows = await global.SteamEnergyApi.get(`/prices/year/${priceYear}`);
+      (rows || []).forEach((row) => {
+        if (row.itemCode !== "lng_unit" || !hasValue(row.priceValue)) return;
+        const month = Number(row.monthNo);
+        if (!out[month]) out[month] = {};
+        out[month][key] = Number(row.priceValue);
+      });
+    }));
+    return out;
+  }
+
   /** 캐시된 값을 바로 돌려준다 — 미리 fetchCompositeSteamPurchase 를 불러 둬야 한다. */
   function compositeSteamPurchaseSync(year) {
     return (srfCache.year === String(year) && srfCache.data) ? srfCache.data : {};
@@ -301,6 +321,7 @@
     compositeLngEtcSync,
     fetchSteamUsage,
     fetchBurnerLng,
+    fetchLngPrices,
     resetCache,
   };
 })(window);
